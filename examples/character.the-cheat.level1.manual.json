@@ -1,0 +1,90 @@
+{
+  "rolemodel": {
+    "version": "0.1.0"
+  },
+  "root": {
+    "id": "a9335b8e-9c1c-4a3d-9f0e-2b5c6d7e8f90",
+    "kind": "nimble.v1_0.character",
+    "properties": {
+      "name": "Valerie Sanctorum",
+      "ancestry": "core.ancestries.human",
+      "class": "core.class.cheat",
+      "background": "core.backgrounds.soldier"
+
+    }
+
+  },
+  "entities": [
+    {
+      "id": "core.ancestries.human",
+      "kind": "ancestry",
+      "properties": {
+        "name": {"en": "Human"},
+        "description": {"en": "Found in every terrain and environment, their curiosity and ambition drive them to explore every corner of the world, making them a ubiquitous and versatile race."},
+        "features": [
+          {
+            "name": {"en": "Tenacious"},
+            "description": {"en": "Humans+1 to all skills and Initiative."},
+            "value_modifiers": [
+              {
+                "when": [
+                  { "any": [
+                    { "has_tag": "skill" },
+                    { "is": "initiative" }
+                  ]}
+                ],
+                "then": [
+                  { "add": 1 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "kinds": [
+    {
+      "id": "nimble.v1_0.character",
+      "tags": [
+        "character"
+      ],
+      "label": {
+        "en": "Character"
+      },
+      "properties": [
+        {
+          "name": "name",
+          "kind_id": "text",
+          "with": {
+            "max_length": 50
+          },
+          "label": "Name",
+          "description": "The name of the character."
+        },
+        {
+          "name": "ancestry",
+          "kind_id": "ancestry",
+          "with": {
+            "required": true
+          },
+          "label": "Ancestry",
+          "description": "A character's ancestry influences their abilities and traits."
+        }
+      ]
+    },
+    {
+      "id": "ancestry",
+      "name_en": "Ancestry",
+      "properties": [
+        {
+          "name": "name",
+          "type": "string",
+          "label": "Name",
+          "description": "The name of the ancestry."
+        }
+      ]
+    }
+  }
+
+}
