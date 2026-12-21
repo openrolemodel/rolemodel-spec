@@ -1,5 +1,9 @@
 import { dicePrompt } from "./dice.mjs";
-import { proposeUse, proposeChange, proposeEvent } from "../src/events.mjs";
+import { settings, picker, preferred, withDice } from "./rolling.mjs";
+import { startOperation } from "../src/operations.mjs";
+import { adjustmentHtml, optionsHtml, resultHtml, updateSelection } from "./operations.mjs";
+import { overrideDialog, resourceDialog } from "./resources.mjs";
+import { proposeUse, proposeEvent } from "../src/events.mjs";
 import { choices, selector, restoreSystems, remember, forget, sameSystem } from "./systems.mjs";
 import bundled from "rolemodel:system";
 import { diceNames, show as formatValue, rollable, roll } from "./rolls.mjs";
@@ -20,7 +24,16 @@ import {
   newId,
   selectOptions,
 } from "./model.mjs";
-import { wizard, sheetView, protocolDetails, button, esc, scores, select } from "./views.mjs";
+import {
+  automationNotes,
+  wizard,
+  sheetView,
+  protocolDetails,
+  button,
+  esc,
+  scores,
+  select,
+} from "./views.mjs";
 import { levelForm, progression } from "./planner.mjs";
 
 const $ = (s) => document.querySelector(s);
@@ -56,6 +69,7 @@ function render(top = false) {
         : "") +
     button("systems", "Systems") +
     button("library", "My characters") +
+    button("settings", "Settings") +
     button("json", "View JSON") +
     button("import", icon("open", 20) + "Open file", "outline");
   const notices = model.creation.attribution
@@ -116,16 +130,16 @@ function save(next, level) {
   show(initializeState(next), level);
 }
 let dialogActor;
-function modal(title, html, submit, action = "Save") {
+function modal(title, html, submit, action = "Save", cancel = false, method = null) {
   dialogActor = undefined;
-  dialog.onchange = null;
+  dialog.onchange = dialog.oninput = null;
   dialog.className = "";
-  dialog.innerHTML = `<form><div class="row"><h2 id="dialogTitle">${esc(title)}</h2>${button("close", "×", "close", "", 'aria-label="Close"')}</div>${html}<p role="alert"></p>${submit ? `<button class="primary">${action}</button>` : ""}</form>`;
+  dialog.innerHTML = `<form><div class="row"><h2 id="dialogTitle">${esc(title)}</h2>${button("close", "×", "close", "", 'aria-label="Close"')}</div>${html}<p role="alert"></p>${submit ? `<div class="dialog-actions">${cancel ? button("close", "Cancel", "quiet") : ""}${method ? picker(method) : ""}<button class="primary">${action}</button></div>` : ""}</form>`;
   dialog.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     try {
       submit?.(new FormData(e.target));
-      dialog.close();
+      if (dialog.querySelector("form") === e.target) dialog.close();
     } catch (err) {
       dialog.querySelector("[role=alert]").textContent = err.message;
     }
@@ -178,6 +192,7 @@ function systems() {
   $("#files").innerHTML =
     (doc ? button("resume", page === null ? "Return to character" : "Resume builder") : "") +
     button("library", "My characters") +
+    button("settings", "Settings") +
     button("import", icon("open", 20) + "Open file", "outline");
   main.innerHTML = selector(available, Object.values(library()));
   $("footer").textContent = [
@@ -233,10 +248,10 @@ function actorFor(subject) {
   return actor;
 }
 
-function rollMessage(value, adjustment, actor) {
+function rollMessage(value, adjustment, actor, provider) {
   const dice = [value].flat();
   const names = diceNames(model.defs, actorFor(), actor);
-  const parts = roll(value, Math.random, adjustment);
+  const parts = roll(value, provider, adjustment);
   let message = parts
     .map(({ rolls, discarded, modifier, total, label, held }, index) =>
       held
@@ -256,23 +271,130 @@ function rollMessage(value, adjustment, actor) {
   if (parts.length > 1) message += " · Total " + parts.reduce((n, p) => n + p.total, 0);
   return message;
 }
-function action(key, event, manual, result = actorFor()) {
-  const { defs } = model;
-  const { proposal, html, confirm } = dicePrompt(
-    defs,
-    (decide) =>
-      manual ?? (event ? proposeEvent(doc, result, key, decide) : proposeUse(doc, result, key, decide)),
+function advanceRoll(stage, actor, selected, method) {
+  withDice(
+    modal,
+    method,
+    (provider) => {
+      let next = stage.advance(selected, provider);
+      while (
+        next.timing !== "complete" &&
+        !next.choices.some((c) => c.participation !== "automatic" && c.affordable)
+      )
+        next = next.advance({}, provider);
+      return next;
+    },
+    (next) => resolveRoll(next, actor, {}, method),
+    stage.timing === "beforeRoll",
+    stage.parts ? resultHtml(stage, diceNames(model.defs, actorFor(), actor), stage.preview(selected)) : "",
   );
+}
+function resolveRoll(stage, actor, selected, method) {
+  const preview = stage.preview(selected);
+  const summary = resultHtml(stage, diceNames(model.defs, actorFor(), actor), preview);
+  const title = stage.outcome?.name ?? "Roll result";
+  if (stage.timing === "complete") {
+    return withDice(
+      modal,
+      method,
+      (provider) => dicePrompt(model.defs, preview.propose, provider),
+      ({ html, confirm, proposal }) => {
+        const finish = (form) => {
+          const next = applyProposal(doc, actor, confirm(form));
+          show(next);
+        };
+        const delta = [
+          [actor, proposal],
+          [actorFor(), proposal.ownerProposal],
+        ]
+          .flatMap(([subject, change]) =>
+            Object.entries(change?.changes ?? {}).map(([key, n]) => {
+              const pool = subject.resources[key];
+              const value = Array.isArray(n) ? n.length : n;
+              return (
+                "<p>" +
+                esc(
+                  model.defs[pool?.ref ?? key].name +
+                    " · " +
+                    (pool?.current ?? subject.values[key]) +
+                    " → " +
+                    value,
+                ) +
+                "</p>"
+              );
+            }),
+          )
+          .join("");
+        modal(title, summary + html + delta, finish, "Apply", true);
+      },
+      false,
+      summary,
+    );
+  }
+  modal(
+    title,
+    summary + optionsHtml(stage, selected, preview),
+    (form) => advanceRoll(stage, actor, selected, form.get("rollMethod") ?? method),
+    "Continue",
+    true,
+    method,
+  );
+  dialog.querySelector(".primary").disabled = preview.required;
+  dialog.onchange = ({ target }) => {
+    if (target.matches("[data-option]"))
+      changeOption(stage, selected, target, (next) =>
+        resolveRoll(stage, actor, next, dialog.querySelector(".roll-method").value),
+      );
+  };
+}
+function changeOption(stage, selected, target, render) {
+  try {
+    const next = updateSelection(stage, selected, target);
+    render(next);
+    [...dialog.querySelectorAll("[data-option]")]
+      .find((input) => input.dataset.option === target.dataset.option)
+      ?.focus();
+  } catch (error) {
+    target.checked = Object.hasOwn(selected, target.dataset.option);
+    if (target.type === "number") target.value = selected[target.dataset.option] ?? "";
+    dialog.querySelector("[role=alert]").textContent = error.message;
+  }
+}
+function action(
+  key,
+  event,
+  manual,
+  result = actorFor(),
+  selected = {},
+  method = preferred(),
+  ready,
+  situational = 0,
+) {
+  const { defs } = model;
   const spec = defs[key].capability?.roll;
   const props = result.capabilities[key]?.properties;
   const rollRef = spec ? props[spec.property].ref : undefined;
+  const stage = spec ? startOperation(doc, result, key, { situational }) : undefined;
+  const preview = stage?.preview(selected);
+  if (!stage && !ready)
+    return withDice(
+      modal,
+      method,
+      (provider) =>
+        dicePrompt(
+          defs,
+          (decide) =>
+            manual ?? (event ? proposeEvent(doc, result, key, decide) : proposeUse(doc, result, key, decide)),
+          provider,
+        ),
+      (answer) => action(key, event, manual, result, selected, method, answer),
+    );
+  const { proposal, html, confirm } = stage
+    ? { proposal: { ...preview.base, ownerProposal: preview.base.owner, log: [] } }
+    : ready;
   const commit = (form) => {
-    const confirmed = confirm(form);
-    const next = applyProposal(doc, result, confirmed);
-    const message = confirmed.roll && rollMessage(confirmed.roll.value, confirmed.roll.adjustment, result);
-    show(next);
-    if (message)
-      queueMicrotask(() => modal(defs[key].name + " · Result", "<p>" + esc(message) + "</p>", null));
+    if (stage) return advanceRoll(stage, result, selected, form.get("rollMethod") ?? method);
+    show(applyProposal(doc, result, confirm(form)));
   };
   const link = proposal.relationshipChange;
   if (
@@ -348,7 +470,7 @@ function action(key, event, manual, result = actorFor()) {
           [
             item === d ? "" : "<p>Granted by " + esc(item.name) + "</p>",
             markdown(item.rulesText ?? item.presentation?.summary ?? ""),
-            ...(item === d && sources.length ? [] : (item.automation.unsupported ?? [])).map(
+            ...(item === d && sources.length ? [] : automationNotes(item)).map(
               (note) => "<p>" + esc(note) + "</p>",
             ),
           ].join(""),
@@ -372,35 +494,74 @@ function action(key, event, manual, result = actorFor()) {
           value,
           "data-action-input",
         );
+      const effective =
+        ref === rollRef
+          ? formatValue(preview.value, names) +
+            (preview.bonus ? (preview.bonus > 0 ? " + " : " − ") + Math.abs(preview.bonus) : "")
+          : formatValue(value, names);
+      if ((stage?.choices.length || preview?.adjustmentInput) && ref === props[spec.adjustmentProperty]?.ref)
+        return "";
       const control =
         ref !== rollRef && rollable(value)
-          ? button("roll", esc("Roll " + name), "pill", ref) + '<p role="status"></p>'
+          ? picker(preferred(), "Rolling method for " + esc(name), true, "standaloneMethod") +
+            button("roll", esc("Roll " + name), "pill", ref) +
+            '<p role="status"></p>'
           : "";
-      return `<section data-subject="${esc(result.subject)}"><details data-value="${esc(ref)}"><summary>${esc(name)} · <b>${esc(formatValue(value, names))}</b></summary></details>${control}</section>`;
+      const breakdown =
+        ref === rollRef ? calculation(doc, model, result, ref, "roll", actorFor(), preview.entries).html : "";
+      return `<section data-subject="${esc(result.subject)}"><details data-value="${esc(ref)}" ${breakdown ? "data-roll-breakdown" : ""}><summary>${esc(name)}<span> · <b>${esc(effective)}</b></span></summary>${breakdown}</details>${control}</section>`;
     })
     .join("");
   modal(
     d.name,
-    html +
+    (stage
+      ? optionsHtml(stage, selected, preview) +
+        adjustmentHtml(preview, props[spec.adjustmentProperty]?.ref, result.subject, defs)
+      : html) +
       properties +
-      (d.capability?.trigger ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +
+      (typeof d.capability?.trigger === "string" ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +
       description +
       [...new Set(providers)].map((text) => "<p>" + esc(text) + "</p>").join("") +
       protocolDetails(defs, result.conformances, [key]) +
       consequences.join("") +
       (event && !consequences.length ? "<p>No changes to apply.</p>" : ""),
     consequences.length || spec ? commit : null,
-    esc(spec?.label ?? "Apply"),
+    preview?.firstGroup
+      ? `Roll ${preview.firstGroup.size}d${preview.firstGroup.faces}`
+      : esc(spec?.label ?? "Apply"),
+    true,
+    stage ? method : null,
   );
   dialogActor = result;
+  for (const button of dialog.querySelectorAll("[data-adjust]")) {
+    button.onclick = () => {
+      const step = Number(button.dataset.adjust);
+      const next = step ? situational + step : 0;
+      try {
+        action(key, event, manual, result, selected, method, undefined, next);
+        dialog.querySelector('[data-adjust="' + (step || 1) + '"]').focus({ preventScroll: true });
+      } catch (error) {
+        dialog.querySelector("[role=alert]").textContent = error.message;
+      }
+    };
+  }
+  if (preview?.required) dialog.querySelector(".primary").disabled = true;
   dialog.onchange = ({ target }) => {
+    if (target.name === "rollMethod") {
+      method = target.value;
+      return;
+    }
+    if (target.matches("[data-option]"))
+      return changeOption(stage, selected, target, (next) =>
+        action(key, event, manual, result, next, method, undefined, situational),
+      );
     if (!target.matches("[data-action-input]")) return;
     try {
       const context = { ...result.context, [target.name]: target.value };
       const actor = resolve(doc, { subject: result.subject, context });
       const cap = actor.capabilities[key];
       if (!cap?.available) throw new Error(cap?.reasons.join(" · ") || "Action unavailable");
-      action(key, false, undefined, actor);
+      action(key, false, undefined, actor, selected, method, undefined, situational);
       dialog.querySelector("form").elements.namedItem(target.name)?.focus();
     } catch (error) {
       target.value = published.find((p) => p.inputRef === target.name).value;
@@ -434,6 +595,8 @@ function click(b) {
   const { build, baseValues } = doc?.character ?? {};
   const plan = build?.advancement;
   switch (a) {
+    case "settings":
+      return settings(modal);
     case "explain": {
       const { title, html } = calculation(doc, model, actor, key, kind, actorFor());
       const context =
@@ -552,20 +715,22 @@ function click(b) {
         },
         "Clear plan",
       );
-    case "decrease":
-    case "increase":
-    case "restore": {
-      const r = result.resources[key];
-      const v =
-        a === "restore"
-          ? r.maximum
-          : Math.max(0, Math.min(r.maximum ?? Infinity, r.current + (a === "increase" ? 1 : -1)));
-      const proposal = proposeChange(doc, result, { changes: { [key]: v } });
-      if (proposal.events.length) return action(r.ref, true, proposal);
-      return show(applyProposal(doc, result, proposal));
-    }
+    case "override":
+      b.closest("details").open = false;
+      return overrideDialog({ doc, actor, defs, modal, show, dialog }, key);
+    case "resource-use":
+      return resourceDialog({ doc, actor, defs, modal, show, dialog }, key);
     case "roll":
-      b.nextElementSibling.textContent = rollMessage(actor.values[key], 0, actor);
+      withDice(
+        modal,
+        b.previousElementSibling.value,
+        (provider) => rollMessage(actor.values[key], 0, actor, provider),
+        (message) => {
+          if (b.isConnected) b.nextElementSibling.textContent = message;
+          else modal("Roll result", "<p>" + esc(message) + "</p>", null);
+        },
+        true,
+      );
       return;
     case "use":
     case "event":

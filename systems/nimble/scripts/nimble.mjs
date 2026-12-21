@@ -1,3 +1,5 @@
+import { defineHeroicActions } from "./heroic.mjs";
+import { defineHealth } from "./health.mjs";
 import { defineWeapons } from "./weapons.mjs";
 import { ancestryTraits, backgroundTraits, classTraits, languages } from "./traits.mjs";
 // Convert the source books into a standalone Rolemodel ruleset.
@@ -154,6 +156,7 @@ const mechanicTypes = [
     name,
     kind: "capability",
   })),
+  { id: "nimble.condition", name: "Conditions", kind: "feature" },
   { id: "nimble.equipment", name: "Equipment", kind: "type" },
   { id: "nimble.language", name: "Languages", kind: "feature" },
   { id: "nimble.passive", name: "Passive features", kind: "feature" },
@@ -208,9 +211,7 @@ export function compileSystem(books) {
     heroes = "nimble.book.heroes";
   const definitions = {};
   function define(id, kind, name, body = {}, sourceRef = heroes) {
-    const automation = body.rulesText
-      ? { coverage: "partial", unsupported: ["Apply descriptive effects manually"] }
-      : { coverage: "complete" };
+    const automation = body.rulesText ? { coverage: "partial" } : { coverage: "complete" };
     return (definitions[id] = { id, kind, name, sourceRef, automation, ...body });
   }
   const system = define(systemRef, "system", "Nimble", { mechanics: [], mechanicTypes }, core);
@@ -349,27 +350,52 @@ export function compileSystem(books) {
     },
     core,
   );
-  for (const [id, name, trigger] of [
-    ["move", "Move", "Move up to your Speed."],
-    ["defend", "Defend", "Reduce incoming damage by your Armor."],
-    ["interpose", "Interpose", "Take the hit for an adjacent ally."],
-    ["help", "Help", "Assist an ally with a roll."],
-  ]) {
-    const cap = define(
-      "nimble.action." + id,
-      "capability",
-      name,
-      {
-        capability: {
-          activation: "nimble.activation." + (id === "move" ? "action" : "reaction"),
-          trigger,
-        },
-      },
-      core,
-    );
-    system.mechanics.push(grant(cap.id));
-  }
+  defineHeroicActions({
+    define,
+    core,
+    system,
+    value,
+    pool,
+    grant,
+    limitedUse,
+    skills,
+    skillId,
+    ref,
+    lit,
+    op,
+    derive,
+    turn,
+    encounter,
+    rest,
+  });
+  // Core Rules pp. 10–12. The reprint clarifies movement while holding a target.
+  const grappleStats = ["STR", "DEX"];
+  const grappleOutcomes = {
+    "Same size": { condition: "Target is Grappled", movement: "Half speed" },
+    Smaller: { condition: "Target is Grappled", movement: "Normal speed" },
+    Larger: { condition: "You gain Riding", movement: "With the target" },
+  };
+  const grappleResult = (key) => ({
+    kind: "lookup",
+    input: ref("nimble.grapple.size"),
+    cases: Object.fromEntries(
+      Object.entries(grappleOutcomes).map(([size, effect]) => [size, lit(effect[key])]),
+    ),
+  });
+  value("nimble.grapple.stats", "Allowed grapple stats", undefined, { valueType: "list" });
+  value("nimble.grapple.stat", "Your grapple stat", undefined, {
+    valueType: "enum",
+    selectFromRef: "nimble.grapple.stats",
+  });
+  value("nimble.grapple.dc", "Save DC");
   value("nimble.grapple.save", "Target save advantage");
+  value("nimble.grapple.sizes", "Relative sizes", undefined, { valueType: "list" });
+  value("nimble.grapple.size", "Target size relative to you", undefined, {
+    valueType: "enum",
+    selectFromRef: "nimble.grapple.sizes",
+  });
+  value("nimble.grapple.failure", "On a failed save", undefined, { valueType: "enum" });
+  value("nimble.grapple.movement", "Your movement while holding", undefined, { valueType: "enum" });
   define(
     "nimble.action.grapple",
     "capability",
@@ -377,12 +403,36 @@ export function compileSystem(books) {
     {
       capability: {
         activation: "nimble.activation.action",
-        trigger: "Within reach, with a free arm. Target makes a STR or DEX save.",
+        trigger: "Within reach, with a free arm or another way to grab. The target makes a STR or DEX save.",
       },
       conformsTo: ["nimble.protocol.turnAttack"],
-      propertyRefs: { saveAdvantage: "nimble.grapple.save" },
-      mechanics: [derive("nimble.grapple.save", ref("nimble.attacks.current"))],
-      rulesText: "Save DC is 10 + your STR or DEX. Resolve the save and size effects at the table.",
+      propertyRefs: {
+        allowedStats: "nimble.grapple.stats",
+        grappleStat: "nimble.grapple.stat",
+        saveDC: "nimble.grapple.dc",
+        saveAdvantage: "nimble.grapple.save",
+        targetSizes: "nimble.grapple.sizes",
+        targetSize: "nimble.grapple.size",
+        failure: "nimble.grapple.failure",
+        movement: "nimble.grapple.movement",
+      },
+      mechanics: [
+        derive("nimble.grapple.stats", lit(grappleStats)),
+        derive(
+          "nimble.grapple.dc",
+          op("add", lit(10), {
+            kind: "lookup",
+            input: ref("nimble.grapple.stat"),
+            cases: Object.fromEntries(Object.keys(stats).map((s) => [s, ref(statId(s))])),
+          }),
+        ),
+        derive("nimble.grapple.save", ref("nimble.attacks.current")),
+        derive("nimble.grapple.sizes", lit(Object.keys(grappleOutcomes))),
+        derive("nimble.grapple.failure", grappleResult("condition")),
+        derive("nimble.grapple.movement", grappleResult("movement")),
+      ],
+      rulesText:
+        "A **Grappled** creature cannot move. Attacks against it have advantage.\n\nWhile **Riding**, attacks that miss you hit the creature you ride.\n\nForced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.",
     },
     core,
   );
@@ -558,7 +608,7 @@ export function compileSystem(books) {
       const automation =
         ancestry && ["Dwarf", "Elf", "Human", "Turtlefolk"].includes(origin.name)
           ? { coverage: "complete" }
-          : { coverage: "partial", unsupported: ["Resolve any remaining descriptive effects at the table."] };
+          : { coverage: "partial" };
       if (trait) {
         const ability = ancestry ? origin.abilities[0] : null;
         const feature = define(
@@ -633,7 +683,22 @@ export function compileSystem(books) {
   value(maxHp, "Maximum HP");
   pool("nimble.hp", "Hit points", "maximum", [rest]).presentation = { shortName: "HP", order: -1 };
   system.mechanics.push(grant("nimble.hp"));
-  const weapons = defineWeapons({ define, core, system, stats, statId, slug, ref, lit, op, derive, grant });
+  defineHealth({ define, definitions, system, core, value, pool, grant, ref, lit, op, rest, derive });
+  const weapons = defineWeapons({
+    define,
+    core,
+    system,
+    stats,
+    statId,
+    slug,
+    ref,
+    lit,
+    op,
+    derive,
+    grant,
+    pool,
+    value,
+  });
   for (const hero of books.classes) {
     const id = "nimble.class." + slug(hero.name);
     pins[id] = "1.0";
@@ -658,7 +723,11 @@ export function compileSystem(books) {
       },
       track: {
         preferred: hero.keyStats.map(statId),
-        startingValues: { [maxHp]: hero.startingHp },
+        startingValues: {
+          [maxHp]: hero.startingHp,
+          "nimble.hitDie.faces": Number(hero.hitDie.slice(1)),
+          "nimble.strSave": hero.saves?.STR ?? (hero.name === "Berserker" ? 1 : 0),
+        },
         instances: equipment,
         inputs: [
           {
@@ -673,6 +742,18 @@ export function compileSystem(books) {
         ],
       },
     });
+    const furyInput = {
+      id: "spend",
+      type: "selection",
+      name: "Fury Dice",
+      resourceRef: "nimble.fury",
+      minimum: 1,
+    };
+    const furyReduction = op(
+      "multiply",
+      op("count", ref("rolemodel.context.operation.spend")),
+      op("max", lit(0), ref("nimble.fury.reduction")),
+    );
     let rageMechanics;
     if (hero.name === "Berserker") {
       value(fury, "Held Fury Dice", { hidden: true }, { valueType: "list" });
@@ -687,7 +768,7 @@ export function compileSystem(books) {
       const rank = ref("rolemodel.context.progressionLevel." + id);
       define(startRage, "event", "Start Rage", { presentation: { hidden: true } });
       define(endRage, "event", "End Rage");
-      define(zero, "event", "Dropped to zero HP", { watch: { resourceRef: "nimble.hp", change: "empty" } });
+
       define(raging, "effect", "Raging", {
         on: [
           {
@@ -719,14 +800,15 @@ export function compileSystem(books) {
       });
       limitedUse(definitions[rage], lit(1), [turn]);
       rageMechanics = [
+        { ...bonus("nimble.dying.ignoreSave", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
         { ...bonus("nimble.actions.dying", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
         derive("nimble.fury.maximum", op("max", lit(0), ...hero.keyStats.map((s) => ref(statId(s))))),
         derive("nimble.fury.gain", lit(1)),
         derive(faces, lit(4)),
         derive(minimum, lit(1)),
-        {
+        ...[true, false].map((attached) => ({
           kind: "modify",
-          attached: true,
+          attached,
           protocolRef: "nimble.protocol.attack",
           property: "damage",
           whenProperty: { key: "attackStat", equals: "STR" },
@@ -734,22 +816,55 @@ export function compileSystem(books) {
           operation: "appendAll",
           priority: 1,
           value: ref(fury),
-        },
+        })),
         grant(rage),
         grant("nimble.fury"),
       ];
       value("nimble.fury.reduction", "Damage reduction per die");
-      define("nimble.action.spendDie", "capability", "Spend die", {
+      define("nimble.action.spendDie", "capability", "Spend Fury Dice", {
+        presentation: {
+          placement: "group",
+          summary: "When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage.",
+        },
         propertyRefs: { reduction: "nimble.fury.reduction" },
         mechanics: [derive("nimble.fury.reduction", op("add", ref(statId("STR")), ref(statId("DEX"))))],
         capability: {
           activation: "nimble.activation.triggered",
-          trigger: "When you are attacked",
-          costs: { [fury]: lit(1) },
+          trigger: {
+            actionRef: "nimble.action.damage",
+            stage: "reduction",
+            value: op(
+              "subtract",
+              ref("rolemodel.context.operation.value"),
+              ref("rolemodel.context.use.outputs.damageReduction"),
+            ),
+          },
+          resourceAction: {
+            resourceRef: "nimble.fury",
+            inputs: [furyInput],
+            changes: [{ operation: "remove", resourceRef: "nimble.fury", inputId: "spend" }],
+            outputs: { damageReduction: furyReduction },
+          },
         },
       });
     }
     function annotate(feature) {
+      if (feature.name === "Stormborn")
+        feature.adjustments = [
+          {
+            actionRef: "nimble.action.damage",
+            name: "Stormborn",
+            stage: "resistance",
+            participation: "automatic",
+            when: op("equal", ref("rolemodel.context.item.type"), lit("Lightning")),
+            value: op("floor", op("divide", ref("rolemodel.context.operation.value"), lit(2))),
+          },
+        ];
+      if (feature.name === "Unstoppable Force") {
+        value("nimble.raging", "Raging", { hidden: true }, { default: 0 });
+        definitions["nimble.effect.raging"].mechanics = [bonus("nimble.raging", lit(1))];
+        (feature.mechanics ??= []).push(bonus("nimble.dying.reduction", ref("nimble.raging")));
+      }
       const trait = classTraits[feature.name];
       if (trait) applyTrait(feature, trait);
       if (
@@ -789,6 +904,63 @@ export function compileSystem(books) {
         feature.on = [
           { eventRef: "nimble.event.initiative", resourceRef: id + ".order.strike.reserve", amount: lit(1) },
         ];
+      if (feature.name === "Hunter's Mark") {
+        const common = {
+          protocolRef: "nimble.protocol.attack",
+          timing: "beforeRoll",
+          participation: "optional",
+          group: "nimble.huntersMark",
+          description: "Only against your marked quarry.",
+        };
+        feature.contributions = [
+          { ...common, id: "advantage", name: "Hunter’s Mark · Advantage", adjustment: lit(1) },
+          {
+            ...common,
+            id: "damage",
+            name: "Hunter’s Mark · Damage",
+            bonus: ref("rolemodel.context.characterLevel"),
+          },
+        ];
+      }
+      if (feature.name === "Vicious Opportunist" || feature.name === "Sneak Attack") {
+        const sneak = feature.name === "Sneak Attack";
+        const poolId = feature.id + ".uses";
+        value(poolId + ".current", feature.name + " uses");
+        value(poolId + ".maximum", "Maximum " + feature.name + " uses");
+        pool(poolId, feature.name + " uses", "maximum", [turn, encounter, rest], "inline", heroes);
+        (feature.mechanics ??= []).push(grant(poolId), derive(poolId + ".maximum", lit(1)));
+        const current = "rolemodel.context.owner." + poolId + ".current";
+        const cost = { [current]: lit(1) };
+        feature.contributions = [
+          sneak
+            ? {
+                id: "sneak",
+                name: feature.name,
+                participation: "automatic",
+                timing: "afterOutcome",
+                protocolRef: "nimble.protocol.attack",
+                costs: cost,
+                condition: op(
+                  "and",
+                  op("equal", ref("rolemodel.context.roll.outcome"), lit("critical")),
+                  op("greaterThan", ref(current), lit(0)),
+                ),
+                extraDice: lit({ kind: "dice", count: 1, faces: 6, label: feature.name }),
+              }
+            : {
+                id: "opportunist",
+                name: feature.name,
+                description: "Only on a hit against a Distracted target. Choose the new primary die result.",
+                participation: "optional",
+                timing: "afterRoll",
+                protocolRef: "nimble.protocol.meleeAttack",
+                costs: cost,
+                condition: op("greaterThan", ref("rolemodel.context.roll.primary.result"), lit(1)),
+                dieOperations: [{ operation: "set", target: "primary", input: true, clamp: true }],
+              },
+        ];
+        return;
+      }
       const parsed = ability(feature.rulesText ?? "", casting[hero.name] && progression.id + ".mana.current");
       if (!parsed) return;
       const { cap: capability, maximum, reset } = parsed;

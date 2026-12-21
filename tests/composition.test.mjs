@@ -196,3 +196,163 @@ test("Counters accumulate beyond a fixed pool and reset on the declared event", 
   tally.resource.initial = "maximum";
   assert.throws(() => validate(doc));
 });
+
+const { startOperation } = await import("../src/operations.mjs");
+function operationFixture() {
+  const f = setup(),
+    { define, defs, owner, doc } = f;
+  define("spell.cast", "protocol");
+  define("spell.power", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.success", "event");
+  define("spell.focus", "selection", { selection: { where: { kept: true }, count: 1 } });
+  const rule = define("spell.grade", "rollRule", {
+    bindings: [{ id: "focus", selectionRef: "spell.focus" }],
+    outcomes: [
+      {
+        id: "bright",
+        name: "Bright",
+        when: {
+          kind: "operator",
+          operator: "greaterThan",
+          args: [reference("rolemodel.context.roll.focus.result"), literal(3)],
+        },
+        emits: ["spell.success"],
+      },
+      { id: "dim", name: "Dim" },
+    ],
+  });
+  const action = defs["dusk.flare"];
+  action.conformsTo = ["spell.cast"];
+  action.propertyRefs = { power: "spell.power" };
+  action.capability.roll = { property: "power", label: "Cast", ruleRef: rule.id };
+  const row = { protocolRef: "spell.cast", participation: "optional" };
+  owner.contributions = [
+    {
+      ...row,
+      id: "retry",
+      name: "Retry",
+      timing: "afterRoll",
+      dieOperations: [{ operation: "reroll", target: "focus" }],
+      costs: { "dusk.slots": literal(1) },
+    },
+    {
+      ...row,
+      id: "extra",
+      name: "Extra",
+      timing: "afterOutcome",
+      condition: {
+        kind: "operator",
+        operator: "equal",
+        args: [reference("rolemodel.context.roll.outcome"), literal("bright")],
+      },
+      bonus: literal(2),
+      costs: { "dusk.slots": literal(1) },
+    },
+  ];
+  owner.on = [
+    {
+      eventRef: "spell.success",
+      resourceRef: "dusk.flare.uses",
+      condition: {
+        kind: "operator",
+        operator: "equal",
+        args: [reference("rolemodel.context.roll.total"), literal(8)],
+      },
+    },
+  ];
+  return { ...f, rule, row, start: () => startOperation(doc, resolve(validate(doc)), "dusk.flare") };
+}
+
+test("Optional rerolls and outcome contributions draw from the same budget only on opt-in", () => {
+  const { start, doc } = operationFixture();
+  const first = start().advance({}, () => 0);
+  const retry = first.choices[0].key;
+  assert.throws(() => first.preview({ unknown: true }), /Ineligible/);
+  const declined = first.advance();
+  assert.equal(declined.choices.length, 0);
+  assert.equal(declined.advance().preview().propose().changes["dusk.slots"], 1);
+  const bright = first.advance({ [retry]: true }, () => 0.99);
+  assert.equal(bright.parts[0].rolls[0], 6);
+  assert.equal(first.parts[0].rolls[0], 1);
+  const extra = bright.choices[0].key;
+  assert.throws(() => bright.advance({ [extra]: true }), /Insufficient/);
+  assert.equal(bright.advance().preview().propose().changes["dusk.slots"], 0);
+  const plain = start()
+    .advance({}, () => 0.99)
+    .advance();
+  assert.equal(plain.advance().total, 6);
+  const boosted = plain.advance({ [extra]: true });
+  assert.equal(boosted.total, 8);
+  const proposal = boosted.preview().propose();
+  assert.deepEqual(proposal.events, ["spell.success"]);
+  assert.equal(proposal.changes["dusk.flare.uses.current"], 1);
+  assert.equal(proposal.changes["dusk.slots"], 0);
+  assert.equal(doc.character.state.values["dusk.slots"], 2);
+});
+
+test("Required choices block rolling, optional choices never default, malformed rules fail validation", () => {
+  const { owner, row, rule, start } = operationFixture();
+  owner.contributions = ["left", "right"].map((id) => ({
+    ...row,
+    participation: "required",
+    timing: "beforeRoll",
+    id,
+    name: id,
+    group: "spell.side",
+    bonus: literal(1),
+  }));
+  const op = start();
+  assert(op.preview().required);
+  assert.throws(() => op.advance(), /required/);
+  assert.throws(() => op.preview().propose(), /Finish/);
+  const [a, b] = op.choices;
+  assert.throws(() => op.preview({ [a.key]: true, [b.key]: true }), /only one/);
+  assert.equal(
+    op
+      .advance({ [a.key]: true }, () => 0)
+      .advance()
+      .advance().total,
+    2,
+  );
+  rule.outcomes.reverse();
+  assert.throws(start, /unconditional|roll.default/);
+});
+
+test("Changing a selected die preserves its natural face, clamps only when requested, and supports a fresh pool", () => {
+  const { owner, start } = operationFixture();
+  const retry = owner.contributions[0];
+  retry.dieOperations = [
+    { operation: "rerollAll" },
+    { operation: "add", target: "focus", value: literal(1), clamp: true },
+  ];
+  const original = start().advance({}, () => 0);
+  const key = original.choices[0].key;
+  for (const face of [5, 6]) {
+    const changed = original.advance({ [key]: true }, { request: () => [face] });
+    const die = changed.parts[0].dice[0];
+    assert.equal(die.naturalResult, face);
+    assert.equal(die.result, 6);
+    assert.equal(changed.outcome.id, "bright");
+    assert.equal(original.total, 1);
+  }
+  retry.dieOperations = [{ operation: "add", target: "focus", value: literal(2) }];
+  assert.equal(
+    start()
+      .advance({}, () => 0.99)
+      .advance({ [key]: true }).total,
+    8,
+  );
+});
+test("A player can keep the old or new face without changing a selected die's identity", () => {
+  const { owner, start } = operationFixture();
+  owner.contributions[0].dieOperations[0].keep = "playerChoice";
+  const first = start().advance({}, () => 0);
+  for (const choice of ["old", "new"]) {
+    const next = first.advance(
+      { [first.choices[0].key]: true },
+      { request: () => [6], choose: () => choice },
+    );
+    assert.equal(next.total, choice === "old" ? 1 : 6);
+    assert.equal(next.parts[0].dice[0].id, first.parts[0].dice[0].id);
+  }
+});

@@ -339,7 +339,7 @@ declaration. Core kinds are:
 - `option`
 - `choice`
 - `feature`
-- `capability`
+- `capability`, `rollRule`, `rollPlan`, `selection`
 
 System concepts such as class, subclass, ancestry, feat, or playbook are
 represented by these core kinds plus a namespaced `category` and tags. A class
@@ -709,13 +709,116 @@ For example, a protocol charging the owner a modifiable price could declare
 
 A capability MAY declare `roll` with a published dice `property`, a button
 `label` and an optional signed integer `adjustmentProperty`. The proposal
-carries the pre-use dice and adjustment. On the first nonempty fresh dice
-component, roll the absolute adjustment in extra dice. Discard that many
-lowest results for a positive adjustment or highest for a negative one.
-Discard earliest ties first and retain original order. Apply the modifier
-once. Other components and stored results remain unchanged. The host may
-preview without spending. For confirmed use, compute the result and proposed
-state before publishing either. A failed roll or cancellation spends nothing.
+carries the pre-use dice and adjustment. An adjustment is an input to
+the declared roll plan. Its sign has no intrinsic meaning. The host may
+preview without spending. Only commit after the player confirms.
+
+### Selection and roll plans
+
+A `selection` definition supplies a `selection` object. Filter a collection
+by exact field matches in `where`, optionally sort by `orderBy` (ascending
+unless `descending`), then take `count` items. Preserve input order for ties.
+Selection preserves item identity. A roll rule's `bindings` assign local
+names to reusable selectors via `id` and `selectionRef`. A binding with
+insufficient matches cannot resolve. Use the definition name as the label.
+
+A rule or check can assign distinct `groups` by component index and
+reference a reusable `rollPlan` via `planRef`. Its `steps` name a group
+and a count expression using `rolemodel.context.roll.adjustment`.
+A roll rule with a plan may declare `adjustmentInput` with `negative`,
+`neutral` and `positive` display labels. This enables a signed integer
+offset for this invocation. Add it to the published adjustment and
+selected contributions before planning the roll. Resetting the offset
+preserves other contributions. Prerequisite checks use their own inputs.
+
+Sum all `addDice` counts into the size of the corresponding batch. Then
+apply `drop` steps in order to kept dice, using the same stable ordering.
+Counts must be nonnegative integers. Held dice retain their stored value
+and are excluded from these steps and bindings. Apply each fixed modifier
+once. The reference host limits the initial pool to 1,000 dice.
+
+A fresh die has a local ID, group, physical position, faces, naturalResult,
+result and kept flag. Manual faces follow physical order. Digital rolls
+draw independently into ordered slots. Never sort by value to assign
+positions. Bind selections after dropping dice. The reference host
+requests one confirmation per group, including follow-up groups.
+
+### Roll operations and contributions
+
+An operation is a single invocation of a roll-bearing capability. Its
+decisions and dice are transient. A new operation MUST start with no
+optional contributions selected. Inspecting, selecting or deselecting
+a contribution MUST NOT consume resources or reroll any die.
+
+An active definition on the root or acting subject may supply
+`contributions`. Each entry targets a capability via `protocolRef`. Its
+local `id` must be unique within that definition. An optional boolean
+`condition` controls eligibility. Evaluate it at entry to the named stage.
+
+| Timing | Decisions |
+|---|---|
+| `beforeRoll` | Choose adjustments before rolling, then keep and discard dice. |
+| `afterRoll` | Inspect the kept dice. Apply selected `dieOperations` in order. |
+| `afterOutcome` | Inspect the matched outcome and any extra rolls before settling the result. |
+
+`automatic` entries apply when eligible. `optional` entries require explicit
+selection, even if free. A `group` permits at most one selection at that
+stage. Each group containing eligible `required` entries needs exactly one
+required selection. A required choice never defaults to its first option.
+All entries can supply `costs`, an integer `bonus` or `extraDice` via
+expressions. Only `beforeRoll` permits a signed `adjustment`. Check the sum
+of base and selected costs across stages against the original resources.
+The player can revise a stage until advancing. Cancel discards the operation.
+
+For example, a feature may offer a second attempt at the cost of one unit
+from its owner’s pool.
+
+```json
+{
+  "contributions": [{
+    "id": "retry",
+    "name": "Try again",
+    "protocolRef": "demo.challenge",
+    "timing": "afterRoll",
+    "participation": "optional",
+    "dieOperations": [{ "operation": "reroll", "target": "focus" }],
+    "costs": { "rolemodel.context.owner.demo.energy": { "kind": "literal", "value": 1 } }
+  }]
+}
+```
+
+A roll may reference a `rollRule` via `ruleRef`. Its ordered `outcomes`
+have unique local IDs and display names. The first true `when` wins. The
+last entry is the sole unconditional fallback. Evaluate once after die
+operations. `zero` forces the total to zero. `note` supplies display text.
+A `draw` names a single selected die via `target`. Roll its size again,
+adding the new group to the total. The optional `count` defaults to one.
+Repeat while `repeatWhile` evaluates to true, with `draw.result` set to the
+first face of the new group. The host aborts beyond 1,000 additional dice.
+
+Each die operation targets a local binding. `set` and `add` use an integer
+`value` expression or a player-entered face (`input: true`). They preserve
+the natural face. `clamp: true` bounds the result to 1 through the die
+size. `reroll` replaces both faces, unless `keep: "playerChoice"` allows
+the player to retain the original. Identity and selection stay fixed by
+default. `reselect: true` repeats dropping and selection. A targetless
+`rerollAll` replaces the initial roll using its plan, including pre-roll
+contributions, without charging again or repeating prerequisite checks.
+
+Under `rolemodel.context.roll`, each binding exposes `<id>.results` and,
+for a single die, `<id>.result`, `<id>.naturalResult`, `<id>.faces`,
+`<id>.position` and `<id>.id`. Read `total` after rolling and `outcome`
+after classification. Character and progression levels refer to
+the root. Outcome `emits` dispatch to the root in declaration order with
+the final roll context. A zero total does not waive costs.
+
+In [operations.mjs](src/operations.mjs), use `startOperation(doc, actor, id)`
+for a roll. Pass a map keyed by the returned choice keys to `preview` or
+`advance`. A selected value is `true`, or the chosen face for
+a die operation with `input: true`. Advance through all three stages. Only the completed
+stage's `preview().propose(decide)` resolves the final event chain.
+Commit the resulting proposal once. The lower-level `proposeUse` alone
+does not classify a roll or settle contributions.
 
 ### Resources and ownership
 
@@ -776,6 +879,73 @@ Deactivating a grant leaves its stored values dormant.
 `inline` shows it by consuming capabilities, `owner` identifies the
 granting definition and `hidden` suppresses the separate control.
 One operation can consume several pools. All its costs must be affordable.
+
+### Resource operations and corrections
+
+A granted capability with `resourceAction` appears beside the pool named
+by `resourceRef` unless `presentation.placement` is `group`, which keeps
+it in its activation group. A numeric pool alone implies no player actions. The host
+collects the declared `inputs` and previews the entire proposal before
+committing. Integer inputs may specify a die size via `facesRef`. Other
+inputs are booleans, enumerations, selections of held dice by ID, or
+repeatable components with amount, type, source and tags.
+
+Active definitions can supply `adjustments` targeting an `actionRef` and a
+named stage. Evaluate eligibility (`condition`) against the initial actor.
+Optional adjustments require explicit selection. Apply stages in
+declaration order, processing `each` component
+before any `total` stages. Within a stage use active definition order and
+then declaration order. Apply an adjustment's `value` only where its `when`
+passes, flooring negative results at zero.
+
+A `selection` input references a stored dice pool via `resourceRef`.
+The host supplies distinct held IDs within the declared bounds (minimum
+one by default). Reading the selection leaves the pool intact. Its
+`rolemodel.context.operation.<inputId>.results` contains the corresponding
+face values in selection order. To spend the selection, declare a change
+with `operation: "remove"`, the same `resourceRef` and the local `inputId`.
+Reject stale, duplicate or already removed items. A conditional removal
+can leave the selected dice intact.
+
+A resource capability may declare an object `trigger` with `actionRef`,
+`stage`, optional actor `condition` and a replacement amount expression
+`value`. Offer the capability at that stage only while granted and
+available. This is an optional adjustment that invokes the declaring
+capability. A text trigger remains descriptive. An adjustment on another
+definition can invoke a capability by specifying `useRef`.
+
+Collect the invoked action's inputs under its own names. Execute its
+costs and changes once, evaluate its outputs, and expose them to the
+invoking adjustment as `rolemodel.context.use.outputs.<name>`. Project all
+changes and events in the parent proposal. Applying commits the entire
+proposal. Cancelling discards it. The reference implementation supports
+local actions without nested stages. Invoked inputs can be selections,
+booleans, enumerations or integers without dice requests.
+
+Expressions can read `rolemodel.context.operation.<inputId>`. Reserved
+names are `value` (amount being adjusted), `selection` (the adjustment's
+input) and `total` (sum after component stages, then adjusted total).
+Component adjustments can read `rolemodel.context.item.<field>`.
+Apply conditional `changes` in order using set, add, subtract, restore,
+clear or remove. Clamp to pool bounds. In changes and named `outputs`,
+`rolemodel.context.before.<valueId>` reads the starting value and
+`rolemodel.context.after.<valueId>` reads a staged write or the starting
+value. Resolve event responses and derived consequences for the preview.
+Cancelling consumes nothing.
+
+A host may offer a distinct correction control for a live pool. Reject
+out-of-range values, invalid faces and duplicate die IDs. Recalculate
+derived values and capacity limits without firing gameplay events.
+
+### Dice input
+
+A host may supply digital or physical faces for any requested batch.
+Validate the count and every integer face in the inclusive range 1 through
+the die size. Use the same rules for keeping dice, bonuses and outcomes.
+Request follow-up dice only when needed, retaining preceding results.
+A `beforeRoll` contribution can declare a `check` with a die size, target,
+modifier, adjustment, optional natural extremes and a failure event.
+Rolling preferences belong to the host and stay outside character files.
 
 ### Stored dice
 

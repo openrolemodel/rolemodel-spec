@@ -35,11 +35,10 @@ charge the same allowance while unrelated reactions remain available.
    leaves the old costs and timing in place. Publish price and timing as
    modifiable properties for abilities with variable modes. Test a
    temporary free use that retains its own limited pool.
-5. **Lower priority — rolls describe dice, not outcomes.**
-   [Roll evaluation](src/rolls.mjs) preserves held results and discarded dice.
-   A rolled total alone cannot decide a miss, critical, or target save.
-   Keep those decisions with the player until there is a second example
-   to test a general outcome model against.
+5. **Lower priority — eligibility depends on the target.**
+   [Roll operations](src/operations.mjs) resolve system-defined outcomes and
+   contributions. Whether the target is marked or distracted still requires
+   player confirmation. A future target link could supply those facts.
 
 ## Evidence
 

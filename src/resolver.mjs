@@ -522,6 +522,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
           }
         }
       }
+      if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const spec = d.capability.roll;
       if (spec && capability.operation) {
         const value = capability.properties?.[spec.property]?.value;
@@ -642,6 +643,7 @@ export function applyProposal(doc, result, proposal) {
     const holder = child?.sharedValues?.includes(key) ? copy.character.state : state;
     (holder.capacities ??= {})[key] = max;
   }
+  if (proposal.correction) recordResources(copy, resolve(copy, { subject: result.subject }));
   // Linking can change the owner's resource limits through onAttach.
   if (proposal.relationshipChange) recordResources(copy, resolve(copy, { context: result.context }));
   delete copy.resolved;

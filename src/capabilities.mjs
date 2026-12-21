@@ -39,6 +39,12 @@ export function availability(cap, read, resources, types, defs, owner, propertie
         }
       }
     }
+    for (const field of cap.resourceAction?.inputs ?? []) {
+      if (field.type !== "selection") continue;
+      const pool = defs[field.resourceRef];
+      if ((resources[pool.resource.currentValueRef]?.dice?.length ?? 0) < (field.minimum ?? 1))
+        reasons.push("Insufficient " + pool.name);
+    }
     for (const path of new Set([...Object.keys(costs), ...Object.keys(gains)])) {
       const external = path.startsWith(prefix),
         key = external ? path.slice(prefix.length) : path;

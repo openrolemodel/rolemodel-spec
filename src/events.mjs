@@ -13,6 +13,11 @@ export function proposeEvent(doc, result, eventRef, decide) {
 export function proposeUse(doc, result, id, decide) {
   const base = result.capabilities[id]?.operation;
   if (!base) throw new Error("Unavailable capability " + id);
+  if (result.capabilities[id].resourceAction) throw new Error("Resource operation requires inputs");
+  return proposeOperation(doc, result, base, decide);
+}
+
+export function proposeOperation(doc, result, base, decide) {
   if (!base.owner) return plan(doc, result, base, decide);
   const root = resolve(doc, { context: result.context });
   const ownerProposal = plan(doc, root, base.owner, decide);
@@ -90,6 +95,8 @@ function plan(doc, initial, base, decide) {
     const { ref, path } = queue.shift();
     events.push(ref);
     const read = (id) => {
+      if (base.inputs && Object.hasOwn(base.inputs, id)) return base.inputs[id];
+      if (base.rollContext && Object.hasOwn(base.rollContext, id)) return base.rollContext[id];
       if (Object.hasOwn(result.context, id)) return result.context[id];
       if (!Object.hasOwn(result.values, id)) throw new Error("Unresolved event input " + id);
       return result.values[id];

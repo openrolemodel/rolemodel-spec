@@ -1,7 +1,8 @@
+import { requestDice } from "../src/rolls.mjs";
 import { esc, dieFace } from "./views.mjs";
 
 // Preview with suggested selections. Reuse the exact rolls on commit.
-export function dicePrompt(defs, plan) {
+export function dicePrompt(defs, plan, provider = Math.random) {
   const rolls = {},
     prompts = [];
   function prepare(form) {
@@ -10,10 +11,10 @@ export function dicePrompt(defs, plan) {
       const name = "dice." + index++;
       const title = esc(defs[ref].name);
       if (operation === "roll") {
-        rolls[name] ??= Array.from({ length: count }, () => ({
+        rolls[name] ??= requestDice(provider, faces, count, "store", defs[ref].name).map((result) => ({
           id: "die." + crypto.randomUUID(),
           faces,
-          result: Math.max(minimum, 1 + Math.floor(Math.random() * faces)),
+          result: Math.max(minimum, result),
         }));
         if (!form)
           prompts.push(
@@ -34,5 +35,10 @@ export function dicePrompt(defs, plan) {
     });
   }
   const proposal = prepare();
-  return { proposal, html: prompts.join(""), confirm: (form) => (prompts.length ? prepare(form) : proposal) };
+  return {
+    proposal,
+    rolled: Object.keys(rolls).length > 0,
+    html: prompts.join(""),
+    confirm: (form) => (prompts.length ? prepare(form) : proposal),
+  };
 }

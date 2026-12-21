@@ -37,27 +37,90 @@ unchanged on advancement. Characters are stored in this browser on save.
 Export JSON for an independent copy. Importing an older revision prompts
 before replacing a saved character.
 
+### Default hero actions and reactions
+
+The pack follows Core Rules v1.0, pp. 8–15 and 32–35. It keeps the first printing's
+DCs, Help, Interpose and unarmed damage. It uses the publisher's
+[clarifications](https://nimblerpg.com/blogs/news/core-rules-reprint-full-changelog)
+for movement while grappling and end-of-turn reaction resets.
+
+- **Move** uses Speed, halved in difficult terrain. A simple **Free Action**
+  has a separate once-per-turn allowance.
+- **Assess** uses a DC 12 check. Pick a purpose and a relevant skill. Each skill
+  is available once per encounter, including failed attempts. The GM answers
+  questions and players apply target-specific Primary Die changes.
+- **Hide** uses a DC 15 Stealth check. **Hide in Full Cover** skips the roll.
+  Hidden adds advantage to the next attack roll. After a hit, use **Remain
+  Hidden** only for an unseen kill.
+- **Grapple** uses your selected STR or DEX to set the DC. Target size determines
+  who gains which condition on a failed save. The target resolves its own save.
+- **Unarmed Strike** uses a d4 to test for a hit and deals 1 + STR before
+  extra damage. Its opportunity attack shares the melee weapons' reaction pool.
+- **Interpose** can redirect a hit within two spaces. To also **Defend**, choose
+  Defend in **Take Damage**. Armor starts at DEX plus modifiers. Enter the actual
+  total when wearing armor. Equipment rules can set the base and extra action cost.
+- **Help** grants one ally advantage. Select it once on the receiving attack
+  or skill check. The GM decides whether the assistance is possible.
+
+Spellcasting depends on access to specific spells, class features or items.
+The system does not grant a generic spell to every hero.
+
 ### Weapon actions
 
 Starting weapons begin unequipped. Choose **Equip** in Equipment, then
 **Attack · Battleaxe** in Actions. Expand Damage to inspect the bonus.
 Close the dialog to cancel without spending an action. The two-hand limit uses the hero’s
 Hands value. Equippable grants Equip or Unequip according to the weapon’s
-`nimble.equippedBy` link. TwoHanded sets the required hands to two. Daggers and hand axes also grant Throw. Resolve hits, criticals,
-weapon traits, ammunition and equipment swap costs at the table.
+`nimble.equippedBy` link. TwoHanded sets the required hands to two. Daggers and hand axes also grant Throw. Resolve weapon traits, armor and equipment swap costs at the table.
 
-**Attack & Roll** spends the displayed action cost and increments the hero’s
+**Equipment** shows ammunition on each item, even when unequipped.
+A confirmed shot uses one unit, including on a miss. Javelins start in
+stacks of four. For games that track ammunition, this pack uses a default
+capacity of 20 arrows per shortbow and 20 stones per sling. These two
+quantities are prototype choices. Use **Restock** to add recovered or
+purchased ammunition and **⋯ → Override value** to correct the count.
+A dagger or hand axe can be thrown once before **Recover** is required.
+Melee attacks do not spend it. Unequip manually to free the hand.
+
+**Apply** spends the displayed action cost and increments the hero’s
 attack counter. Changing weapons or
 throwing a weapon keeps the same counter. Each previous attack adds one
 disadvantage to the next roll. Grapple instead shows the target’s save
 advantage. Stored Fury results are separate from the fresh dice.
 
+For a Rapier with Help, press **Roll 3d4**. Enter physical results from
+left to right or roll digitally. The shared advantage plan drops the
+lowest die, breaking ties from the left. The Primary selection marks
+the leftmost surviving weapon die. Bonus dice remain separate.
+Press the next roll button for each critical follow-up, then **Apply**
+to spend resources or **Cancel** to discard the operation.
+
+The Primary die determines the outcome. A 1 misses and deals
+zero damage. A maximum scores a critical hit, ignores monster armor and
+rolls that die again until it stops rolling maximum. A miss still costs
+an action and counts toward Rushed Attacks.
+
+Attack advantage is one signed value. Positive values drop the lowest
+dice and negative values drop the highest. Use **Advantage** or
+**Disadvantage** once per step granted at the table. **Reset** clears
+only the situational steps. The roll preview includes the current cost
+of a rushed attack and any selected bonuses. These choices expire after
+the attack.
+
+Each attack starts with optional bonuses off. Select **Help from an ally**
+only if another player used Help. Against a marked quarry, a Hunter may
+choose either advantage or extra damage equal to character level.
+The Cheat can opt into Vicious Opportunist on a melee hit against a
+Distracted target. A changed die can trigger a critical and the automatic
+once-per-turn Sneak Attack. The player checks target eligibility. The
+prototype does not track other characters' actions or armor.
+
 **End turn** refills Actions, resets attack and reaction uses, and enables
 off-turn reactions. Defend, Help, Interpose and Opportunity Attack each
 consume one action and one use of that reaction. All melee weapons share
 one Opportunity Attack allowance. **Start turn** returns to on-turn actions
-without refunding reactions. **Next round** is independent. Use the Actions
-controls after Start encounter to set your initiative allowance. The pack
+without refunding reactions. **Next round** is independent. After Start encounter, use
+**Actions → ⋯ → Override value** for your initiative allowance. The pack
 starts full and caps actions at one while dying, or two with Enduring Rage.
 Timing, valid targets and exceptions in feature text still need table rulings.
 
@@ -68,7 +131,7 @@ Damage uses the owner's effective score for the selected stat. The choice
 lasts for one use. The bundled weapons retain their original defaults.
 
 [Weapon definitions](scripts/weapons.mjs) encode the Core Rules weapon tables
-for all nine starting weapon types. The item conforms to Equippable and a
+for the nine starting weapon types and the Rapier. The item conforms to Equippable and a
 weapon protocol. Its granted capability conforms to Attack and DealsDamage.
 Modifiers can select either contract and optionally filter by the source
 weapon. Non-weapon starting gear remains descriptive.
@@ -122,9 +185,12 @@ options. Rage grants the Fury Dice pool and a once-per-turn action.
 The sheet also groups selected passive features and ancestry bonuses.
 
 Rage previews a roll before Apply. Each held die shows its size and result.
-Attack & Roll reuses these results when the selected attack stat is STR.
-Spend die lets the player choose one die for damage reduction. Repeat for
-additional dice. When the pool overflows, choose which dice to keep.
+Attack reuses these results when the selected attack stat is STR.
+With **That all you got?!** and dice available, **Take Damage** offers
+**Spend Fury Dice**. Check it and select one or more dice. Applying spends
+those dice and resolves the hit together. Use the standalone button when
+tracking damage separately. Both paths use the same reduction and cost.
+When the pool overflows, choose which dice to keep.
 The suggested selections keep the highest rolls and spend the lowest.
 
 Start turn adds a free die while Raging from level 2. End encounter, Safe
@@ -135,6 +201,26 @@ subclass interactions remain manual.
 Coverage is partial. Players still check triggers, resolve rolls and targets,
 and track any costs or additional limits described only in the rules text.
 Unclassified text stays in Features & choices.
+
+### Health and dice input
+
+Use **Take Damage** once per hit. Add a row for each damage type and
+mark critical hits. Stormborn halves Lightning damage per row, rounding
+down. Defend requires the player to enter total Armor. Temporary HP
+absorbs remaining damage first. Preview changes before confirming.
+Dropping to zero HP adds a Wound. Another hit while Dying adds two
+Wounds, or three for a critical, before applicable reductions.
+
+**Heal**, **Restore HP** and **Spend Hit Die** update HP and the derived
+Dying condition. Weapon attacks while Dying include a STR save unless
+exempt. Resolve spellcasting saves, revival and unmodelled exceptions
+at the table. Use **⋯ → Override value** for corrections only. It bypasses
+events such as gaining a Wound on dropping to zero HP.
+
+In **Settings**, choose Digital (initial default), Manual or Ask each time.
+The preference stays in this browser. The dropdown on a roll changes
+only that operation. Enter physical results one die at a time before
+modifiers. The sheet requests extra dice as needed.
 
 ### Events and owned resources
 

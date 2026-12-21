@@ -203,6 +203,265 @@
       },
       "unevaluatedProperties": false
     },
+    "actionField": {
+      "type": "object",
+      "required": ["id", "name", "type"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": ["integer", "boolean", "enum", "components", "selection"]
+        },
+        "minimum": {
+          "type": "integer"
+        },
+        "maximum": {
+          "type": "integer"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "resourceRef": { "$ref": "#/$defs/identifier" },
+        "facesRef": { "$ref":"#/$defs/identifier" },
+        "initial": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+      },
+      "additionalProperties": false
+    },
+    "resourceAction": {
+      "type": "object",
+      "required": ["resourceRef", "changes"],
+      "properties": {
+        "resourceRef": { "$ref": "#/$defs/identifier" },
+        "inputs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/actionField" }
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "scope"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+              },
+              "scope": {
+                "enum": ["each", "total"]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["resourceRef", "operation"],
+            "properties": {
+              "resourceRef": { "$ref": "#/$defs/identifier" },
+              "operation": {
+                "enum": ["add", "subtract", "set", "restore", "clear", "remove"]
+              },
+              "inputId": { "type":"string", "pattern":"^[a-zA-Z][a-zA-Z0-9_]*$" },
+              "value": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+              "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+          },
+          "additionalProperties": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "adjustment": {
+      "type": "object",
+      "required": ["actionRef", "stage", "name", "participation", "value"],
+      "properties": {
+        "actionRef": { "$ref": "#/$defs/identifier" },
+        "stage": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "participation": {
+          "enum": ["automatic", "optional"]
+        },
+        "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "when": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "value": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "input": { "$ref": "#/$defs/actionField" },
+        "useRef": { "$ref": "#/$defs/identifier" },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]*$" },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "when": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+          "zero": {
+            "type": "boolean"
+          },
+          "draw": {"type":"object","properties":{"target":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]*$"},"repeatWhile":{"$ref":"urn:rolemodel:schema:expression:0.2.0"},"count":{"type":"integer","minimum":1,"maximum":100}},"required":["target"],"additionalProperties":false},
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "emits": { "$ref": "#/$defs/refs" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "contributions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "protocolRef",
+          "timing",
+          "participation"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]*$" },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "protocolRef": { "$ref": "#/$defs/identifier" },
+          "timing": {
+            "enum": [
+              "beforeRoll",
+              "afterRoll",
+              "afterOutcome"
+            ]
+          },
+          "participation": {
+            "enum": [
+              "automatic",
+              "optional",
+              "required"
+            ]
+          },
+          "group": { "$ref": "#/$defs/identifier" },
+          "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+          "costs": { "$ref": "#/$defs/capability/properties/costs" },
+          "adjustment": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+          "bonus": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+          "extraDice": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+          "check": {
+            "type":"object","required":["faces","target","failureRef"],
+            "properties":{
+              "faces":{"type":"integer","minimum":2,"maximum":1000000},
+              "target":{"type":"integer"},
+              "adjustment":{"$ref":"urn:rolemodel:schema:expression:0.2.0"},
+              "modifier":{"$ref":"urn:rolemodel:schema:expression:0.2.0"},
+              "planRef": {
+                "$ref": "#/$defs/identifier"
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+                },
+                "maxItems": 100
+              },
+              "failureRef":{"$ref":"#/$defs/identifier"},
+              "naturalExtremes":{"type":"boolean"}
+            },"additionalProperties":false
+          },
+          "dieOperations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "enum": [
+                    "set",
+                    "add",
+                    "reroll",
+                    "rerollAll"
+                  ]
+                },
+                "target": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+                },
+                "value": {
+                  "$ref": "urn:rolemodel:schema:expression:0.2.0"
+                },
+                "input": {
+                  "type": "boolean"
+                },
+                "clamp": {
+                  "type": "boolean"
+                },
+                "reselect": {
+                  "type": "boolean"
+                },
+                "keep": {
+                  "enum": [
+                    "new",
+                    "playerChoice"
+                  ]
+                }
+              },
+              "required": [
+                "operation"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "capability": {
       "type": "object",
       "required": ["activation"],
@@ -221,12 +480,29 @@
           "type": "object", "required": ["property", "label"],
           "properties": {
             "property": { "type": "string" },
+            "ruleRef": { "$ref": "#/$defs/identifier" },
             "adjustmentProperty": { "type": "string" },
             "label": { "type": "string", "minLength": 1 }
           }, "additionalProperties": false
         },
+        "resourceAction": { "$ref": "#/$defs/resourceAction" },
         "activationRef": { "$ref": "#/$defs/identifier" },
-        "trigger": { "type": "string", "minLength": 1 },
+        "trigger": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            {
+              "type": "object",
+              "required": ["actionRef", "stage", "value"],
+              "properties": {
+                "actionRef": { "$ref": "#/$defs/identifier" },
+                "stage": { "type": "string", "minLength": 1 },
+                "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+                "value": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
         "costs": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/identifier" },
@@ -337,12 +613,126 @@
       "required": ["id", "kind", "name", "automation"],
       "properties": {
         "id": { "$ref": "#/$defs/identifier" },
-        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability"] },
+        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"] },
         "name": { "type": "string", "minLength": 1 },
         "category": { "$ref": "#/$defs/identifier" },
         "sourceRef": { "$ref": "#/$defs/identifier" },
         "presentation": { "$ref": "#/$defs/presentation" },
         "creation": { "$ref": "#/$defs/creation" },
+        "selection": {
+          "type": "object",
+          "properties": {
+            "where": {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "orderBy": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+            },
+            "descending": {
+              "type": "boolean"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "required": [
+            "count"
+          ],
+          "additionalProperties": false
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "enum": [
+                  "addDice",
+                  "drop"
+                ]
+              },
+              "group": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+              },
+              "count": {
+                "$ref": "urn:rolemodel:schema:expression:0.2.0"
+              },
+              "orderBy": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+              },
+              "descending": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "operation",
+              "group",
+              "count"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 100
+        },
+        "adjustmentInput": {
+          "type": "object",
+          "required": ["negative", "neutral", "positive"],
+          "properties": {
+            "negative": { "type": "string", "minLength": 1 },
+            "neutral": { "type": "string", "minLength": 1 },
+            "positive": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+              },
+              "selectionRef": {
+                "$ref": "#/$defs/identifier"
+              }
+            },
+            "required": [
+              "id",
+              "selectionRef"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 100
+        },
+        "planRef": {
+          "$ref": "#/$defs/identifier"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+          },
+          "maxItems": 100
+        },
         "resource": { "$ref": "#/$defs/resource" },
         "relationship": {
           "type": "object",
@@ -354,6 +744,9 @@
           },
           "additionalProperties": false
         },
+        "outcomes": { "$ref": "#/$defs/outcomes" },
+        "adjustments": { "type":"array", "items": { "$ref":"#/$defs/adjustment" } },
+        "contributions": { "$ref": "#/$defs/contributions" },
         "requiredProperties": { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9.]*$" }, "uniqueItems": true },
         "propertyRefs": { "$ref": "#/$defs/propertyRefs" },
         "on": { "type": "array", "items": { "$ref": "#/$defs/response" } },

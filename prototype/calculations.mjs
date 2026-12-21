@@ -63,7 +63,7 @@ export function rollInputs(result, ref) {
   return inputs;
 }
 
-export function calculation(doc, model, result, key, kind = "value", root = result) {
+export function calculation(doc, model, result, key, kind = "value", root = result, contributions = []) {
   const dice = diceNames(model.defs, root, result);
   const show = (value) => formatValue(value, dice);
   const { defs } = model;
@@ -116,6 +116,57 @@ export function calculation(doc, model, result, key, kind = "value", root = resu
     return [parents.join(", "), owner?.name ?? step.source, step.level && "Level " + step.level, step.input]
       .filter(Boolean)
       .join(" · ");
+  }
+  // The closed summary already shows the combined expression. Expand its
+  // operands once, following the branch chosen by a stat lookup.
+  if (kind === "roll") {
+    const rows = [];
+    function line(label, value) {
+      rows.push(`<li><span>${esc(label)}</span><b>${esc(value)}</b></li>`);
+    }
+    function describe(node, label) {
+      if (node.operator === "list") {
+        for (const arg of node.args ?? []) describe(arg, label);
+      } else if (node.operator === "addDiceModifier") {
+        describe(node.args[0], label);
+        const modifier = node.args[1],
+          ref = modifier.valueRef;
+        const steps = result.traces[ref];
+        const lookup = steps?.[0].formula;
+        const selected = lookup?.kind === "lookup" && lookup.args.at(-1).valueRef;
+        const title = ref ? name(ref) : "Modifier";
+        const signed = (n) => (n > 0 ? "+" + n : show(n));
+        if (selected) {
+          line(title + " · " + name(selected), signed(steps[0].result));
+          for (const step of steps.slice(1)) line(source(step), change(step, show));
+        } else if (ref && steps) {
+          rows.push(
+            `<li><details data-value="${esc(ref)}"><summary>${esc(title)} <b>${esc(signed(modifier.result))}</b></summary></details></li>`,
+          );
+        } else line(title, signed(modifier.result));
+      } else line(label, show(node.result));
+    }
+    describe(trace[0].formula ?? trace[0], source(trace[0]));
+    for (const step of trace.slice(1)) {
+      if (["append", "appendAll"].includes(step.operation)) {
+        const items = [step.amount].flat();
+        if (!items.length) continue;
+        const labels = new Set(items.map((d) => dice.get(d)));
+        const pool = labels.size === 1 && dice.get(items[0]);
+        line(
+          [source(step), pool].filter(Boolean).join(" · "),
+          "+ " + (pool ? formatValue(items) : show(items)),
+        );
+      } else line(source(step), change(step, show));
+    }
+    for (const c of contributions) {
+      const terms = [
+        c.extra.length && show(c.extra),
+        c.bonus && (c.bonus > 0 ? "+" + c.bonus : String(c.bonus)),
+      ].filter(Boolean);
+      if (terms.length) line(c.name, terms.join(" "));
+    }
+    return { title, html: `<div class="calculation roll-breakdown"><ul>${rows.join("")}</ul></div>` };
   }
   const rows = trace.map((step, i) => {
     const math = i

@@ -9,6 +9,10 @@ export const esc = (s) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
+export function rollLabel(labels, n) {
+  if (!labels) return "Roll adjustment " + (n > 0 ? "+" : "") + n;
+  return n === 0 ? labels.neutral : (n > 0 ? labels.positive : labels.negative) + " " + Math.abs(n);
+}
 const format = (v) =>
   esc(typeof v === "object" ? JSON.stringify(v) : typeof v === "boolean" ? (v ? "Yes" : "No") : v);
 export function dieFace(die) {
@@ -267,6 +271,30 @@ function advancement(plan, model, result, live) {
  ${editable && limit > current ? button("advance", "Level up", "primary") + button("plan", "Plan a level", "pill") : ""}
  ${progressionButton(model)}</div>`);
 }
+function resourcePanel(result, defs, live, id, r, label) {
+  const d = defs[r.ref];
+  const owner = r.display === "owner" ? r.owners.map((k) => esc(defs[k].name)).join(", ") : "";
+
+  const controls = live
+    ? Object.entries(result.capabilities)
+        .filter(
+          ([key, c]) =>
+            c.resourceAction?.resourceRef === r.ref && defs[key].presentation?.placement !== "group",
+        )
+        .map(([key, c]) =>
+          button("resource-use", esc(defs[key].name), "pill", key, c.available ? "" : "disabled"),
+        )
+        .join("")
+    : "";
+  const menu = live
+    ? `<details class="resource-menu"><summary aria-label="${esc(d.name)} options">⋯</summary><div>${button("override", "Override value…", "quiet", id)}</div></details>`
+    : "";
+  const held = r.dice?.length
+    ? `<div class="held-dice" aria-label="${esc(d.name)}">${r.dice.map(dieFace).join("")}<strong>Total ${r.dice.reduce((n, d) => n + d.result, 0)}</strong></div>`
+    : "";
+  return `<div class="pool-heading"><h3>${explainable(d, `${owner ? owner + " · " : ""}${label} · ${r.current}${r.maximum === null ? "" : " / " + r.maximum}`, "pool", id)}</h3>${menu}</div>${r.maximum === null ? "" : `<progress max="${Math.max(1, r.maximum)}" value="${r.current}"></progress>`}${held}${controls ? `<div class="actions">${controls}</div>` : ""}`;
+}
+
 function mechanics(result, { defs, system }, live, items) {
   const groups = new Map((system.mechanicTypes ?? []).map((t) => [t.id, { ...t, rows: [] }]));
   function add(kind, ref, name, row) {
@@ -285,29 +313,26 @@ function mechanics(result, { defs, system }, live, items) {
   for (const [id, r] of Object.entries(result.resources).sort(([, a], [, b]) => order(a) - order(b))) {
     const d = defs[r.ref];
     if (["inline", "hidden"].includes(r.display)) continue;
-    const owner = r.display === "owner" ? r.owners.map((k) => esc(defs[k].name)).join(", ") : "";
-
-    add(
-      "resource",
-      d.mechanicTypeRef,
-      "Resources",
-      `<h3>${explainable(d, `${owner ? owner + " · " : ""}${display(d)} · ${r.current}${r.maximum === null ? "" : " / " + r.maximum}`, "pool", id)}</h3>${r.maximum === null ? "" : `<progress max="${Math.max(1, r.maximum)}" value="${r.current}"></progress>`}
-    ${r.dice ? (r.dice.length ? `<div class="held-dice" aria-label="${esc(d.name)}">${r.dice.map(dieFace).join("")}<strong>Total ${r.dice.reduce((n, d) => n + d.result, 0)}</strong></div>` : "") : live ? `<div class="actions">${button("decrease", "−1 " + display(d, label(d)), "pill", id, r.current <= 0 ? "disabled" : "")}${button("increase", "+1 " + display(d, label(d)), "pill", id, r.maximum !== null && r.current >= r.maximum ? "disabled" : "")}${r.initial === "empty" ? "" : button("restore", "Restore " + display(d, label(d)), "pill", id)}</div>` : ""}`,
-    );
+    add("resource", d.mechanicTypeRef, "Resources", resourcePanel(result, defs, live, id, r, display(d)));
   }
   const root = result;
   function actions(result, item) {
     const names = diceNames(defs, root, result);
     for (const [id, c] of Object.entries(result.capabilities)) {
       const d = defs[id];
-      if (item && d.presentation?.placement === "source") continue;
+      if (
+        (c.resourceAction && d.presentation?.placement !== "group") ||
+        (item && d.presentation?.placement === "source")
+      )
+        continue;
       const { trigger } = d.capability;
+      const triggerLabel = typeof trigger === "object" ? defs[trigger.actionRef].name : trigger;
       const { activation } = c;
       const owners = (result.grantedBy[id] ?? [])
         .filter((k) => k !== system.id)
         .map((k) => defs[k].name)
         .filter((n) => n !== d.name);
-      const info = [...owners.filter((n) => n !== item?.d.name), trigger];
+      const info = [...owners.filter((n) => n !== item?.d.name), triggerLabel];
       for (const { value } of Object.values(c.properties ?? {}))
         if (rollable(value)) info.push(show(value, names));
 
@@ -317,12 +342,22 @@ function mechanics(result, { defs, system }, live, items) {
         const key = path.startsWith(prefix) ? path.slice(prefix.length) : path;
         return { path, key, actor, pool: actor.resources[key], amount };
       });
-      for (const { pool, amount } of costs)
+      for (const { pool, amount, actor } of costs)
         if (pool?.display === "primary" && !pool.dice)
-          info.push("Costs " + amount + " " + (amount === 1 ? label(defs[pool.ref]) : defs[pool.ref].name));
+          info.push(
+            item && item.actor === actor
+              ? defs[pool.ref].name + " " + pool.current + " remaining"
+              : "Costs " + amount + " " + (amount === 1 ? label(defs[pool.ref]) : defs[pool.ref].name),
+          );
       const adj = d.capability.roll?.adjustmentProperty;
-      if (adj && c.properties?.[adj]?.value)
-        info.push(defs[c.properties[adj].ref].name + " " + c.properties[adj].value);
+      if (adj && c.properties?.[adj]?.value) {
+        const labels = defs[d.capability.roll.ruleRef]?.adjustmentInput;
+        info.push(
+          labels
+            ? rollLabel(labels, c.properties[adj].value)
+            : defs[c.properties[adj].ref].name + " " + c.properties[adj].value,
+        );
+      }
       if (live) {
         for (const reason of c.reasons) {
           const pool = costs.find(({ path }) => reason === "Insufficient " + path)?.pool;
@@ -357,7 +392,7 @@ function mechanics(result, { defs, system }, live, items) {
         .join(" · ");
       const title = item ? esc(d.name + " · " + item.name) : display(d);
       const control = live
-        ? button("use", title, "pill", id, c.available ? "" : "disabled")
+        ? button(c.resourceAction ? "resource-use" : "use", title, "pill", id, c.available ? "" : "disabled")
         : `<b>${title}</b>`;
       add(
         "capability",
@@ -395,8 +430,20 @@ function mechanics(result, { defs, system }, live, items) {
     sidebar.push(box(`<h3>Events</h3>${effects.join("")}<div class="actions">${controls.join("")}</div>`));
   return { main: main.join(""), sidebar: sidebar.join("") };
 }
+// Older embedded rules include generic instructions alongside specific limitations.
+const boilerplate = new Set([
+  "Apply descriptive effects manually",
+  "Resolve any remaining descriptive effects at the table.",
+]);
+export function automationNotes(d) {
+  return (d.automation.unsupported ?? []).filter((text) => !boilerplate.has(text));
+}
 function featureDetails(d) {
-  return `<details><summary>${esc(d.name)}</summary>${markdown(d.rulesText ?? d.presentation?.summary ?? d.kind)}${d.automation.unsupported?.map((t) => `<p>${esc(t)}</p>`).join("") ?? ""}</details>`;
+  return `<details><summary>${esc(d.name)}</summary>${markdown(d.rulesText ?? d.presentation?.summary ?? d.kind)}${automationNotes(
+    d,
+  )
+    .map((t) => `<p>${esc(t)}</p>`)
+    .join("")}</details>`;
 }
 export function protocolDetails(defs, table, targets) {
   const rows = [];
@@ -460,12 +507,21 @@ export function sheetView(doc, model, result, live) {
         notes.push(...c.reasons);
       } else buttons.push("<b>" + esc(cap.name) + "</b>");
     }
+    const pools = Object.entries(actor.resources).filter(
+      ([, r]) => !["inline", "hidden"].includes(r.display),
+    );
+    const supplies = pools
+      .map(([key, r]) =>
+        resourcePanel(actor, defs, live, key, r, esc(defs[r.ref].name === d.name ? name : defs[r.ref].name)),
+      )
+      .join("");
+    const title = pools.some(([, r]) => defs[r.ref].name === d.name) ? "" : esc(name);
     const note = notes.filter(Boolean).join(" · ");
     const controls = buttons.length ? `<div class="actions">${buttons.join("")}</div>` : "";
     instances
       .get(group)
       .push(
-        `<div class="row"><p>${esc(name)}${note ? "<br><small>" + esc(note) + "</small>" : ""}</p>${controls}</div>${protocolDetails(defs, actor.conformances, [d.id])}`,
+        `<div class="equipment-item" data-subject="${esc(id)}"><div class="row"><p>${title}${note ? (title ? "<br>" : "") + "<small>" + esc(note) + "</small>" : ""}</p>${controls}</div>${supplies}${protocolDetails(defs, actor.conformances, [d.id])}</div>`,
       );
   }
   const panels = mechanics(result, model, live, items);

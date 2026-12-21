@@ -61,9 +61,17 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await math.locator("details .calculation li").waitFor();
   await screen("skill-calculation");
   await click("Close");
-  await click("+1 Wounds");
-  await click("+1 Wounds");
-  await click("−1 Hit Dice");
+  const resource = async (name) => {
+    await page.locator("main").getByRole("button", { name, exact: true }).click();
+  };
+  const confirmResource = async (name) => page.locator("dialog .primary").click();
+  await resource("Gain Wound");
+  await confirmResource();
+  await resource("Gain Wound");
+  await confirmResource();
+  await resource("Spend Hit Die");
+  await click("Roll 1d12");
+  await confirmResource();
   await click("Safe rest");
   await click("Apply");
   await page.getByText(sample ? "Wounds · 1 / 7" : "Wounds · 1 / 6", { exact: true }).waitFor();
@@ -79,6 +87,27 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("Apply");
   assert.equal(await page.locator(".sheet").getByText("In combat", { exact: true }).count(), 0);
   await screen("sheet");
+  await click("Move");
+  await page.getByRole("combobox", { name: "Terrain" }).selectOption("Difficult or climbing");
+  assert.equal(await page.locator('dialog [data-value="nimble.move.distance"] summary b').innerText(), "2.5");
+  await click("Cancel");
+  await click("Assess");
+  await page.getByRole("combobox", { name: "Purpose" }).selectOption("Create an Opening");
+  await page.getByRole("combobox", { name: "Skill", exact: true }).selectOption("Lore");
+  assert.match(await page.locator("dialog").innerText(), /next Primary Die/);
+  await page.getByLabel("Rolling method", { exact: true }).selectOption("manual");
+  await click("Roll 1d20");
+  await field("face").fill("20");
+  await click("Confirm results");
+  assert.match(await page.locator("dialog").innerText(), /Success/);
+  await click("Cancel");
+  await click("Assess");
+  assert.equal(
+    await page.getByRole("combobox", { name: "Skill", exact: true }).locator('option[value="Lore"]').count(),
+    1,
+  );
+  await click("Cancel");
+  await page.getByText("Actions · 3 / 3", { exact: true }).waitFor();
   await click("Equip Battleaxe");
   await click("View JSON");
   const equipped = await json();
@@ -91,45 +120,165 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   const damage = page.locator("dialog summary").filter({ hasText: "Damage ·" });
   assert.match(await damage.innerText(), /1d10 \+ 2 Slashing/);
   await damage.click();
-  await math.locator("summary").filter({ hasText: "Damage bonus" }).click();
+
   await math.getByText("Owner · Strength", { exact: false }).first().waitFor();
+  const help = page.getByRole("checkbox", { name: "Help from an ally" });
+  assert.equal(await help.isChecked(), false);
+  await help.check();
+  const balance = page.locator("dialog .roll-balance");
+  const net = balance.locator("strong").first();
+  assert.equal(await net.innerText(), "Advantage 1");
+  assert.doesNotMatch(await page.locator("dialog").innerText(), /roll adjustment/i);
+  await click("Disadvantage");
+  assert.equal(await net.innerText(), "Normal roll");
+  await help.uncheck();
+  assert.equal(await net.innerText(), "Disadvantage 1");
+  await click("Disadvantage");
+  assert.equal(await net.innerText(), "Disadvantage 2");
+  await page.getByRole("button", { name: "Roll 3d10" }).waitFor();
+  await click("Advantage");
+  await help.check();
+  await click("Reset");
+  assert(await help.isChecked());
   const preview = page.getByRole("button", { name: "Roll Damage", exact: true });
   assert.equal(await preview.count(), 0);
-  assert.equal(await page.getByRole("button", { name: "Attack & Roll", exact: true }).count(), 1);
-  await click("Close");
+  assert.equal(await page.getByRole("button", { name: "Roll 2d10", exact: true }).count(), 1);
+  await click("Cancel");
   await click("Unequip Battleaxe");
   assert.equal(await page.getByRole("button", { name: "Attack · Battleaxe" }).count(), 0);
   await page.getByRole("heading", { name: "Triggered effects", exact: true }).waitFor();
-  await page.locator(".mechanic").getByText("When you are attacked · Insufficient Fury Dice").waitFor();
-  await page.getByText("1 / 1 remaining · Turn", { exact: true }).waitFor();
+  await page.locator(".mechanic").getByText("Take Damage · Insufficient Fury Dice").waitFor();
+  const rageUses = page
+    .locator(".mechanic")
+    .filter({ has: page.getByRole("button", { name: "Rage", exact: true }) })
+    .getByText("1 / 1 remaining · Turn", { exact: true });
+  await rageUses.waitFor();
+  const chooseDefault = async (value) => {
+    await click("Settings");
+    await page.getByLabel("Default rolling method").selectOption(value);
+    await click("Save settings");
+  };
+  const spendOption = page.getByRole("checkbox", { name: "Spend Fury Dice" });
+  await resource("Take Damage");
+  assert.equal(await spendOption.count(), 0);
+  await click("Cancel");
+  await chooseDefault("ask");
   await click("Rage");
+  await page.getByRole("button", { name: "Roll 1d4", exact: true }).waitFor();
+  await click("Cancel");
+  await chooseDefault("manual");
+  await click("Rage");
+  await page.locator("dialog [name=face]").fill("4");
+  await click("Confirm results");
   await page.locator("dialog").getByText("Granted by Rage", { exact: true }).waitFor();
   const held = Number(await page.locator("dialog .die-face b").innerText());
-  assert(held >= 1 && held <= 4);
+  assert.equal(held, 4);
   await click("Apply");
   const die = page.locator("main .held-dice .die-face b");
   assert.equal(await die.innerText(), String(held));
+  assert.equal(await page.getByRole("button", { name: "−1 HP" }).count(), 0);
+  await page.getByLabel("Hit points options").click();
+  await click("Override value…");
+  await page.getByLabel("New value").fill("0");
+  await click("Override");
+  await page.getByText("Dying", { exact: true }).first().waitFor();
+  assert.equal(await die.innerText(), "4");
+  await resource("Heal");
+  await page.getByLabel("Healing", { exact: true }).fill("20");
+  await confirmResource();
+  await page.getByLabel("Actions options").click();
+  await click("Override value…");
+  await page.getByLabel("New value").fill("2");
+  await click("Override");
+  await resource("Take Damage");
+  await page.getByLabel("Amount", { exact: true }).fill("14");
+  await page.getByRole("combobox", { name: "Type", exact: true }).selectOption("Slashing");
+  await click("+ Add damage type");
+  await page.getByLabel("Amount", { exact: true }).last().fill("8");
+  await page.getByRole("combobox", { name: "Type", exact: true }).last().selectOption("Fire");
+  await page.getByText("Gain Dying", { exact: true }).waitFor();
+  await page.getByText("End Raging", { exact: true }).waitFor();
+  assert.equal(await spendOption.isChecked(), false);
+  await spendOption.check();
+  assert(await page.locator("dialog .primary").isDisabled());
+  await page.getByRole("checkbox", { name: "Die 1, rolled 4" }).check();
+  await page.getByText("Hit points · 20 → 2", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 375, height: 800 });
+  assert(await page.locator("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await screen("damage");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await click("Cancel");
+  assert.equal(await die.innerText(), "4");
+  await page.getByLabel("Fury Dice options").click();
+  await click("Override value…");
+  await click("Add die");
+  await page.locator("dialog [data-die]").last().fill("3");
+  await click("Override");
+  assert.equal(await die.count(), 2);
+  await page.getByLabel("Fury Dice options").click();
+  await click("Override value…");
+  await page.getByRole("button", { name: "Remove", exact: true }).last().click();
+  await click("Override");
+  assert.equal(await die.count(), 1);
   await click("Equip Battleaxe");
   await click("Attack · Battleaxe");
+  assert.equal(await help.isChecked(), false);
   assert((await damage.innerText()).includes("+ " + held + " (d4) Fury Dice"));
   await damage.click();
-  await math.locator(".calculation-total").filter({ hasText: "Fury Dice" }).first().waitFor();
+  await math.getByText("Rage · Fury Dice").waitFor();
   assert.equal(((await page.locator("dialog").innerText()).match(/Damage bonus/g) ?? []).length, 1);
-  assert.equal(await math.locator("summary").filter({ hasText: "Damage bonus" }).count(), 1);
+  const expanded = await page.locator("dialog [data-roll-breakdown]").innerText();
+  for (const label of [/1d10/g, /Fury Dice/g, /Owner · Strength/g])
+    assert.equal((expanded.match(label) ?? []).length, 1, expanded);
+  if (process.env.SHOTS)
+    await page
+      .locator("dialog [data-roll-breakdown]")
+      .screenshot({ path: process.env.SHOTS + "/breakdown.png" });
   assert.equal(await preview.count(), 0);
   await click("Close");
   await page.getByText("Actions · 2 / 3", { exact: true }).waitFor();
   await click("Attack · Battleaxe");
-  await click("Attack & Roll");
-  const breakdown = await page.locator("dialog p").first().innerText();
+  await page.evaluate(() => {
+    window.originalRandom = Math.random;
+    Math.random = () => 0.5;
+  });
+  assert.equal(await page.getByLabel("Rolling method", { exact: true }).inputValue(), "manual");
+  await click("Roll 1d10");
+  await field("face").fill("10");
+  await click("Confirm results");
+  await page.locator("dialog .roll-face.selected").getByText("Primary").waitFor();
+  await page.getByLabel("Rolling method", { exact: true }).selectOption("digital");
+  await click("Roll 1d10");
+  const breakdown = await page.locator("dialog").innerText();
   assert(breakdown.includes("Fury Dice d4 · " + held));
-  assert(breakdown.endsWith("Total " + (Number(breakdown.match(/\[(\d+)\]/)[1]) + 2 + held)));
-  await click("Close");
+  assert.equal(await page.locator("dialog .calculation-total").innerText(), "Total " + (18 + held));
+  await click("Apply");
   await click("Attack · Battleaxe");
-  await page.locator("dialog").getByText("Disadvantage · 1", { exact: true }).waitFor();
-  await click("Attack & Roll");
-  assert.match(await page.locator("dialog").innerText(), /Discarded \[\d+\]/);
-  await click("Close");
+  assert.equal(await net.innerText(), "Disadvantage 1");
+  await help.check();
+  assert.equal(await net.innerText(), "Normal roll");
+  assert.match(await balance.innerText(), /Rushed attack -1/);
+  assert.match(await balance.innerText(), /Help from an ally \+1/);
+  await page.getByRole("button", { name: "Roll 1d10" }).waitFor();
+  await help.uncheck();
+  await click("Advantage");
+  assert.equal(await net.innerText(), "Normal roll");
+  await click("Cancel");
+  await click("Attack · Battleaxe");
+  assert.equal(await net.innerText(), "Disadvantage 1");
+  await page.evaluate(() => {
+    Math.random = () => 0;
+  });
+  await page.getByLabel("Rolling method", { exact: true }).selectOption("digital");
+  await click("Roll 2d10");
+  await page.getByRole("heading", { name: "Miss", exact: true }).waitFor();
+  assert.equal(await page.locator("dialog .calculation-total").innerText(), "Total 0");
+  await page.evaluate(() => {
+    Math.random = window.originalRandom;
+  });
+  assert.equal(await page.locator("dialog .dropped").count(), 1);
+  await click("Apply");
+  await chooseDefault("digital");
   await page.getByText("Actions · 0 / 3", { exact: true }).waitFor();
   assert(await page.getByRole("button", { name: "Attack · Battleaxe", exact: true }).isDisabled());
   await click("Unequip Battleaxe");
@@ -146,9 +295,10 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   assert(await page.getByRole("button", { name: "Defend", exact: true }).isDisabled());
   await click("Start turn");
   await click("Apply");
-  await page.getByText("1 / 1 remaining · Turn", { exact: true }).waitFor();
+  await rageUses.waitFor();
   await page.getByText("Actions · 2 / 3", { exact: true }).waitFor();
-  await click("−1 HP");
+  await resource("Take Damage");
+  await confirmResource();
   await click("Plan a level");
   await field("nimble.hp").fill("7");
   await click("Save plan");
@@ -233,9 +383,11 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("End turn");
   await click("Apply");
   await click("Start turn");
+  await click("Roll 1d4");
   await click("Apply");
   assert.equal(await die.count(), 2);
   await click("Rage");
+  await click("Roll 1d4");
   const choices = page.locator("dialog .dice-picker input");
   assert.equal(await choices.count(), 3);
   const newest = await page.locator("dialog .dice-picker .die-face b").last().innerText();
@@ -244,10 +396,30 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await choices.nth(2).check();
   await click("Apply");
   assert.deepEqual(await die.allInnerTexts(), [String(held), newest]);
-  await click("Spend die");
+  await resource("Take Damage");
+  await page.getByLabel("Amount", { exact: true }).fill("12");
+  await spendOption.check();
+  await page.locator("dialog .dice-picker input").nth(0).check();
+  await page.locator("dialog .dice-picker input").nth(1).check();
+  await page.getByText("Fury Dice · 2 → 0", { exact: true }).waitFor();
+  await spendOption.uncheck();
+  assert.equal(await page.getByText("Fury Dice · 2 → 0", { exact: true }).count(), 0);
+  await click("Cancel");
+  await click("Spend Fury Dice");
+  assert(await page.locator("dialog .primary").isDisabled());
   await choices.nth(0).check();
+  await page.getByText("Fury Dice · 2 → 1", { exact: true }).waitFor();
+  await choices.nth(1).check();
+  await page.getByText("Fury Dice · 2 → 0", { exact: true }).waitFor();
+  assert.match(await page.locator("dialog .change-preview").innerText(), /Damage reduction · [0-9]+/);
+  await click("Cancel");
+  assert.deepEqual(await die.allInnerTexts(), [String(held), newest]);
+  await click("Spend Fury Dice");
+  await choices.nth(0).check();
+  await choices.nth(1).check();
   await click("Apply");
-  assert.equal(await die.innerText(), newest);
+  assert.equal(await die.count(), 0);
+  assert(await page.getByRole("button", { name: "Spend Fury Dice", exact: true }).isDisabled());
   await click("End Rage");
   await click("Apply");
   assert.equal(await die.count(), 0);
@@ -349,6 +521,82 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("New character");
   await page.getByRole("heading", { name: "Choose your class" }).waitFor();
 
+  // Equipment stores its own supply while unequipped and after a cancelled miss.
+  const stack = structuredClone(equipped);
+  stack.document.id = "hero.javelins";
+  const javelins = Object.values(stack.character.build.instances).find(
+    (i) => i.definitionRef === weapon.definitionRef,
+  );
+  javelins.definitionRef = "nimble.weapon.javelins";
+  javelins.links["nimble.equippedBy"] = stack.document.id;
+  await page.locator("#import").setInputFiles({
+    name: "javelins.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(stack)),
+  });
+  const stock = page.locator(".equipment-item").filter({ hasText: "Javelins" });
+  for (const submit of ["Cancel", "Apply"]) {
+    assert.match(await stock.innerText(), /Javelins · 4 \/ 4/);
+    await click("Attack · Javelins");
+    await page.getByLabel("Rolling method", { exact: true }).selectOption("manual");
+    await click("Roll 1d6");
+    await field("face").fill("1");
+    await click("Confirm results");
+    await page.locator("dialog").getByText("Javelins · 4 → 3").waitFor();
+    await click(submit);
+  }
+  assert.match(await stock.innerText(), /Javelins · 3 \/ 4/);
+  await click("Unequip Javelins");
+  await click("Restock javelins");
+  await confirmResource();
+  assert.match(await stock.innerText(), /Javelins · 4 \/ 4/);
+  await page.getByLabel("Javelins options").click();
+  await click("Override value…");
+  await page.getByLabel("New value").fill("0");
+  await click("Override");
+  await click("Equip Javelins");
+  assert(await page.getByRole("button", { name: "Attack · Javelins" }).isDisabled());
+
+  // One button per group, including chained follow-ups. No spend until Apply.
+  const rapier = structuredClone(equipped);
+  rapier.document.id = "hero.rapier";
+  const blade = Object.values(rapier.character.build.instances).find(
+    (i) => i.definitionRef === weapon.definitionRef,
+  );
+  blade.definitionRef = "nimble.weapon.rapier";
+  blade.links["nimble.equippedBy"] = rapier.document.id;
+  await page.locator("#import").setInputFiles({
+    name: "rapier.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(rapier)),
+  });
+  await page.setViewportSize({ width: 390, height: 840 });
+  await click("Attack · Rapier");
+  await click("Advantage");
+  assert.equal(await net.innerText(), "Advantage 1");
+  assert.equal(await balance.locator(".balance-plan").innerText(), "Roll 3d4 · drop the lowest");
+  if (process.env.SHOTS) await page.locator("dialog").screenshot({ path: process.env.SHOTS + "/adjust.png" });
+  await page.getByLabel("Rolling method", { exact: true }).selectOption("manual");
+  await click("Roll 3d4");
+  for (const [i, n] of ["2", "4", "2"].entries()) await page.locator("dialog [name=face]").nth(i).fill(n);
+  await click("Confirm results");
+  assert.deepEqual(await page.locator("dialog .roll-face small").allTextContents(), [
+    "Dropped",
+    "Primary",
+    "Kept",
+  ]);
+  await field("face").fill("4");
+  await click("Confirm results");
+  assert.equal(await page.locator("dialog .roll-group").count(), 2);
+  assert(await page.locator("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  if (process.env.SHOTS) await page.locator("dialog").screenshot({ path: process.env.SHOTS + "/rapier.png" });
+  await field("face").fill("2");
+  await click("Confirm results");
+  assert.equal(await page.locator("dialog .roll-group").count(), 3);
+  await click("Cancel");
+  await page.getByText("Actions · 3 / 3", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1140, height: 820 });
+
   // Import a separate homebrew character with a choice of two unequal scores.
   equipped.document.id = "hero.flexible";
   equipped.character.identity.displayName = "Flexible";
@@ -371,22 +619,81 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(equipped)),
   });
+  await click("Grapple");
+  const grapple = page.locator("dialog");
+  const saveDC = grapple.locator('[data-value="nimble.grapple.dc"] summary b');
+  assert.equal(await saveDC.innerText(), "12");
+  await grapple.getByRole("combobox", { name: "Your grapple stat" }).selectOption("DEX");
+  await grapple.getByRole("combobox", { name: "Target size relative to you" }).selectOption("Larger");
+  assert.equal(await saveDC.innerText(), "9");
+  assert.match(await grapple.innerText(), /You gain Riding/);
+  await click("Cancel");
   await click("Attack · Battleaxe");
-  assert.equal(await page.locator("dialog select").count(), 1, await page.locator("dialog").innerText());
+  assert.equal(
+    await page.locator("dialog select[data-action-input]").count(),
+    1,
+    await page.locator("dialog").innerText(),
+  );
   const stat = page.getByRole("combobox", { name: "Attack stat", exact: true });
   assert.equal(await stat.inputValue(), "STR");
   await stat.selectOption("DEX");
   assert.match(await damage.innerText(), /1d10 − 1 Slashing/);
   await damage.click();
-  await math.locator("summary").filter({ hasText: "Damage bonus" }).click();
+
   await math.getByText("Owner · Dexterity", { exact: false }).first().waitFor();
   assert.equal(await preview.count(), 0);
-  await click("Attack & Roll");
-  assert.match(await page.locator("dialog").innerText(), /Slashing \[\d+\] − 1 = \d+/);
+  await page.evaluate(() => {
+    window.originalRandom = Math.random;
+    Math.random = () => 0.5;
+  });
+  await click("Roll 1d10");
+  assert.match(await page.locator("dialog").innerText(), /Slashing · d10[\s\S]*-1 = 5/);
   await click("Close");
   await click("Attack · Battleaxe");
   assert.equal(await stat.inputValue(), "STR");
   await click("Close");
+
+  // A target-dependent option is offered only after the roll. Cancel leaves the turn untouched.
+  equipped.rules.definitions["nimble.type.hero"].contributions = [
+    {
+      id: "test",
+      name: "Choose face",
+      protocolRef: "nimble.protocol.attack",
+      timing: "afterRoll",
+      participation: "optional",
+      dieOperations: [{ operation: "set", target: "primary", input: true }],
+      costs: { "rolemodel.context.owner.nimble.actions.current": { kind: "literal", value: 1 } },
+    },
+  ];
+  equipped.document.id = "hero.optin";
+  weapon.links["nimble.equippedBy"] = equipped.document.id;
+  await page.locator("#import").setInputFiles({
+    name: "optin.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(equipped)),
+  });
+  const face = page.getByRole("combobox", { name: "Choose face" });
+  await click("Attack · Battleaxe");
+  assert.equal(await face.count(), 0);
+  await click("Roll 1d10");
+  assert.equal(await face.inputValue(), "");
+  await face.selectOption("10");
+  await click("Cancel");
+  await page.getByText("Actions · 3 / 3", { exact: true }).waitFor();
+  await click("Attack · Battleaxe");
+  await click("Roll 1d10");
+  assert.equal(await face.inputValue(), "");
+  await face.selectOption("10");
+  await click("Continue");
+  await click("Roll 1d10");
+  await page.getByRole("heading", { name: "Critical hit", exact: true }).waitFor();
+  assert.equal(await page.locator("dialog .roll-group").last().locator(".roll-face b").innerText(), "6");
+  await click("Apply");
+  await page.getByText("Actions · 1 / 3", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    Math.random = window.originalRandom;
+  });
+  delete equipped.rules.definitions["nimble.type.hero"].contributions;
 
   // An independently rollable property keeps its control.
   delete equipped.rules.definitions["nimble.weapon.battleaxe.attack"].capability.roll;

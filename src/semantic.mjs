@@ -424,15 +424,169 @@ export function semanticValidate(document) {
       error("event.automatic", id + " cannot emit a watched event directly");
   }
   function checkContract(id, d) {
+    function field(f) {
+      if (["enum", "components"].includes(f.type) && !f.options)
+        error("input.options", id + " requires options");
+      if (f.type === "selection") {
+        checkResource(f.resourceRef);
+        if (
+          !definitions[f.resourceRef]?.resource?.dice ||
+          (f.minimum ?? 1) < 0 ||
+          (f.maximum ?? Infinity) < (f.minimum ?? 1)
+        )
+          error("input.selection", id + " requires a stored dice pool and valid selection bounds");
+      }
+      if (
+        f.facesRef &&
+        (requireDefinition(f.facesRef, id, "value")?.valueType !== "integer" || f.type !== "integer")
+      )
+        error("input.dice", id + " needs an integer die size");
+      if (f.minimum > f.maximum) error("input.range", id + " has an invalid range");
+      check(f.initial);
+    }
+    const action = d.capability?.resourceAction;
+    if (action) {
+      if (d.capability.roll || d.capability.relationshipChange)
+        error("action.kind", id + " cannot combine resource changes with a roll or link");
+      checkResource(action.resourceRef);
+      for (const rows of [action.inputs, action.stages])
+        if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
+          error("action.duplicate", id + " has duplicate fields or stages");
+      for (const f of action.inputs ?? []) {
+        if (["selection", "value", "total"].includes(f.id))
+          error("action.reserved", id + " uses a reserved input name");
+        field(f);
+      }
+      let aggregated = false;
+      for (const stage of action.stages ?? []) {
+        if (stage.scope === "total") aggregated = true;
+        else if (aggregated) error("action.order", id + " must adjust components before totals");
+      }
+      for (const row of action.changes) {
+        checkResource(row.resourceRef);
+        if (row.operation === "remove") {
+          const input = action.inputs?.find((f) => f.id === row.inputId);
+          if (input?.type !== "selection" || input.resourceRef !== row.resourceRef)
+            error("action.remove", id + " must remove a selection from its own pool");
+        } else if (row.inputId) error("action.input", id + " only remove accepts inputId");
+        if (Boolean(row.value) === ["restore", "clear", "remove"].includes(row.operation))
+          error("action.amount", id + " has an invalid change amount");
+        check(row.condition);
+        check(row.value);
+      }
+      for (const expr of Object.values(action.outputs ?? {})) check(expr);
+    }
+    const trigger = d.capability?.trigger;
+    const adjustments = [...(d.adjustments ?? [])];
+    if (typeof trigger === "object") {
+      if (!action) error("trigger.action", id + " needs a resource operation");
+      adjustments.push({ ...trigger, useRef: id, participation: "optional" });
+    }
+    for (const row of adjustments) {
+      const target = requireDefinition(row.actionRef, id, "capability");
+      if (!target?.capability?.resourceAction?.stages?.some((s) => s.id === row.stage))
+        error("adjustment.stage", id + " requires a declared stage");
+      const called =
+        row.useRef && requireDefinition(row.useRef, id, "capability")?.capability?.resourceAction;
+      if (called) {
+        if (row.actionRef === row.useRef || called.stages?.length)
+          error("adjustment.nested", id + " requires an unstaged operation");
+        if (
+          called.inputs?.length &&
+          (row.input ||
+            row.participation !== "optional" ||
+            called.inputs.some((f) => f.type === "components" || f.facesRef))
+        )
+          error(
+            "adjustment.inputs",
+            id + " must use the called operation's simple inputs with explicit selection",
+          );
+      }
+      const prefix = "rolemodel.context.use.outputs.";
+      for (const expr of [row.value, row.when])
+        for (const ref of expressionReferences(expr))
+          if (ref.startsWith(prefix) && !Object.hasOwn(called?.outputs ?? {}, ref.slice(prefix.length)))
+            error("adjustment.output", id + " references unknown output " + ref);
+      if (row.input) {
+        field(row.input);
+        if (row.participation === "automatic") error("adjustment.input", id + " needs explicit selection");
+      }
+      check(row.value);
+      check(row.condition);
+      check(row.when);
+    }
+    if (d.capability?.roll?.ruleRef) requireDefinition(d.capability.roll.ruleRef, id, "rollRule");
+    if (Boolean(d.outcomes) !== (d.kind === "rollRule"))
+      error("roll.rule", id + " requires outcomes on a roll rule");
+    if (Boolean(d.selection) !== (d.kind === "selection") || Boolean(d.steps) !== (d.kind === "rollPlan"))
+      error("roll.definition", id + " requires the matching definition kind");
+    if ((d.bindings || d.planRef || d.groups) && !d.outcomes)
+      error("roll.configuration", id + " needs a roll rule");
+    function checkPlan(config) {
+      const groups = config.groups ?? [];
+      if (new Set(groups).size !== groups.length)
+        error("roll.groups", id + " requires distinct component groups");
+      if (config.planRef) {
+        const plan = requireDefinition(config.planRef, id, "rollPlan");
+        for (const step of plan?.steps ?? [])
+          if (!groups.includes(step.group)) error("roll.group", id + " lacks group " + step.group);
+      }
+    }
+    if (d.adjustmentInput && (!d.outcomes || !d.planRef))
+      error("roll.input", id + " requires a roll rule with a plan for situational adjustments");
+    checkPlan(d);
+    for (const step of d.steps ?? []) check(step.count);
+    for (const bind of d.bindings ?? []) requireDefinition(bind.selectionRef, id, "selection");
+    for (const rows of [d.outcomes, d.contributions, d.bindings])
+      if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
+        error("roll.duplicate", id + " contains duplicate IDs");
+    for (const [i, row] of (d.outcomes ?? []).entries()) {
+      if (Boolean(row.when) === (i === d.outcomes.length - 1))
+        error("roll.default", id + " requires exactly one unconditional outcome, last");
+      check(row.when);
+      if (row.draw) {
+        if (!d.bindings?.some((b) => b.id === row.draw.target))
+          error("roll.target", id + " requires a bound selection");
+        check(row.draw.repeatWhile);
+      }
+      for (const event of row.emits ?? []) checkEmission(event, id);
+    }
+    for (const c of d.contributions ?? []) {
+      if (c.check) {
+        if (c.timing !== "beforeRoll") error("check.timing", id + " checks must precede the main roll");
+        checkPlan(c.check);
+        check(c.check.adjustment);
+        check(c.check.modifier);
+        checkEmission(c.check.failureRef, id);
+      }
+      requireDefinition(c.protocolRef, id, "protocol");
+      for (const expr of [c.condition, c.adjustment, c.bonus, c.extraDice]) check(expr);
+      if (c.adjustment && c.timing !== "beforeRoll")
+        error("roll.adjustment", id + " must adjust before rolling");
+      let inputs = 0;
+      for (const op of c.dieOperations ?? []) {
+        if (c.timing !== "afterRoll") error("roll.timing", id + " must modify dice after rolling");
+        if (Boolean(op.target) !== (op.operation !== "rerollAll"))
+          error("roll.target", id + " has an invalid die target");
+        if (op.keep && op.operation !== "reroll") error("roll.keep", id + " requires a reroll");
+        if (op.input) inputs++;
+        if (Boolean(op.value || op.input) !== ["add", "set"].includes(op.operation) || (op.input && op.value))
+          error("roll.value", id + " has an invalid die operation");
+        check(op.value);
+      }
+      if (inputs > 1 || (inputs && c.participation === "automatic"))
+        error("roll.choice", id + " needs one player input");
+      if (c.participation === "required" && !c.group) error("roll.group", id + " requires a choice group");
+    }
     if (d.selectFromRef) {
       const source = requireDefinition(d.selectFromRef, id, "value");
       if (d.kind !== "value" || d.valueType !== "enum" || !["list", "set"].includes(source?.valueType))
         error("selection.type", id + " requires an enum and a list or set of choices");
       addValueEdges(id, { kind: "reference", valueRef: d.selectFromRef }, id);
     }
-    const check = (expr) => {
+    function check(expr) {
       for (const ref of expressionReferences(expr)) requireValue(ref, id);
-    };
+    }
     function checkResource(ref) {
       const resource = requireDefinition(ref, id, "resource");
       if (resource && !resource.resource)
@@ -642,7 +796,7 @@ export function semanticValidate(document) {
     for (const key of [cap?.roll?.property, cap?.roll?.adjustmentProperty].filter(Boolean))
       if (!definition.propertyRefs?.[key]) error("capability.roll", id + " must publish " + key);
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
-    for (const map of [cap?.gains, cap?.costs]) {
+    for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {
         if (!currentValues.has(ref.replace(/^rolemodel\.context\.owner\./, "")))
           error("capability.pool", id + " must spend or gain a resource quantity: " + ref);
