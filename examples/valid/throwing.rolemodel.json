@@ -1,0 +1,106 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": { "id": "demo.ada", "kind": "character", "systemRef": "demo.core" },
+  "character": {
+    "identity": { "displayName": "Ada the Smith" },
+    "baseValues": {},
+    "build": {
+      "origins": [],
+      "typeRefs": ["demo.training"],
+      "instances": {
+        "ada.hammer": { "definitionRef": "demo.hammer", "links": { "demo.wieldedBy": "demo.ada" } }
+      }
+    },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": {
+      "demo.source": {
+        "id": "demo.source", "title": "Throwing example", "author": "Rolemodel",
+        "version": "1", "license": { "id": "CC0-1.0", "attribution": "Released under CC0 1.0." }
+      }
+    },
+    "definitions": {
+      "demo.core": {
+        "id": "demo.core", "kind": "system", "name": "Smithy",
+        "sourceRef": "demo.source", "automation": { "coverage": "complete" },
+        "mechanicTypes": [
+          { "id": "demo.equipment", "kind": "type", "name": "Equipment" },
+          { "id": "demo.actions", "kind": "capability", "name": "Actions" }
+        ],
+        "definitions": {
+          "demo.training": {
+            "id": "demo.training", "kind": "type", "name": "Throwing training",
+            "automation": { "coverage": "complete" },
+            "mechanics": [{ "kind": "grant", "definitionRef": "demo.improvise" }]
+          },
+          "demo.improvise": {
+            "id": "demo.improvise", "kind": "feature", "name": "Improvised Throwing",
+            "automation": { "coverage": "complete" },
+            "mechanics": [
+              {
+                "kind": "confer", "scope": "owned", "targetKind": "type",
+                "matchProtocolRef": "demo.melee", "protocolRef": "demo.throwable",
+                "propertyRefs": { "range": "demo.range" }
+              }
+            ]
+          },
+          "demo.hammer": {
+            "id": "demo.hammer", "kind": "type", "name": "Hammer",
+            "mechanicTypeRef": "demo.equipment", "conformsTo": ["demo.melee"],
+            "automation": { "coverage": "complete" }
+          },
+          "demo.melee": {
+            "id": "demo.melee", "kind": "protocol", "name": "Melee weapon",
+            "mechanics": [
+              { "kind": "grant", "definitionRef": "demo.equip",
+                "condition": { "kind": "operator", "operator": "not", "args": [
+                  { "kind": "reference", "valueRef": "rolemodel.context.linked.demo.wieldedBy" }
+                ] } },
+              { "kind": "grant", "definitionRef": "demo.unequip",
+                "condition": { "kind": "reference", "valueRef": "rolemodel.context.linked.demo.wieldedBy" } }
+            ],
+            "automation": { "coverage": "complete" }
+          },
+          "demo.wieldedBy": {
+            "id": "demo.wieldedBy", "kind": "relationship", "name": "Wielded by",
+            "relationship": { "attachment": true }, "automation": { "coverage": "complete" }
+          },
+          "demo.equip": {
+            "id": "demo.equip", "kind": "capability", "name": "Equip",
+            "presentation": { "placement": "source" }, "automation": { "coverage": "complete" },
+            "capability": { "activation": "demo.actions",
+              "relationshipChange": { "operation": "link", "relationshipRef": "demo.wieldedBy" } }
+          },
+          "demo.unequip": {
+            "id": "demo.unequip", "kind": "capability", "name": "Unequip",
+            "presentation": { "placement": "source" }, "automation": { "coverage": "complete" },
+            "capability": { "activation": "demo.actions",
+              "relationshipChange": { "operation": "unlink", "relationshipRef": "demo.wieldedBy" } }
+          },
+          "demo.throwable": {
+            "id": "demo.throwable", "kind": "protocol", "name": "Throwable",
+            "requiredProperties": ["range"], "automation": { "coverage": "complete" },
+            "mechanics": [
+              {
+                "kind": "grant", "definitionRef": "demo.throw",
+                "condition": { "kind": "reference", "valueRef": "rolemodel.context.linked.demo.wieldedBy" }
+              }
+            ]
+          },
+          "demo.throw": {
+            "id": "demo.throw", "kind": "capability", "name": "Throw",
+            "capability": { "activation": "demo.actions" },
+            "propertyRefs": { "range": "demo.range" }, "automation": { "coverage": "complete" }
+          },
+          "demo.range": {
+            "id": "demo.range", "kind": "value", "name": "Range",
+            "valueType": "integer", "default": 4, "presentation": { "hidden": true },
+            "automation": { "coverage": "complete" }
+          }
+        }
+      }
+    }
+  }
+}

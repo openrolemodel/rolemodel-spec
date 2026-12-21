@@ -1,0 +1,161 @@
+import { recordResources } from "../src/resources.mjs";
+import { flattenDefinitions } from "../src/semantic.mjs";
+import { resolve } from "../src/resolver.mjs";
+import { inspectPlan } from "../src/advancement.mjs";
+
+export function describe(doc) {
+  const defs = flattenDefinitions(doc.rules.definitions).definitions;
+  const system = defs[doc.document.systemRef];
+  const creation = system.creation ?? {};
+  const ordered = Object.values(defs).sort(
+    (a, b) => (a.presentation?.order ?? 0) - (b.presentation?.order ?? 0),
+  );
+  const ofKind = (kind) => ordered.filter((d) => d.kind === kind && !d.presentation?.hidden).map((d) => d.id);
+  const types = ofKind("type");
+  const instances = types.filter((id) => defs[id].mechanicTypeRef);
+  const roots = types.filter((id) => !defs[id].mechanicTypeRef);
+  const auto = new Set();
+  for (const d of ordered) {
+    if (d.resource) auto.add(d.resource.currentValueRef);
+    for (const m of [...(d.mechanics ?? []), ...(d.milestones ?? []).flatMap((r) => r.mechanics ?? [])]) {
+      if (m.kind === "derive") auto.add(m.valueRef);
+    }
+  }
+  const values = ofKind("value").filter(
+    (id) => !auto.has(id) || Object.hasOwn(doc.character?.baseValues ?? {}, id),
+  );
+  const steps = structuredClone(creation.steps ?? []);
+  const defaultTrack = ofKind("progression");
+  if (!steps.length) {
+    const fields = [];
+    if (defaultTrack.length && (!doc.character || doc.character.build.advancement?.steps.length))
+      fields.push({ kind: "progression" });
+    if (roots.length) fields.push({ kind: "types" });
+    if (values.length) fields.push({ kind: "values" });
+    fields.push({ kind: "identity" });
+    if (instances.length) fields.push({ kind: "instances" });
+    steps.push({ title: "Character", heading: system.name, fields });
+  }
+  const fields = steps.flatMap((s) => s.fields);
+  if (!fields.some((f) => f.kind === "identity"))
+    steps.push({ title: "Details", fields: [{ kind: "identity" }] });
+  for (const field of fields) {
+    field.refs ??= { progression: defaultTrack, values, types: roots, instances }[field.kind] ?? [];
+  }
+  const progression = fields.find((f) => f.kind === "progression");
+  const tracks = progression?.refs ?? defaultTrack;
+  const limit = tracks.reduce(
+    (n, id) => (defs[id].milestones ?? []).reduce((n, r) => Math.max(n, r.level), n),
+    0,
+  );
+  return { defs, system, ordered, steps, fields, tracks, limit, progression, creation };
+}
+
+export const primary = (doc) => doc.character.build.advancement?.steps[0]?.progressionRef;
+export const newId = () => "hero." + crypto.randomUUID();
+export function start(system, id = newId()) {
+  const model = describe(system);
+  const { fields, creation, tracks, progression } = model;
+  const doc = {
+    $schema: system.$schema,
+    rolemodelVersion: system.rolemodelVersion,
+    document: { id, kind: "character", systemRef: system.document.systemRef },
+    character: {
+      identity: { displayName: "" },
+      baseValues: {},
+      state: { values: {} },
+      build: {
+        typeRefs: [...(creation.typeRefs ?? [])],
+        instances: {},
+        origins: [],
+        advancement: { attainedLevel: 0, steps: [], selections: [] },
+      },
+    },
+    rules: structuredClone(system.rules),
+  };
+  for (const f of fields) {
+    if (f.kind === "origin") doc.character.build.origins.push({ slot: f.slot, definitionRef: f.refs[0] });
+    if (f.kind === "allocation") for (const ref of f.refs) doc.character.baseValues[ref] = 0;
+    if (f.kind === "array") assignArray(doc, f, Object.values(f.arrays)[0], []);
+  }
+  if (progression && tracks.length) chooseTrack(doc, model, tracks[0]);
+  return doc;
+}
+
+export function assignArray(doc, field, array, preferred) {
+  const order = [...new Set([...preferred.filter((id) => field.refs.includes(id)), ...field.refs])];
+  order.forEach((id, i) => (doc.character.baseValues[id] = array[i]));
+}
+export function addInstance(doc, definitionRef) {
+  doc.character.build.instances["instance." + crypto.randomUUID()] = { definitionRef };
+}
+export function chooseTrack(doc, model, id) {
+  const { build, baseValues } = doc.character;
+  const plan = build.advancement;
+  if (plan.steps.length > 1)
+    throw new Error("The starting progression is fixed after planning another level.");
+  const prior = model.defs[primary(doc)]?.track;
+  for (const key of Object.keys(prior?.startingValues ?? {})) delete baseValues[key];
+  for (const ref of prior?.instances ?? []) {
+    const entry = Object.entries(build.instances).find(
+      ([, x]) => x.definitionRef === ref && Object.keys(x).length === 1,
+    );
+    if (entry) delete build.instances[entry[0]];
+  }
+  const track = model.defs[id].track ?? {};
+  plan.steps = [{ level: 1, progressionRef: id, progressionLevel: 1 }];
+  plan.attainedLevel = 1;
+  Object.assign(baseValues, track.startingValues);
+  for (const ref of track.instances ?? []) addInstance(doc, ref);
+  for (const f of model.fields)
+    if (f.kind === "array") assignArray(doc, f, Object.values(f.arrays)[0], track.preferred ?? []);
+}
+
+export function initializeState(doc) {
+  recordResources(doc, resolve(doc));
+  delete doc.resolved;
+  return doc;
+}
+
+export function nextRank(plan, ref, level) {
+  return (
+    1 +
+    inspectPlan(plan.steps).filter(
+      ({ step, conflict }) => !conflict && step.level < level && step.progressionRef === ref,
+    ).length
+  );
+}
+export function setStep(doc, step, advance = false) {
+  const plan = doc.character.build.advancement;
+  plan.steps = plan.steps
+    .filter((s) => s.level !== step.level)
+    .concat(step)
+    .sort((a, b) => a.level - b.level);
+  if (advance) plan.attainedLevel = step.level;
+  delete doc.resolved;
+}
+
+export function selectOptions(list, choiceRef, optionRefs) {
+  const index = list.findIndex((s) => s.choiceRef === choiceRef);
+  if (!optionRefs.length) {
+    if (index >= 0) list.splice(index, 1);
+  } else if (index >= 0) list[index].optionRefs = optionRefs;
+  else list.push({ choiceRef, optionRefs });
+}
+
+// Attachments keep their own subject, even when two copies share a definition.
+export function inventory(doc, { defs }, result) {
+  const rows = [];
+  const counts = new Map();
+  for (const [id, child] of Object.entries(doc.character.build.instances)) {
+    const d = defs[child.definitionRef];
+    const index = (counts.get(d.name) ?? 0) + 1;
+    counts.set(d.name, index);
+    rows.push({ id, d, actor: result.instances[id], index });
+  }
+  for (const row of rows) {
+    const { d, index } = row;
+    row.name = d.name + (counts.get(d.name) > 1 ? " " + index : "");
+  }
+  return rows;
+}

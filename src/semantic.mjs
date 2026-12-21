@@ -1,0 +1,670 @@
+import { inspectPlan, rankWarning } from "./advancement.mjs";
+import { typed } from "./expressions.mjs";
+
+function expressionReferences(expression, refs = new Set()) {
+  if (!expression || typeof expression !== "object") return refs;
+  if (expression.kind === "reference") refs.add(expression.valueRef);
+  if (expression.kind === "operator") {
+    for (const arg of expression.args) expressionReferences(arg, refs);
+  }
+  if (expression.kind === "conditional") {
+    expressionReferences(expression.condition, refs);
+    expressionReferences(expression.whenTrue, refs);
+    expressionReferences(expression.whenFalse, refs);
+  }
+  if (expression.kind === "lookup") {
+    expressionReferences(expression.input, refs);
+    for (const item of Object.values(expression.cases)) expressionReferences(item, refs);
+    expressionReferences(expression.default, refs);
+  }
+  return refs;
+}
+
+function findCycles(graph) {
+  const cycles = [];
+  const visited = new Set();
+  const visiting = new Set();
+  const stack = [];
+
+  function visit(node) {
+    if (visiting.has(node)) {
+      const start = stack.indexOf(node);
+      cycles.push([...stack.slice(start), node]);
+      return;
+    }
+    if (visited.has(node)) return;
+    visiting.add(node);
+    stack.push(node);
+    for (const next of graph.get(node) ?? []) visit(next);
+    stack.pop();
+    visiting.delete(node);
+    visited.add(node);
+  }
+
+  for (const node of graph.keys()) visit(node);
+  return cycles;
+}
+
+export function flattenDefinitions(rootDefinitions) {
+  const definitions = {};
+  const effectiveSources = {};
+  const issues = [];
+
+  function visit(definitionMap, inheritedSource, parentId) {
+    for (const [mapId, definition] of Object.entries(definitionMap)) {
+      if (definition.id !== mapId) {
+        issues.push({ code: "definition.idMismatch", message: `${mapId} repeats the ID ${definition.id}` });
+      }
+      if (definitions[definition.id]) {
+        issues.push({
+          code: "definition.duplicateId",
+          message: `${definition.id} occurs more than once in the definition tree`,
+        });
+        continue;
+      }
+      const effectiveSource = definition.sourceRef ?? inheritedSource;
+      if (!effectiveSource) {
+        issues.push({
+          code: "definition.missingSource",
+          message: `${definition.id} has no sourceRef and cannot inherit one${parentId ? ` from ${parentId}` : ""}`,
+        });
+      }
+      definitions[definition.id] = definition;
+      effectiveSources[definition.id] = effectiveSource;
+      visit(definition.definitions ?? {}, effectiveSource, definition.id);
+    }
+  }
+
+  visit(rootDefinitions, undefined, undefined);
+  return { definitions, effectiveSources, issues };
+}
+
+export function semanticValidate(document) {
+  const errors = [];
+  const warnings = [];
+  const indexed = flattenDefinitions(document.rules.definitions);
+  const definitions = indexed.definitions;
+  const effectiveSources = indexed.effectiveSources;
+  const sources = document.rules.sources;
+  const character = document.character ?? {
+    baseValues: {},
+    state: { values: {} },
+    build: { instances: {}, origins: [] },
+  };
+  const advancement = character.build.advancement ?? { attainedLevel: 0, steps: [], selections: [] };
+  const recordedValues = new Set();
+  const contextPrefix = "rolemodel.context.";
+
+  const error = (code, message) => errors.push({ code, message });
+
+  errors.push(...indexed.issues);
+
+  for (const [id, source] of Object.entries(sources)) {
+    if (source.id !== id) error("source.idMismatch", `${id} repeats the ID ${source.id}`);
+  }
+  for (const [id, definition] of Object.entries(definitions)) {
+    if (effectiveSources[id] && !sources[effectiveSources[id]]) {
+      error("definition.missingSource", `${id} references missing source ${effectiveSources[id]}`);
+    }
+    if (definition.kind === "value" && !definition.valueType) {
+      error("definition.missingValueType", `${id} is a value without valueType`);
+    }
+    if (definition.kind === "choice" && !definition.choice) {
+      error("definition.missingChoice", `${id} is a choice without a choice contract`);
+    }
+    if (definition.kind === "capability" && !definition.capability) {
+      error("definition.missingCapability", `${id} is a capability without a capability contract`);
+    }
+    if (definition.choice && definition.choice.minimum > definition.choice.maximum) {
+      error(
+        "choice.invalidCardinality",
+        `${id} has minimum ${definition.choice.minimum} above maximum ${definition.choice.maximum}`,
+      );
+    }
+    if (definition.replaces && !definitions[definition.replaces]) {
+      error(
+        "definition.missingReplacementTarget",
+        `${id} replaces missing definition ${definition.replaces}`,
+      );
+    }
+    let previousMilestone = 0;
+    for (const milestone of definition.milestones ?? []) {
+      if (milestone.level <= previousMilestone) {
+        error("progression.milestoneOrder", `${id} milestone ${milestone.level} is not strictly increasing`);
+      }
+      previousMilestone = milestone.level;
+    }
+  }
+
+  function requireDefinition(ref, location, expectedKind) {
+    const definition = definitions[ref];
+    if (!definition) {
+      error("reference.missing", `${location} references missing definition ${ref}`);
+      return undefined;
+    }
+    if (expectedKind && definition.kind !== expectedKind) {
+      error("reference.kind", `${location} requires ${expectedKind}, but ${ref} is ${definition.kind}`);
+    }
+    return definition;
+  }
+
+  function requireValue(ref, location) {
+    if (ref.startsWith("rolemodel.context.linked.")) {
+      requireDefinition(ref.slice("rolemodel.context.linked.".length), location, "relationship");
+      return;
+    }
+    if (ref.startsWith("rolemodel.context.owner.")) {
+      requireDefinition(ref.slice("rolemodel.context.owner.".length), location, "value");
+      return;
+    }
+    if (ref.startsWith(contextPrefix) || recordedValues.has(ref)) return;
+    requireDefinition(ref, location, "value");
+  }
+
+  const system = requireDefinition(document.document.systemRef, "document.systemRef", "system");
+  const types = new Map();
+  for (const type of system?.mechanicTypes ?? []) {
+    if (types.has(type.id)) error("mechanicType.duplicate", "Repeated mechanical type " + type.id);
+    types.set(type.id, type);
+  }
+  for (const d of Object.values(definitions)) {
+    if (d.mechanicTypes && d.kind !== "system")
+      error("mechanicType.owner", "Only a system can declare mechanical types");
+    if (d.mechanicTypeRef && !["feature", "resource", "type"].includes(d.kind))
+      error("mechanicType.kind", "Unexpected mechanical type on " + d.id);
+    const ref = d.mechanicTypeRef ?? d.capability?.activation;
+    if (ref && types.get(ref)?.kind !== d.kind)
+      error("mechanicType.invalid", d.id + " requires a declared " + d.kind + " type for " + ref);
+  }
+
+  function checkInputs(map, location) {
+    for (const [ref, value] of Object.entries(map ?? {})) {
+      const d = requireDefinition(ref, location, "value");
+      if (!d) continue;
+      try {
+        typed(d.valueType, value);
+      } catch (e) {
+        error("value.type", location + " " + ref + " " + e.message);
+      }
+    }
+  }
+  for (const d of Object.values(definitions)) {
+    const { id, creation, track } = d;
+    if (d.progressionRef) requireDefinition(d.progressionRef, id, "progression");
+    if ((creation && d.kind !== "system") || (track && d.kind !== "progression"))
+      error("creation.kind", "Unexpected builder contract on " + id);
+    for (const ref of creation?.typeRefs ?? []) requireDefinition(ref, id, "type");
+    for (const field of creation?.steps?.flatMap((step) => step.fields) ?? []) {
+      const refs = field.refs ?? [];
+      const kind = {
+        values: "value",
+        array: "value",
+        allocation: "value",
+        progression: "progression",
+        types: "type",
+        instances: "type",
+      }[field.kind];
+      for (const ref of refs) {
+        const target = requireDefinition(ref, id, kind);
+        if (["array", "allocation"].includes(field.kind) && target?.valueType !== "integer")
+          error("creation.type", "Expected an integer value for " + ref);
+      }
+      if (field.kind === "choice") requireDefinition(field.choiceRef, id, "choice");
+      if (
+        (field.kind === "origin" && (!field.slot || !refs.length)) ||
+        (field.kind === "array" &&
+          (!field.arrays ||
+            !refs.length ||
+            Object.values(field.arrays).some((a) => a.length !== refs.length))) ||
+        (field.kind === "allocation" && (!refs.length || field.points === undefined))
+      )
+        error("creation.field", "Incomplete " + field.kind + " field on " + id);
+    }
+    checkInputs(track?.startingValues, id);
+    for (const ref of track?.preferred ?? []) requireDefinition(ref, id, "value");
+    for (const ref of track?.instances ?? []) requireDefinition(ref, id, "type");
+    const keys = new Set();
+    for (const input of track?.inputs ?? []) {
+      if (
+        keys.has(input.id) ||
+        !!input.targetRef === !!input.targets?.length ||
+        input.minimum > input.maximum
+      )
+        error("track.input", "Invalid input " + input.id);
+      keys.add(input.id);
+      for (const ref of input.targetRef ? [input.targetRef] : (input.targets ?? [])) {
+        const target = requireDefinition(ref, id, "value");
+        if (target && !["number", "integer"].includes(target.valueType))
+          error("track.type", "Expected a numeric value for " + ref);
+      }
+    }
+  }
+  checkInputs(character.baseValues, "baseValues");
+  checkInputs(character.state.values, "state");
+  for (const origin of character.build.origins) {
+    requireDefinition(origin.definitionRef, `origin ${origin.slot}`);
+  }
+  for (const [instanceId, instance] of Object.entries(character.build.instances)) {
+    requireDefinition(instance.definitionRef, `instance ${instanceId}`);
+    for (const key of instance.sharedValues ?? []) {
+      if (
+        !Object.hasOwn(character.state.values, key) ||
+        Object.hasOwn(instance.state ?? {}, key) ||
+        Object.hasOwn(instance.values ?? {}, key)
+      )
+        error("pool.ambiguous", instanceId + " requires a root-only value for " + key);
+    }
+    checkInputs(instance.values, instanceId);
+    checkInputs(instance.state, instanceId);
+  }
+
+  for (const pool of Object.values(definitions).filter((d) => d.resource?.dice)) {
+    for (const values of [
+      character.state.values,
+      ...Object.values(character.build.instances).map((i) => i.state),
+    ]) {
+      const dice = values?.[pool.resource.currentValueRef];
+      if (
+        dice !== undefined &&
+        (!Array.isArray(dice) ||
+          dice.some((d) => d?.kind !== "rolledDie" || d.result > d.faces) ||
+          new Set(dice.map((d) => d.id)).size !== dice.length)
+      )
+        error("resource.dice", pool.id + " requires distinct dice with valid results");
+    }
+  }
+  for (const ref of character.build.typeRefs ?? []) requireDefinition(ref, "build.typeRefs");
+  for (const [key, obj] of Object.entries(character.build.instances)) {
+    if (key === document.document.id) error("instance.identity", "Root and child IDs must differ");
+    for (const ref of obj.typeRefs ?? []) requireDefinition(ref, key);
+    for (const [ref, target] of Object.entries(obj.links ?? {})) {
+      requireDefinition(ref, key, "relationship");
+      if (target === key || (target !== document.document.id && !character.build.instances[target]))
+        error("instance.target", key + " has an invalid relationship target");
+    }
+  }
+  for (const [ref, version] of Object.entries(document.rules.pins ?? {})) {
+    const def = requireDefinition(ref, "rules.pins");
+    if (def && version !== (def.version ?? sources[effectiveSources[ref]]?.version)) {
+      error("version.mismatch", ref + " requires " + version);
+    }
+  }
+  const steps = advancement.steps;
+  for (const [index, status] of inspectPlan(steps).entries()) {
+    const { step } = status;
+    if (status.conflict)
+      warnings.push(rankWarning(status, definitions[step.progressionRef]?.name ?? step.progressionRef));
+    if (index && step.level <= steps[index - 1].level)
+      error("advancement.order", "Planned levels must be unique and increasing");
+    if (index < advancement.attainedLevel && step.level !== index + 1)
+      error("advancement.nonContiguous", "Missing attained level " + (index + 1));
+    requireDefinition(step.progressionRef, `advancement step ${step.level}`, "progression");
+    const track = definitions[step.progressionRef]?.track;
+    for (const [id, value] of Object.entries(step.inputs ?? {})) {
+      const input = track?.inputs?.find((x) => x.id === id);
+      if (
+        !input ||
+        step.level === 1 ||
+        (input.targetRef
+          ? !Number.isInteger(value) || value < input.minimum || value > input.maximum
+          : !input.targets?.includes(value))
+      )
+        error("advancement.input", "Invalid level " + step.level + " input " + id);
+    }
+    for (const ref of Object.keys(step.recordedValues ?? {})) {
+      if (definitions[ref] || ref.startsWith(contextPrefix))
+        error("advancement.shadow", "Recorded value shadows " + ref);
+      if (recordedValues.has(ref))
+        error("advancement.duplicateRecordedValue", `recorded value ${ref} occurs more than once`);
+      recordedValues.add(ref);
+    }
+  }
+  if (advancement.attainedLevel > steps.length) {
+    error(
+      "advancement.attainedBeyondPlan",
+      `attained level ${advancement.attainedLevel} exceeds the ${steps.length}-step plan`,
+    );
+  }
+
+  const selectionIds = new Set();
+  const selections = [...advancement.selections];
+  const conflicted = new Set();
+  for (const { step, conflict } of inspectPlan(steps)) {
+    const row = definitions[step.progressionRef]?.milestones?.find((m) => m.level === step.progressionLevel);
+    for (const selection of step.selections ?? []) {
+      if (!row?.choiceRefs?.includes(selection.choiceRef))
+        error("advancement.choice", "Choice does not belong to the pinned rank");
+      if (conflict) conflicted.add(selection);
+      selections.push(selection);
+    }
+  }
+  for (const selection of selections) {
+    if (!conflicted.has(selection) && selectionIds.has(selection.choiceRef)) {
+      error("selection.duplicate", `choice ${selection.choiceRef} has more than one selection`);
+    }
+    if (!conflicted.has(selection)) selectionIds.add(selection.choiceRef);
+    const choiceDefinition = requireDefinition(selection.choiceRef, "selection", "choice");
+    if (!choiceDefinition?.choice) {
+      if (choiceDefinition)
+        error("selection.missingContract", `${selection.choiceRef} has no choice contract`);
+      continue;
+    }
+    const { minimum, maximum, optionFilter } = choiceDefinition.choice;
+    if (selection.optionRefs.length < minimum || selection.optionRefs.length > maximum) {
+      error(
+        "selection.cardinality",
+        `${selection.choiceRef} selects ${selection.optionRefs.length}; expected ${minimum} to ${maximum}`,
+      );
+    }
+    for (const optionRef of selection.optionRefs) {
+      const option = requireDefinition(optionRef, `selection ${selection.choiceRef}`);
+      if (!option) continue;
+      if (optionFilter.kind && option.kind !== optionFilter.kind) {
+        error("selection.optionKind", `${optionRef} does not match kind ${optionFilter.kind}`);
+      }
+      if (optionFilter.category && option.category !== optionFilter.category) {
+        error("selection.optionCategory", `${optionRef} does not match category ${optionFilter.category}`);
+      }
+      for (const tag of optionFilter.tagsAll ?? []) {
+        if (!(option.tags ?? []).includes(tag)) error("selection.optionTag", `${optionRef} lacks tag ${tag}`);
+      }
+    }
+    for (const ref of Object.keys(selection.values ?? {}))
+      requireValue(ref, `selection ${selection.choiceRef}.values`);
+  }
+
+  const overrideGraph = new Map();
+  const overrideTargets = new Set();
+  for (const override of [...(character.build.overrides ?? []), ...(advancement.overrides ?? [])]) {
+    const target = requireDefinition(override.targetRef, "override target");
+    const replacement = requireDefinition(override.replacementRef, "override replacement");
+    if (overrideTargets.has(override.targetRef)) {
+      error("override.duplicateTarget", `${override.targetRef} has more than one replacement`);
+    }
+    overrideTargets.add(override.targetRef);
+    if (replacement && replacement.replaces !== override.targetRef) {
+      error(
+        "override.mismatch",
+        `${override.replacementRef} does not declare that it replaces ${override.targetRef}`,
+      );
+    }
+    if (target && replacement) overrideGraph.set(override.targetRef, new Set([override.replacementRef]));
+  }
+  for (const target of overrideTargets) {
+    if (definitions[target]?.replaces) error("override.chain", "Replacement chains are forbidden");
+  }
+  for (const cycle of findCycles(overrideGraph)) {
+    error("override.cycle", `override cycle: ${cycle.join(" -> ")}`);
+  }
+
+  const grantGraph = new Map();
+  const valueGraph = new Map();
+  const phaseOperation = {
+    replace: new Set(["set"]),
+    add: new Set(["add"]),
+    multiply: new Set(["multiply"]),
+    bounds: new Set(["minimum", "maximum"]),
+    collection: new Set(["append", "appendAll", "remove"]),
+  };
+
+  function addValueEdges(target, expression, location) {
+    if (!valueGraph.has(target)) valueGraph.set(target, new Set());
+    for (const ref of expressionReferences(expression)) {
+      requireValue(ref, location);
+      if (!ref.startsWith(contextPrefix) && !recordedValues.has(ref)) valueGraph.get(target).add(ref);
+    }
+  }
+
+  const pools = new Map();
+  const currentValues = new Set(
+    Object.values(definitions).flatMap((d) => (d.resource ? [d.resource.currentValueRef] : [])),
+  );
+  function checkEmission(ref, id) {
+    if (requireDefinition(ref, id, "event")?.watch)
+      error("event.automatic", id + " cannot emit a watched event directly");
+  }
+  function checkContract(id, d) {
+    if (d.selectFromRef) {
+      const source = requireDefinition(d.selectFromRef, id, "value");
+      if (d.kind !== "value" || d.valueType !== "enum" || !["list", "set"].includes(source?.valueType))
+        error("selection.type", id + " requires an enum and a list or set of choices");
+      addValueEdges(id, { kind: "reference", valueRef: d.selectFromRef }, id);
+    }
+    const check = (expr) => {
+      for (const ref of expressionReferences(expr)) requireValue(ref, id);
+    };
+    function checkResource(ref) {
+      const resource = requireDefinition(ref, id, "resource");
+      if (resource && !resource.resource)
+        error("resource.contract", id + " requires a first-class resource " + ref);
+    }
+    if (d.requiredProperties && d.kind !== "protocol") error("protocol.kind", id + " must be a protocol");
+    if ((d.kind === "relationship") !== Boolean(d.relationship))
+      error("relationship.kind", id + " must pair relationship kind and contract");
+    if (d.relationship) {
+      const { targetProtocolRef, capacityRef, unitsRef } = d.relationship;
+      if (targetProtocolRef) requireDefinition(targetProtocolRef, id, "protocol");
+      if (unitsRef && !capacityRef) error("relationship.units", id + " needs a capacity");
+      for (const ref of [unitsRef, capacityRef])
+        if (ref && requireDefinition(ref, id, "value")?.valueType !== "integer")
+          error("relationship.capacity", id + " needs an integer value for " + ref);
+    }
+    if (d.capability?.relationshipChange)
+      requireDefinition(d.capability.relationshipChange.relationshipRef, id, "relationship");
+    if (d.kind !== "protocol" && d.kind !== "extension") {
+      const pending = new Set(d.conformsTo);
+      for (const ref of pending) {
+        const protocol = definitions[ref];
+        for (const parent of protocol?.conformsTo ?? []) pending.add(parent);
+        for (const key of protocol?.requiredProperties ?? [])
+          if (!Object.hasOwn(d.propertyRefs ?? {}, key))
+            error("protocol.property", id + " must publish " + key + " for " + ref);
+      }
+    }
+    if (d.kind === "resource" && !d.resource) error("resource.missing", id + " requires a resource contract");
+    if (d.capability && d.kind !== "capability") error("capability.kind", id + " must be a capability");
+    if (d.resource) {
+      if (d.kind !== "resource") error("resource.kind", id + " must be a resource");
+      const { currentValueRef: current, maximumValueRef: maximum } = d.resource;
+      if (d.resource.dice) {
+        const { facesRef, minimumRef } = d.resource.dice;
+        for (const ref of [maximum, facesRef, minimumRef].filter(Boolean))
+          if (requireDefinition(ref, id, "value")?.valueType !== "integer")
+            error("resource.dice", id + " needs integer dice parameters");
+        if (
+          requireDefinition(current, id, "value")?.valueType !== "list" ||
+          d.resource.initial !== "empty" ||
+          d.resource.capacityPolicy
+        )
+          error("resource.dice", id + " requires an initially empty list without a numeric capacity policy");
+      }
+      if (!maximum && (d.resource.initial !== "empty" || d.resource.dice || d.resource.capacityPolicy))
+        error("resource.counter", id + " must be an initially empty numeric counter");
+      for (const key of d.resource.dice ? [] : [current, maximum].filter(Boolean)) {
+        const value = requireDefinition(key, id, "value");
+        if (value && !["integer", "number"].includes(value.valueType))
+          error("resource.type", id + " requires numeric values");
+      }
+      if (currentValues.has(maximum) || pools.has(current))
+        error("resource.identity", "Use one resource definition per current value: " + current);
+      if (
+        maximum &&
+        definitions[current]?.valueType === "integer" &&
+        definitions[maximum]?.valueType !== "integer"
+      )
+        error("resource.type", id + " needs an integer capacity for an integer quantity");
+      if (d.propertyRefs?.maximum && d.propertyRefs.maximum !== maximum)
+        error("resource.maximum", id + " publishes a conflicting maximum");
+      pools.set(current, id);
+    }
+    for (const ref of Object.values(d.propertyRefs ?? {})) {
+      requireValue(ref, id);
+      if (currentValues.has(ref))
+        error("resource.property", id + " cannot expose stored quantities as modifier targets");
+    }
+    if (d.duration) {
+      if (d.kind !== "effect") error("duration.kind", id + " must be an effect");
+      requireDefinition(d.duration.eventRef, id, "event");
+      check(d.duration.occurrences);
+    }
+    if (d.watch) {
+      if (d.kind !== "event") error("event.kind", id + " must be an event");
+      checkResource(d.watch.resourceRef);
+      if (d.watch.change === "full" && !definitions[d.watch.resourceRef]?.resource?.maximumValueRef)
+        error("resource.counter", id + " cannot watch a counter for full");
+    }
+    for (const ref of d.capability?.emits ?? []) checkEmission(ref, id);
+    if (d.capability?.activationRef) requireValue(d.capability.activationRef, id);
+    for (const response of d.on ?? []) {
+      requireDefinition(response.eventRef, id, "event");
+      const { resourceRef, emitRef, startRef, endRef, amount, condition } = response;
+      if ([resourceRef, emitRef, startRef, endRef].filter(Boolean).length !== 1 || (amount && !resourceRef))
+        error("event.response", id + " needs exactly one response target and amounts require resources");
+      if (resourceRef) checkResource(resourceRef);
+      if (emitRef) checkEmission(emitRef, id);
+      if (startRef) requireDefinition(startRef, id, "effect");
+      if (endRef) requireDefinition(endRef, id, "effect");
+      check(amount);
+      check(condition);
+    }
+  }
+  for (const holder of [character.state, ...Object.values(character.build.instances)]) {
+    for (const [ref, n] of Object.entries(holder.effects ?? {})) {
+      const d = requireDefinition(ref, "effects", "effect");
+      if (d && Boolean(d.duration) !== n > 0)
+        error("effect.duration", "Invalid remaining duration for " + ref);
+    }
+    for (const ref of Object.keys(holder.capacities ?? {})) requireDefinition(ref, "capacities", "value");
+  }
+
+  // A direct modifier can address a property published only while a grant is active.
+  const publishers = Object.values(definitions)
+    .flatMap((d) => [
+      ...(d.extendsRef && d.propertyRefs ? [{ targetRef: d.extendsRef, propertyRefs: d.propertyRefs }] : []),
+      ...(d.mechanics ?? []),
+      ...(d.milestones ?? []).flatMap((m) => m.mechanics ?? []),
+    ])
+    .filter((m) => m.propertyRefs && (!m.kind || m.kind === "confer"));
+  function inspectMechanic(mechanic, owner) {
+    if (mechanic.kind === "confer") {
+      for (const ref of [mechanic.protocolRef, mechanic.matchProtocolRef, mechanic.sourceProtocolRef])
+        if (ref) requireDefinition(ref, owner, "protocol");
+      if (mechanic.targetRef) {
+        const target = requireDefinition(mechanic.targetRef, owner);
+        if (target && !["type", "feature", "capability", "resource", "effect"].includes(target.kind))
+          error("protocol.target", owner + " cannot confer on " + target.id);
+      }
+      for (const ref of Object.values(mechanic.propertyRefs ?? {})) {
+        requireDefinition(ref, owner, "value");
+        if (currentValues.has(ref))
+          error("resource.property", owner + " cannot expose stored quantities as modifier targets");
+      }
+      for (const ref of expressionReferences(mechanic.condition)) requireValue(ref, owner);
+    }
+    if (mechanic.kind === "modify" && !mechanic.targetValueRef) {
+      const { definitionRef, protocolRef, property } = mechanic;
+      if (!property || Boolean(definitionRef) === Boolean(protocolRef))
+        error("property.target", owner + " must target one definition or protocol");
+      if (mechanic.sourceProtocolRef) {
+        requireDefinition(mechanic.sourceProtocolRef, owner, "protocol");
+        if (!mechanic.attached) error("property.source", owner + " needs an attached modifier");
+      }
+      if (protocolRef) requireDefinition(protocolRef, owner, "protocol");
+      const target = definitionRef && requireDefinition(definitionRef, owner);
+      if (
+        target &&
+        !(property === "maximum" && target.resource?.maximumValueRef) &&
+        !Object.hasOwn(target.propertyRefs ?? {}, property) &&
+        !publishers.some(
+          (m) =>
+            (m.targetRef === target.id || m.targetKind === target.kind) &&
+            Object.hasOwn(m.propertyRefs, property),
+        )
+      )
+        error("property.unknown", definitionRef + " has no property " + property);
+      const key =
+        property === "maximum" && target?.resource
+          ? target.resource.maximumValueRef
+          : target?.propertyRefs?.[property];
+      if (key && !mechanic.attached) addValueEdges(key, mechanic.value, owner);
+      else for (const ref of expressionReferences(mechanic.value)) requireValue(ref, owner);
+    }
+    if (mechanic.kind === "grant") {
+      requireDefinition(mechanic.definitionRef, `${owner} grant`);
+      if (!grantGraph.has(owner)) grantGraph.set(owner, new Set());
+      grantGraph.get(owner).add(mechanic.definitionRef);
+      for (const ref of expressionReferences(mechanic.condition))
+        requireValue(ref, `${owner} grant condition`);
+    }
+    if (mechanic.kind === "derive") {
+      if (currentValues.has(mechanic.valueRef))
+        error("resource.derived", owner + " cannot derive a stored quantity");
+      requireValue(mechanic.valueRef, `${owner} derive target`);
+      addValueEdges(mechanic.valueRef, mechanic.expression, `${owner} derive expression`);
+    }
+    if (mechanic.kind === "modify") {
+      if (
+        mechanic.targetValueRef &&
+        (mechanic.property ||
+          mechanic.attached ||
+          mechanic.definitionRef ||
+          mechanic.protocolRef ||
+          mechanic.sourceProtocolRef ||
+          mechanic.whenProperty)
+      )
+        error("property.target", owner + " cannot combine a value target with a property target");
+      if (currentValues.has(mechanic.targetValueRef))
+        error("resource.modifier", owner + " must change a stored quantity through a transition");
+      if (mechanic.targetValueRef) requireValue(mechanic.targetValueRef, `${owner} modifier target`);
+      if (!phaseOperation[mechanic.phase]?.has(mechanic.operation)) {
+        error("modifier.phaseOperation", `${owner} uses ${mechanic.operation} in ${mechanic.phase}`);
+      }
+      if (Boolean(mechanic.stackingKey) !== Boolean(mechanic.stacking)) {
+        error("modifier.stackingContract", `${owner} must provide stackingKey and stacking together`);
+      }
+      if (mechanic.targetValueRef)
+        addValueEdges(mechanic.targetValueRef, mechanic.value, `${owner} modifier value`);
+      for (const ref of expressionReferences(mechanic.condition))
+        requireValue(ref, `${owner} modifier condition`);
+    }
+  }
+
+  for (const [id, definition] of Object.entries(definitions)) {
+    for (const ref of definition.conformsTo ?? []) requireDefinition(ref, id, "protocol");
+    for (const ref of [...(definition.requiresRefs ?? []), ...(definition.onAttach ?? [])])
+      requireDefinition(ref, id);
+    if (definition.targetProtocol) requireDefinition(definition.targetProtocol, id, "protocol");
+    if (definition.kind === "extension") requireDefinition(definition.extendsRef, id);
+    checkContract(id, definition);
+    if (definition.onUse && definition.kind !== "protocol")
+      error("protocol.onUse", id + " must be a protocol");
+    const cap = definition.capability ?? definition.onUse;
+    for (const key of [cap?.roll?.property, cap?.roll?.adjustmentProperty].filter(Boolean))
+      if (!definition.propertyRefs?.[key]) error("capability.roll", id + " must publish " + key);
+    for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
+    for (const map of [cap?.gains, cap?.costs]) {
+      for (const [ref, expr] of Object.entries(map ?? {})) {
+        if (!currentValues.has(ref.replace(/^rolemodel\.context\.owner\./, "")))
+          error("capability.pool", id + " must spend or gain a resource quantity: " + ref);
+        for (const value of expressionReferences(expr)) requireValue(value, id);
+      }
+    }
+    for (const ref of expressionReferences(definition.requirements)) requireValue(ref, `${id} requirements`);
+    for (const mechanic of definition.mechanics ?? []) inspectMechanic(mechanic, id);
+    for (const milestone of definition.milestones ?? []) {
+      for (const ref of milestone.grantRefs ?? []) {
+        requireDefinition(ref, `${id} level ${milestone.level} grant`);
+        if (!grantGraph.has(id)) grantGraph.set(id, new Set());
+        grantGraph.get(id).add(ref);
+      }
+      for (const ref of milestone.choiceRefs ?? [])
+        requireDefinition(ref, `${id} level ${milestone.level} choice`, "choice");
+      for (const mechanic of milestone.mechanics ?? []) inspectMechanic(mechanic, id);
+    }
+  }
+
+  for (const cycle of findCycles(grantGraph)) error("grant.cycle", `grant cycle: ${cycle.join(" -> ")}`);
+  for (const cycle of findCycles(valueGraph)) error("expression.cycle", `value cycle: ${cycle.join(" -> ")}`);
+
+  return { errors, warnings };
+}

@@ -1,0 +1,147 @@
+import { changeDice } from "./dice.mjs";
+import { boolean, evaluate, typed } from "./expressions.mjs";
+import { flattenDefinitions } from "./semantic.mjs";
+import { resolve, applyProposal } from "./resolver.mjs";
+
+export function proposeEvent(doc, result, eventRef, decide) {
+  if (!result.events.includes(eventRef)) throw new Error("Inactive event " + eventRef);
+  const { definitions } = flattenDefinitions(doc.rules.definitions);
+  if (definitions[eventRef].watch) throw new Error("Automatic events require a resource change");
+  return plan(doc, result, { changes: {}, events: [eventRef] }, decide);
+}
+
+export function proposeUse(doc, result, id, decide) {
+  const base = result.capabilities[id]?.operation;
+  if (!base) throw new Error("Unavailable capability " + id);
+  if (!base.owner) return plan(doc, result, base, decide);
+  const root = resolve(doc, { context: result.context });
+  const ownerProposal = plan(doc, root, base.owner, decide);
+  const work = applyProposal(doc, root, ownerProposal);
+  const child = resolve(work, { subject: result.subject, context: result.context });
+  return { ...plan(work, child, base, decide), ownerProposal };
+}
+
+export function proposeChange(doc, result, { changes }) {
+  const { definitions } = flattenDefinitions(doc.rules.definitions);
+  for (const [key, n] of Object.entries(changes)) {
+    const pool = result.resources[key];
+    if (!pool || pool.dice || n < 0 || n > (pool.maximum ?? Infinity))
+      throw new Error("Invalid resource change for " + key);
+    typed(definitions[key].valueType, n);
+  }
+  return plan(doc, result, { changes });
+}
+
+// Project the complete chain privately. A failed response discards the whole proposal.
+function plan(doc, initial, base, decide) {
+  const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
+  const { subject, context } = initial;
+  const queue = [],
+    events = [],
+    log = [],
+    changes = {},
+    capacities = {};
+  let work = doc,
+    result = initial;
+  function enqueue(ref, path) {
+    if (path.includes(ref)) throw new Error("Circular event chain: " + [...path, ref].join(" → "));
+    if (events.length + queue.length >= 128) throw new Error("Event chain limit exceeded");
+    queue.push({ ref, path: [...path, ref] });
+  }
+  function transition(writes, effects, path, relationshipChange) {
+    const previous = result;
+    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange });
+    result = resolve(work, { subject, context });
+    Object.assign(changes, writes);
+    for (const [key, r] of Object.entries(result.resources)) {
+      const old = previous.resources[key];
+      if (!old || r.maximum !== old.maximum) {
+        if (r.maximum !== null) capacities[key] = r.maximum;
+        changes[key] = r.dice ?? r.current;
+      }
+    }
+    for (const id of previous.events) {
+      const watch = defs[id].watch;
+      if (!watch) continue;
+      const key = defs[watch.resourceRef].resource.currentValueRef;
+      const old = previous.resources[key],
+        now = result.resources[key];
+      if (!old || !now || now.current === old.current) continue;
+      if (
+        {
+          increase: now.current > old.current,
+          decrease: now.current < old.current,
+          full: now.current === now.maximum && old.current < old.maximum,
+          empty: now.current === 0,
+        }[watch.change]
+      )
+        enqueue(id, path);
+    }
+  }
+  for (const id of base.events ?? []) enqueue(id, []);
+  const direct = { ...base.changes };
+  for (const [key, deltas] of Object.entries(base.diceChanges ?? {})) {
+    const pool = result.resources[key];
+    direct[key] = deltas.reduce((dice, delta) => changeDice(pool, dice, delta, decide), pool.dice);
+  }
+  if (Object.keys(direct).length || base.relationshipChange)
+    transition(direct, undefined, [], base.relationshipChange);
+  while (queue.length) {
+    const { ref, path } = queue.shift();
+    events.push(ref);
+    const read = (id) => {
+      if (Object.hasOwn(result.context, id)) return result.context[id];
+      if (!Object.hasOwn(result.values, id)) throw new Error("Unresolved event input " + id);
+      return result.values[id];
+    };
+    const effects = { ...result.effects };
+    const writes = {};
+    for (const [id, left] of Object.entries(effects)) {
+      if (defs[id].duration?.eventRef !== ref) continue;
+      if (left === 1) delete effects[id];
+      else effects[id]--;
+      log.push({ eventRef: ref, owner: id, effectRef: id, remaining: effects[id] });
+    }
+    for (const response of result.responses) {
+      const { owner, eventRef, resourceRef, condition, amount, emitRef, startRef, endRef } = response;
+      if (eventRef !== ref || (condition && !boolean(evaluate(condition, read)))) continue;
+      if (emitRef) enqueue(emitRef, path);
+      else if (resourceRef) {
+        const key = defs[resourceRef].resource.currentValueRef;
+        const pool = result.resources[key];
+        if (!pool) throw new Error("Inactive or unresolved event target " + resourceRef);
+        if (pool.dice) {
+          const before = writes[key] ?? pool.dice;
+          const after = amount ? changeDice(pool, before, evaluate(amount, read), decide) : [];
+          writes[key] = after;
+          log.push({ eventRef, owner, resourceRef, before: before.length, after: after.length });
+          continue;
+        }
+        const before = writes[key] ?? pool.current;
+        const after = amount
+          ? Math.min(pool.maximum ?? Infinity, Math.max(0, before + typed("number", evaluate(amount, read))))
+          : (pool.maximum ?? 0);
+        writes[key] = typed(defs[key].valueType, after);
+        log.push({ eventRef, owner, resourceRef, before, after });
+      } else {
+        if (startRef) {
+          const duration = defs[startRef].duration;
+          const n = duration ? typed("integer", evaluate(duration.occurrences, read)) : 0;
+          if (duration && n < 1) throw new Error("Effect duration must be positive");
+          effects[startRef] = n;
+        } else delete effects[endRef];
+        log.push({ eventRef, owner, effectRef: startRef ?? endRef, remaining: effects[startRef ?? endRef] });
+      }
+    }
+    transition(writes, effects, path);
+  }
+  return {
+    changes,
+    events,
+    log,
+    ...(base.roll && { roll: base.roll }),
+    ...(base.relationshipChange && { relationshipChange: base.relationshipChange }),
+    ...(events.length && { effects: result.effects }),
+    capacities,
+  };
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": { "id": "invalid.character.source", "kind": "character", "systemRef": "invalid.system.core" },
+  "character": {
+    "identity": { "displayName": "Invalid" }, "baseValues": {},
+    "build": { "origins": [], "advancement": { "attainedLevel": 0, "steps": [], "selections": [] }, "instances": {} },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": { "invalid.source.core": {
+      "id": "invalid.source.core", "title": "Invalid", "author": "Test", "version": "1",
+      "license": { "id": "Test", "attribution": "Test fixture" }
+    } },
+    "definitions": {
+      "invalid.system.core": {
+        "id": "invalid.system.core", "kind": "system", "name": "Invalid",
+        "automation": { "coverage": "complete" }
+      }
+    }
+  }
+}

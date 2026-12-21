@@ -1,146 +1,168 @@
 # rolemodel-spec
 
-**rolemodel** is a portable, self-contained, system-agnostic format for representing playable characters in tabletop roleplaying games (TTRPGs).
+Rolemodel describes tabletop RPG rules, player characters and other instances
+as portable JSON. A player can open a file, recalculate it and use it offline.
+A rule author can publish an independent type, protocol or homebrew extension.
+Rolemodel 0.2 composes rules with definition grants, protocol conformances,
+derived values and modifiers. Open [the throwing example](examples/valid/throwing.rolemodel.json)
+in the character app and toggle Throwing training in Edit character to see a
+feature add or remove an action on the same hammer.
+[Relationships](SPEC.md#relationships-and-capability-placement) let ordinary
+capabilities link and unlink an instance. The current draft replaces
+`attachedTo` and attachment controls with `links` and conditional grants.
+[Resources and events](SPEC.md#resources-and-ownership) handle spending,
+recovery and temporary effects. The application decides when to commit
+a proposed transition.
 
-It is designed to describe a character in a structured, machine-readable way that can be stored, shared, interpreted, and extended across different game systems without requiring external rules, class, or item references to understand the character record.
+This is a breaking revision. Use 0.2 files. The prototype keeps 0.2 saves
+and imported systems in a separate browser library. It leaves previous
+storage untouched and does not convert it.
 
-At its core, a rolemodel document represents:
+Each rules source carries its own licence and attribution. Those apply to
+the content attributed to that source. Rolemodel's specification, libraries
+and interface are independent of the bundled ruleset.
 
-> **character data + optional history + system context**
+## Try the character builder
 
-This keeps the format useful for straightforward character storage while leaving room for richer timelines, derived values, and system-specific interpretation.
+Use Node 22.18+ or 24.2+ and run
 
-## Overview
+```sh
+npm ci
+npm start
+```
 
-A rolemodel document is a structured record of a playable character.
+Open [the local SPA](http://127.0.0.1:4173). On **Choose a system**, use
+**Load system** to import a Rolemodel ruleset, then choose **New character**.
+You can also open a saved character directly with its embedded rules.
 
-For v1, the format is centered on stable character representation:
+The app starts with no bundled system unless `ROLEMODEL_SYSTEM` points to
+a ruleset. Optional packs under `systems/` can supply a ruleset at startup.
+Each pack documents its setup, licensing and tests in its README.
 
-- identity and descriptive metadata
-- character definition
-- current state
-- system metadata
+The guided editor uses the system's creation steps. Files without a creation
+profile use an inferred editor. Saved characters live in the current browser.
 
-It may also include:
+- **Systems** returns to the selector. **Resume builder** returns to an
+  unfinished draft. Starting another character replaces the draft.
+- **Export ruleset** saves the system independently. **Remove** forgets a
+  browser import. Saved characters retain their embedded rules.
+- **Open file** also accepts a character, an instance or a template. Opening
+  a template creates a fresh instance. A character with a creation profile
+  can supply the system for **New character**.
+- **View JSON** shows the full working character, just its instance inputs,
+  the rules, or the current resolver projection. Use **Copy JSON** to copy the
+  selected view. Drafts may be incomplete until the wizard finishes.
+- **Export JSON** includes the embedded rules and alternative choices for
+  offline editing. A full export includes the local catalogue, so
+  check its contents before sharing. Browser storage is limited.
 
-- event history
-- system-specific extensions
-- computed or interpreted values
+The [authoring fields](SPEC.md#character-creation-and-presentation) supply
+labels, grouping, controls and their bindings. The SPA supplies layout,
+navigation, optional artwork and accessible controls. It runs no scripts
+from a ruleset. To try a change, edit an exported ruleset and reopen it.
 
-The format is intended to support portability and interoperability first. A rolemodel document should contain the data needed to understand the represented character on its own, even when system-specific concepts such as classes, items, or abilities are involved. It does not require every character to carry a full event timeline, and it does not assume that all state must be derived from events.
+## Model and implementation
 
-## Goals
+- [SPEC.md](SPEC.md) defines the JSON model, composition and evaluation.
+- [PROTOCOL.md](PROTOCOL.md) describes optional HTTPS exchange.
+- [src/resolver.mjs](src/resolver.mjs) resolves a subject, instantiates a template
+  and returns proposals. [src/library.mjs](src/library.mjs) validates and composes
+  local documents. No resolution step uses the network.
+- [examples/pkl](examples/pkl) is an authoring trial. The NPC template and
+  supplement render to ordinary JSON and need no Pkl runtime at play time.
 
-- **Portable**
-  Provide a clean JSON-based format for storage, exchange, and tooling.
+## Advancement planning
 
-- **Self-contained**
-  Ensure a character record carries the rules-relevant details it depends on, so consumers do not need to resolve external references for classes, items, abilities, or similar core data.
+The attained level and the advancement plan are separate. A level 1 character
+may preselect a level 3 subclass and level 4 stat increase. A resolver can
+project that plan to level 4 or back to level 1 without deleting either choice.
 
-- **System-agnostic**
-  Support characters from multiple TTRPG systems without binding the core model to a single ruleset.
+For systems with progression tracks, **Plan a level** saves future choices.
+**Level up** confirms the next level. A conflicting pin stays in the plan
+with a warning until the player revises it. See the
+[sparse plan](examples/valid/sparse-plan.rolemodel.json) for an example.
 
-- **Machine-readable**
-  Make character data easy to inspect, validate, transform, and analyse.
+## Portable rule ownership
 
-- **Extensible**
-  Allow system-specific fields, interpretations, and adapters without breaking the core format.
+Definitions form an ownership tree. A class carries its class-specific values,
+resources, features, choices, capabilities, and subclasses in its own nested
+`definitions` map. Subclasses can own another nested map. Shared system values
+remain with the system definition.
 
-- **Mechanically expressive**
-  Support derived values and rule-aware interpretation where a system adapter or consumer provides that logic.
+Nested definitions keep globally stable IDs and do not activate merely because
+they are present. This lets a tool copy one class object with all of its rules
+while the resolver still activates features through level milestones and
+recorded choices.
 
-- **History-capable**
-  Support optional event timelines for audit, replay, or narrative/mechanical history.
+## Repository layout
 
-## Non-Goals
+- [`SPEC.md`](SPEC.md) is the normative format and resolver contract.
+- [`schema/`](schema/) contains JSON Schema Draft 2020-12 schemas.
+- [`examples/valid/`](examples/valid/) contains canonical character files.
+- [`examples/invalid/`](examples/invalid/) contains rejected fixtures.
+- [`examples/conformance/`](examples/conformance/) contains expected resolver
+  results at selected levels.
+- `systems/` contains optional packs that can live in separate repositories.
 
-rolemodel is not:
-
-- a game engine
-- a virtual tabletop format
-- a UI or presentation schema
-- a canonical rules execution model
-- a requirement that all character state be event-sourced
-
-## Core Concepts
-
-### Character Definition
-
-The relatively stable data that describes what a character is and what they are capable of.
-
-Examples include:
-
-- ancestry, class, archetype, or playbook
-- stats and attributes
-- skills and proficiencies
-- features, abilities, or traits
-- baseline equipment or loadout
-
-### Current State
-
-The mutable data that describes the character right now.
-
-Examples include:
-
-- health, wounds, stress, or hit points
-- temporary conditions and effects
-- consumable resources
-- inventory status
-- active equipment
-
-Current state is a first-class part of the model. It may be stored directly, and some systems may also choose to derive parts of it from history.
-
-### Event History
-
-An optional chronological record of things that have happened to the character.
-
-Examples include:
-
-- `damage.taken`
-- `healing.received`
-- `rest.safe`
-- `encounter.start`
-- `item.used`
-- `level.up`
-
-Events can capture mechanical changes, narrative developments, or both. They are supported as first-class history, but they are not required for every rolemodel document.
-
-### System Context
-
-Every rolemodel document should identify the game system it belongs to so that consumers can interpret the data appropriately.
+## Minimal document
 
 ```json
 {
-  "system": {
-    "name": "Nimble",
-    "version": "1.0"
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.character.ada",
+    "kind": "character",
+    "systemRef": "example.system.core"
+  },
+  "character": {
+    "identity": { "displayName": "Ada" },
+    "baseValues": {},
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 0,
+        "steps": [],
+        "selections": []
+      },
+      "instances": {}
+    },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": {
+      "example.source.core": {
+        "id": "example.source.core",
+        "title": "Example rules",
+        "author": "Example Author",
+        "version": "1",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Released under CC0 1.0."
+        }
+      }
+    },
+    "definitions": {
+      "example.system.core": {
+        "id": "example.system.core",
+        "kind": "system",
+        "name": "Example",
+        "sourceRef": "example.source.core",
+        "automation": { "coverage": "complete" }
+      }
+    }
   }
 }
 ```
 
-System context provides metadata for interpretation. It does not imply that rolemodel itself defines or executes that system's rules.
+## Validation
 
-## What v1 Is Optimizing For
+- `npm test` checks schemas, positive and negative fixtures, actual level
+  projections, ruleset composition, transitions, mocked HTTP and builder output.
+- `npm run test:browser` uses Playwright with installed Chrome and a temporary
+  loopback port. Set `BROWSER_CHANNEL` for another installed browser channel.
+- `npm run test:pkl` requires the Pkl CLI and compares both rendered documents
+  with the checked-in examples. To regenerate, run
+  `node scripts/pkl-trial.mjs --write`.
 
-The first version of rolemodel is optimizing for:
-
-- stable character representation
-- self-contained character documents
-- clear JSON interchange
-- extensibility points for system-specific needs
-- compatibility with future adapters, validators, and interpreters
-
-In practical terms, that means v1 should make it easy to represent a character reliably before it tries to standardize advanced execution semantics.
-
-## What This README Is Not
-
-This README defines the direction of the project, not the full specification.
-
-It is not:
-
-- the canonical schema
-- a complete event model
-- a derived-stat execution spec
-- a contract for rules evaluation
-
-Those details can be defined later as the format and its supporting tooling become clearer.
+The minimal example intentionally includes a stale cache to test invalidation.

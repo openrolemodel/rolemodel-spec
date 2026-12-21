@@ -1,0 +1,52 @@
+[
+  {
+    "file": "unknown-core-field.json",
+    "stage": "schema",
+    "reason": "unknown core fields are forbidden"
+  },
+  {
+    "file": "unknown-operator.json",
+    "stage": "schema",
+    "reason": "custom calculation operators cannot affect core values"
+  },
+  {
+    "file": "dangling-system-reference.json",
+    "stage": "semantic",
+    "reason": "the embedded dependency closure is incomplete"
+  },
+  {
+    "file": "override-cycle.json",
+    "stage": "semantic",
+    "reason": "override chains and cycles are forbidden"
+  },
+  {
+    "file": "expression-cycle.json",
+    "stage": "semantic",
+    "reason": "derived value dependencies must be acyclic"
+  },
+  {
+    "file": "grant-cycle.json",
+    "stage": "semantic",
+    "reason": "definition grants must be acyclic"
+  },
+  {
+    "file": "invalid-selection.json",
+    "stage": "semantic",
+    "reason": "planned selections must satisfy choice cardinality"
+  },
+  {
+    "file": "wrong-modifier-phase.json",
+    "stage": "semantic",
+    "reason": "modifier operations must use their specified phase"
+  },
+  {
+    "file": "duplicate-nested-definition.json",
+    "stage": "semantic",
+    "reason": "definition IDs must be unique across the complete ownership tree"
+  },
+  {
+    "file": "root-without-source.json",
+    "stage": "semantic",
+    "reason": "root definitions cannot inherit a source"
+  }
+]

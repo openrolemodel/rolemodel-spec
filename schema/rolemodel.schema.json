@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rolemodel:schema:character:0.2.0",
+  "title": "Rolemodel character document",
+  "type": "object",
+  "required": ["$schema", "rolemodelVersion", "document", "rules"],
+  "properties": {
+    "$schema": { "const": "urn:rolemodel:schema:character:0.2.0" },
+    "rolemodelVersion": { "const": "0.2.0" },
+    "document": { "$ref": "#/$defs/document" },
+    "character": { "$ref": "#/$defs/character" },
+    "rules": { "$ref": "urn:rolemodel:schema:rules:0.2.0" },
+    "resolved": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/resolvedProjection" }
+    },
+    "extensions": { "$ref": "#/$defs/extensions" }
+  },
+  "unevaluatedProperties": false,
+  "if": { "properties": { "document": { "type": "object", "properties": { "kind": { "const": "ruleset" } } } } },
+  "then": { "properties": { "character": false, "resolved": false } },
+  "else": { "properties": { "character": true }, "required": ["character"] },
+  "$defs": {
+    "identifier": {
+      "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier"
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9-]*)+$"
+      },
+      "additionalProperties": true
+    },
+    "valueMap": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": {
+        "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/valueLiteral"
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["id", "kind", "systemRef"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "kind": { "enum": ["character", "instance", "template", "ruleset"] },
+        "systemRef": { "$ref": "#/$defs/identifier" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      },
+      "unevaluatedProperties": false
+    },
+    "identity": {
+      "type": "object",
+      "required": ["displayName"],
+      "properties": {
+        "displayName": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "pronouns": { "type": "string" },
+        "notes": { "type": "string" },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      },
+      "unevaluatedProperties": false
+    },
+    "origin": {
+      "type": "object",
+      "required": ["slot", "definitionRef"],
+      "properties": {
+        "slot": { "$ref": "#/$defs/identifier" },
+        "definitionRef": { "$ref": "#/$defs/identifier" }
+      },
+      "unevaluatedProperties": false
+    },
+    "advancementStep": {
+      "type": "object",
+      "required": ["level", "progressionRef"],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1 },
+        "progressionRef": { "$ref": "#/$defs/identifier" },
+        "progressionLevel": { "type": "integer", "minimum": 1 },
+        "inputs": { "$ref": "#/$defs/valueMap" },
+        "selections": { "type": "array", "items": { "$ref": "#/$defs/selection" } },
+        "recordedValues": { "$ref": "#/$defs/valueMap" }
+      },
+      "unevaluatedProperties": false
+    },
+    "selection": {
+      "type": "object",
+      "required": ["choiceRef", "optionRefs"],
+      "properties": {
+        "choiceRef": { "$ref": "#/$defs/identifier" },
+        "optionRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "values": { "$ref": "#/$defs/valueMap" }
+      },
+      "unevaluatedProperties": false
+    },
+    "override": {
+      "type": "object",
+      "required": ["targetRef", "replacementRef"],
+      "properties": {
+        "targetRef": { "$ref": "#/$defs/identifier" },
+        "replacementRef": { "$ref": "#/$defs/identifier" }
+      },
+      "unevaluatedProperties": false
+    },
+    "advancement": {
+      "type": "object",
+      "required": ["attainedLevel", "steps", "selections"],
+      "properties": {
+        "attainedLevel": { "type": "integer", "minimum": 0 },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/advancementStep" }
+        },
+        "selections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/selection" }
+        },
+        "overrides": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/override" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "capacities": {
+      "type": "object", "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    },
+    "effects": {
+      "type": "object", "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "instance": {
+      "type": "object",
+      "required": ["definitionRef"],
+      "properties": {
+        "definitionRef": { "$ref": "#/$defs/identifier" },
+        "typeRefs": { "$ref": "urn:rolemodel:schema:rules:0.2.0#/$defs/refs" },
+        "sharedValues": { "$ref": "urn:rolemodel:schema:rules:0.2.0#/$defs/refs" },
+        "links": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/identifier" }
+        },
+        "capacities": { "$ref": "#/$defs/capacities" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "values": { "$ref": "#/$defs/valueMap" },
+        "state": { "$ref": "#/$defs/valueMap" },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      },
+      "unevaluatedProperties": false
+    },
+    "character": {
+      "type": "object",
+      "required": ["identity", "baseValues", "build", "state"],
+      "properties": {
+        "identity": { "$ref": "#/$defs/identity" },
+        "baseValues": { "$ref": "#/$defs/valueMap" },
+        "build": {
+          "type": "object",
+          "required": ["origins", "instances"],
+          "properties": {
+            "typeRefs": { "$ref": "urn:rolemodel:schema:rules:0.2.0#/$defs/refs" },
+            "overrides": { "type": "array", "items": { "$ref": "#/$defs/override" } },
+            "origins": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/origin" }
+            },
+            "advancement": { "$ref": "#/$defs/advancement" },
+            "instances": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/identifier" },
+              "additionalProperties": { "$ref": "#/$defs/instance" }
+            },
+            "extensions": { "$ref": "#/$defs/extensions" }
+          },
+          "unevaluatedProperties": false
+        },
+        "state": {
+          "type": "object",
+          "required": ["values"],
+          "properties": {
+            "capacities": { "$ref": "#/$defs/capacities" },
+            "effects": { "$ref": "#/$defs/effects" },
+            "values": { "$ref": "#/$defs/valueMap" },
+            "extensions": { "$ref": "#/$defs/extensions" }
+          },
+          "unevaluatedProperties": false
+        },
+        "extensions": { "$ref": "#/$defs/extensions" }
+      },
+      "unevaluatedProperties": false
+    },
+    "selectionResult": {
+      "type": "object",
+      "required": ["choiceRef", "status"],
+      "properties": {
+        "choiceRef": { "$ref": "#/$defs/identifier" },
+        "status": { "enum": ["active", "future", "inapplicable", "invalid"] },
+        "optionRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["severity", "code", "message"],
+      "properties": {
+        "severity": { "enum": ["info", "warning", "error"] },
+        "code": { "$ref": "#/$defs/identifier" },
+        "message": { "type": "string", "minLength": 1 },
+        "ref": { "$ref": "#/$defs/identifier" }
+      },
+      "unevaluatedProperties": false
+    },
+    "resolvedProjection": {
+      "type": "object",
+      "required": ["resolverProfile", "projection", "inputDigest", "values", "activeDefinitionRefs", "selections", "capabilityRefs", "diagnostics"],
+      "properties": {
+        "resolverProfile": { "const": "rolemodel.character-resolver/0.2.0" },
+        "projection": {
+          "type": "object",
+          "required": ["level"],
+          "properties": {
+            "level": { "type": "integer", "minimum": 0 }
+          },
+          "unevaluatedProperties": false
+        },
+        "inputDigest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "values": { "$ref": "#/$defs/valueMap" },
+        "activeDefinitionRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "selections": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/selectionResult" }
+        },
+        "capabilityRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/diagnostic" }
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

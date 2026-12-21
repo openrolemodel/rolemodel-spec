@@ -1,0 +1,118 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.homebrew.character.ryn",
+    "kind": "character",
+    "systemRef": "example.system.core"
+  },
+  "character": {
+    "identity": {
+      "displayName": "Ryn"
+    },
+    "baseValues": {
+      "example.value.speed": 6
+    },
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 0,
+        "steps": [],
+        "selections": [],
+        "overrides": [
+          {
+            "targetRef": "example.feature.baseSpeed",
+            "replacementRef": "homebrew.feature.baseSpeed"
+          }
+        ]
+      },
+      "instances": {}
+    },
+    "state": {
+      "values": {}
+    }
+  },
+  "rules": {
+    "sources": {
+      "example.source.core": {
+        "id": "example.source.core",
+        "title": "Example rules",
+        "author": "Example Author",
+        "version": "1",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Released under CC0 1.0."
+        }
+      },
+      "homebrew.source.ryn": {
+        "id": "homebrew.source.ryn",
+        "title": "Ryn campaign rules",
+        "author": "Example GM",
+        "version": "1",
+        "license": {
+          "id": "Private-homebrew",
+          "attribution": "Created for the Ryn campaign."
+        }
+      }
+    },
+    "definitions": {
+      "example.system.core": {
+        "id": "example.system.core",
+        "kind": "system",
+        "name": "Example",
+        "sourceRef": "example.source.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "mechanics": [
+          {
+            "kind": "grant",
+            "definitionRef": "example.feature.baseSpeed"
+          }
+        ],
+        "definitions": {
+          "example.value.speed": {
+            "id": "example.value.speed",
+            "kind": "value",
+            "name": "Speed",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "example.feature.baseSpeed": {
+            "id": "example.feature.baseSpeed",
+            "kind": "feature",
+            "name": "Base speed",
+            "automation": {
+              "coverage": "complete"
+            }
+          }
+        }
+      },
+      "homebrew.feature.baseSpeed": {
+        "id": "homebrew.feature.baseSpeed",
+        "kind": "feature",
+        "name": "Campaign base speed",
+        "sourceRef": "homebrew.source.ryn",
+        "automation": {
+          "coverage": "complete"
+        },
+        "replaces": "example.feature.baseSpeed",
+        "mechanics": [
+          {
+            "kind": "modify",
+            "targetValueRef": "example.value.speed",
+            "operation": "add",
+            "phase": "add",
+            "priority": 100,
+            "value": {
+              "kind": "literal",
+              "value": 1
+            }
+          }
+        ]
+      }
+    }
+  }
+}

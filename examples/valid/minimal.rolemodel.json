@@ -1,0 +1,68 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.character.ada",
+    "kind": "character",
+    "systemRef": "example.system.core"
+  },
+  "character": {
+    "identity": { "displayName": "Ada" },
+    "baseValues": {},
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 0,
+        "steps": [],
+        "selections": []
+      },
+      "instances": {}
+    },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": {
+      "example.source.core": {
+        "id": "example.source.core",
+        "title": "Example rules",
+        "author": "Example Author",
+        "version": "1",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Released under CC0 1.0."
+        }
+      }
+    },
+    "definitions": {
+      "example.system.core": {
+        "id": "example.system.core",
+        "kind": "system",
+        "name": "Example",
+        "sourceRef": "example.source.core",
+        "automation": { "coverage": "complete" }
+      }
+    }
+  },
+  "resolved": [
+    {
+      "resolverProfile": "rolemodel.character-resolver/0.2.0",
+      "projection": { "level": 0 },
+      "inputDigest": "sha256:9353897dd6303987def977eec3c02497c307ba87b40118857459789c1d8b6f2b",
+      "values": {},
+      "activeDefinitionRefs": ["example.system.core"],
+      "selections": [],
+      "capabilityRefs": [],
+      "diagnostics": []
+    },
+    {
+      "resolverProfile": "rolemodel.character-resolver/0.2.0",
+      "projection": { "level": 1 },
+      "inputDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "values": {},
+      "activeDefinitionRefs": ["example.system.core"],
+      "selections": [],
+      "capabilityRefs": [],
+      "diagnostics": []
+    }
+  ]
+}

@@ -1,0 +1,580 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.dnd51.character.arden",
+    "kind": "character",
+    "systemRef": "org.wizards.srd51.system.core"
+  },
+  "character": {
+    "identity": {
+      "displayName": "Arden",
+      "description": "A level 2 Fighter planned through level 5."
+    },
+    "baseValues": {
+      "org.wizards.dnd.value.STR": 16,
+      "org.wizards.dnd.value.CON": 14
+    },
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 2,
+        "steps": [
+          {
+            "level": 1,
+            "progressionRef": "org.wizards.srd51.progression.fighter"
+          },
+          {
+            "level": 2,
+            "progressionRef": "org.wizards.srd51.progression.fighter",
+            "recordedValues": {
+              "example.dnd51.arden.hp.level2": 6
+            }
+          },
+          {
+            "level": 3,
+            "progressionRef": "org.wizards.srd51.progression.fighter",
+            "recordedValues": {
+              "example.dnd51.arden.hp.level3": 6
+            }
+          },
+          {
+            "level": 4,
+            "progressionRef": "org.wizards.srd51.progression.fighter",
+            "recordedValues": {
+              "example.dnd51.arden.hp.level4": 6
+            }
+          },
+          {
+            "level": 5,
+            "progressionRef": "org.wizards.srd51.progression.fighter",
+            "recordedValues": {
+              "example.dnd51.arden.hp.level5": 6
+            }
+          }
+        ],
+        "selections": [
+          {
+            "choiceRef": "org.wizards.srd51.choice.fighterSubclass.level3",
+            "optionRefs": [
+              "org.wizards.srd51.option.champion"
+            ]
+          },
+          {
+            "choiceRef": "org.wizards.srd51.choice.fighterASI.level4",
+            "optionRefs": [
+              "org.wizards.srd51.option.increaseSTR2"
+            ]
+          }
+        ]
+      },
+      "instances": {}
+    },
+    "state": {
+      "values": {
+        "org.wizards.dnd.state.hp.current": 20
+      }
+    }
+  },
+  "rules": {
+    "sources": {
+      "org.wizards.source.srd51.cc": {
+        "id": "org.wizards.source.srd51.cc",
+        "title": "System Reference Document 5.1",
+        "publisher": "Wizards of the Coast LLC",
+        "version": "5.1",
+        "url": "https://www.dndbeyond.com/srd",
+        "license": {
+          "id": "CC-BY-4.0",
+          "url": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Includes material from the System Reference Document 5.1 by Wizards of the Coast LLC, available under CC BY 4.0."
+        }
+      }
+    },
+    "definitions": {
+      "org.wizards.srd51.system.core": {
+        "id": "org.wizards.srd51.system.core",
+        "kind": "system",
+        "mechanicTypes": [
+          {"id": "srd51.action", "name": "Actions", "kind": "capability"}
+        ],
+        "name": "SRD 5.1",
+        "sourceRef": "org.wizards.source.srd51.cc",
+        "automation": {
+          "coverage": "partial",
+          "unsupported": [
+            "Combat and spell execution"
+          ]
+        },
+        "mechanics": [
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.STR.modifier",
+            "expression": {
+              "kind": "operator",
+              "operator": "floor",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "divide",
+                  "args": [
+                    {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "org.wizards.dnd.value.STR"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.CON.modifier",
+            "expression": {
+              "kind": "operator",
+              "operator": "floor",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "divide",
+                  "args": [
+                    {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "org.wizards.dnd.value.CON"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.proficiencyBonus",
+            "expression": {
+              "kind": "lookup",
+              "input": {
+                "kind": "reference",
+                "valueRef": "rolemodel.context.characterLevel"
+              },
+              "cases": {
+                "1": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "2": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "3": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "4": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "5": {
+                  "kind": "literal",
+                  "value": 3
+                }
+              }
+            }
+          }
+        ],
+        "definitions": {
+          "org.wizards.dnd.value.STR": {
+            "id": "org.wizards.dnd.value.STR",
+            "kind": "value",
+            "name": "Strength",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.CON": {
+            "id": "org.wizards.dnd.value.CON",
+            "kind": "value",
+            "name": "Constitution",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.STR.modifier": {
+            "id": "org.wizards.dnd.value.STR.modifier",
+            "kind": "value",
+            "name": "Strength modifier",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.CON.modifier": {
+            "id": "org.wizards.dnd.value.CON.modifier",
+            "kind": "value",
+            "name": "Constitution modifier",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.proficiencyBonus": {
+            "id": "org.wizards.dnd.value.proficiencyBonus",
+            "kind": "value",
+            "name": "Proficiency bonus",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.hp.maximum": {
+            "id": "org.wizards.dnd.value.hp.maximum",
+            "kind": "value",
+            "name": "Maximum hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.state.hp.current": {
+            "id": "org.wizards.dnd.state.hp.current",
+            "kind": "value",
+            "name": "Current hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          }
+        }
+      },
+      "org.wizards.srd51.progression.fighter": {
+        "id": "org.wizards.srd51.progression.fighter",
+        "kind": "progression",
+        "name": "Fighter",
+        "category": "org.wizards.dnd.category.class",
+        "sourceRef": "org.wizards.source.srd51.cc",
+        "automation": {
+          "coverage": "partial",
+          "unsupported": [
+            "Combat execution"
+          ]
+        },
+        "milestones": [
+          {
+            "level": 1,
+            "grantRefs": [
+              "org.wizards.srd51.feature.fighter.hp.level1"
+            ]
+          },
+          {
+            "level": 2,
+            "grantRefs": [
+              "org.wizards.srd51.feature.fighter.hp.level2"
+            ]
+          },
+          {
+            "level": 3,
+            "grantRefs": [
+              "org.wizards.srd51.feature.fighter.hp.level3"
+            ],
+            "choiceRefs": [
+              "org.wizards.srd51.choice.fighterSubclass.level3"
+            ]
+          },
+          {
+            "level": 4,
+            "grantRefs": [
+              "org.wizards.srd51.feature.fighter.hp.level4"
+            ],
+            "choiceRefs": [
+              "org.wizards.srd51.choice.fighterASI.level4"
+            ]
+          },
+          {
+            "level": 5,
+            "grantRefs": [
+              "org.wizards.srd51.feature.fighter.hp.level5",
+              "org.wizards.srd51.feature.extraAttack"
+            ]
+          }
+        ],
+        "definitions": {
+          "org.wizards.srd51.feature.fighter.hp.level1": {
+            "id": "org.wizards.srd51.feature.fighter.hp.level1",
+            "kind": "feature",
+            "name": "Fighter level 1 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "org.wizards.dnd.value.hp.maximum",
+                "expression": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "literal",
+                      "value": 10
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.feature.fighter.hp.level2": {
+            "id": "org.wizards.srd51.feature.fighter.hp.level2",
+            "kind": "feature",
+            "name": "Fighter level 2 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 102,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd51.arden.hp.level2"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.feature.fighter.hp.level3": {
+            "id": "org.wizards.srd51.feature.fighter.hp.level3",
+            "kind": "feature",
+            "name": "Fighter level 3 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 103,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd51.arden.hp.level3"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.feature.fighter.hp.level4": {
+            "id": "org.wizards.srd51.feature.fighter.hp.level4",
+            "kind": "feature",
+            "name": "Fighter level 4 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 104,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd51.arden.hp.level4"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.feature.fighter.hp.level5": {
+            "id": "org.wizards.srd51.feature.fighter.hp.level5",
+            "kind": "feature",
+            "name": "Fighter level 5 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 105,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd51.arden.hp.level5"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.choice.fighterSubclass.level3": {
+            "id": "org.wizards.srd51.choice.fighterSubclass.level3",
+            "kind": "choice",
+            "name": "Fighter subclass",
+            "automation": {
+              "coverage": "complete"
+            },
+            "choice": {
+              "minimum": 1,
+              "maximum": 1,
+              "optionFilter": {
+                "kind": "option",
+                "category": "org.wizards.srd51.category.fighterSubclass"
+              }
+            }
+          },
+          "org.wizards.srd51.option.champion": {
+            "id": "org.wizards.srd51.option.champion",
+            "kind": "option",
+            "name": "Champion",
+            "category": "org.wizards.srd51.category.fighterSubclass",
+            "automation": {
+              "coverage": "partial",
+              "unsupported": [
+                "Critical-hit attack resolution"
+              ]
+            }
+          },
+          "org.wizards.srd51.choice.fighterASI.level4": {
+            "id": "org.wizards.srd51.choice.fighterASI.level4",
+            "kind": "choice",
+            "name": "Fighter level 4 ability increase",
+            "automation": {
+              "coverage": "complete"
+            },
+            "choice": {
+              "minimum": 1,
+              "maximum": 1,
+              "optionFilter": {
+                "kind": "option",
+                "category": "org.wizards.srd51.category.abilityIncrease"
+              }
+            }
+          },
+          "org.wizards.srd51.option.increaseSTR2": {
+            "id": "org.wizards.srd51.option.increaseSTR2",
+            "kind": "option",
+            "name": "Increase Strength by 2",
+            "category": "org.wizards.srd51.category.abilityIncrease",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.STR",
+                "operation": "add",
+                "phase": "add",
+                "priority": 400,
+                "value": {
+                  "kind": "literal",
+                  "value": 2
+                }
+              }
+            ]
+          },
+          "org.wizards.srd51.feature.extraAttack": {
+            "id": "org.wizards.srd51.feature.extraAttack",
+            "kind": "feature",
+            "name": "Extra Attack",
+            "automation": {
+              "coverage": "partial",
+              "unsupported": [
+                "Attack execution"
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "org.wizards.srd51.capability.attackTwice"
+              }
+            ]
+          },
+          "org.wizards.srd51.capability.attackTwice": {
+            "id": "org.wizards.srd51.capability.attackTwice",
+            "kind": "capability",
+            "name": "Attack twice",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "srd51.action"
+            }
+          }
+        }
+      }
+    }
+  }
+}

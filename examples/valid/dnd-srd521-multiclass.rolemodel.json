@@ -1,0 +1,518 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.dnd521.character.mara",
+    "kind": "character",
+    "systemRef": "org.wizards.srd521.system.core"
+  },
+  "character": {
+    "identity": {
+      "displayName": "Mara",
+      "description": "A level 2 Fighter planned as Fighter 3 and Rogue 2 by character level 5."
+    },
+    "baseValues": {
+      "org.wizards.dnd.value.STR": 16,
+      "org.wizards.dnd.value.CON": 14
+    },
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 2,
+        "steps": [
+          {
+            "level": 1,
+            "progressionRef": "org.wizards.srd521.progression.fighter"
+          },
+          {
+            "level": 2,
+            "progressionRef": "org.wizards.srd521.progression.fighter",
+            "recordedValues": {
+              "example.dnd521.mara.hp.level2": 6
+            }
+          },
+          {
+            "level": 3,
+            "progressionRef": "org.wizards.srd521.progression.fighter",
+            "recordedValues": {
+              "example.dnd521.mara.hp.level3": 6
+            }
+          },
+          {
+            "level": 4,
+            "progressionRef": "org.wizards.srd521.progression.rogue",
+            "recordedValues": {
+              "example.dnd521.mara.hp.level4": 5
+            }
+          },
+          {
+            "level": 5,
+            "progressionRef": "org.wizards.srd521.progression.rogue",
+            "recordedValues": {
+              "example.dnd521.mara.hp.level5": 5
+            }
+          }
+        ],
+        "selections": [
+          {
+            "choiceRef": "org.wizards.srd521.choice.fighterSubclass.level3",
+            "optionRefs": [
+              "org.wizards.srd521.option.champion"
+            ]
+          }
+        ]
+      },
+      "instances": {}
+    },
+    "state": {
+      "values": {
+        "org.wizards.dnd.state.hp.current": 20
+      }
+    }
+  },
+  "rules": {
+    "sources": {
+      "org.wizards.source.srd521.cc": {
+        "id": "org.wizards.source.srd521.cc",
+        "title": "System Reference Document 5.2.1",
+        "publisher": "Wizards of the Coast LLC",
+        "version": "5.2.1",
+        "url": "https://www.dndbeyond.com/srd",
+        "license": {
+          "id": "CC-BY-4.0",
+          "url": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Includes material from the System Reference Document 5.2.1 by Wizards of the Coast LLC, available under CC BY 4.0."
+        }
+      }
+    },
+    "definitions": {
+      "org.wizards.srd521.system.core": {
+        "id": "org.wizards.srd521.system.core",
+        "kind": "system",
+        "name": "SRD 5.2.1",
+        "sourceRef": "org.wizards.source.srd521.cc",
+        "automation": {
+          "coverage": "partial",
+          "unsupported": [
+            "Combat and spell execution"
+          ]
+        },
+        "mechanics": [
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.STR.modifier",
+            "expression": {
+              "kind": "operator",
+              "operator": "floor",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "divide",
+                  "args": [
+                    {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "org.wizards.dnd.value.STR"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.CON.modifier",
+            "expression": {
+              "kind": "operator",
+              "operator": "floor",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "divide",
+                  "args": [
+                    {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "org.wizards.dnd.value.CON"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 10
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "org.wizards.dnd.value.proficiencyBonus",
+            "expression": {
+              "kind": "lookup",
+              "input": {
+                "kind": "reference",
+                "valueRef": "rolemodel.context.characterLevel"
+              },
+              "cases": {
+                "1": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "2": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "3": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "4": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "5": {
+                  "kind": "literal",
+                  "value": 3
+                }
+              }
+            }
+          }
+        ],
+        "definitions": {
+          "org.wizards.dnd.value.STR": {
+            "id": "org.wizards.dnd.value.STR",
+            "kind": "value",
+            "name": "Strength",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.CON": {
+            "id": "org.wizards.dnd.value.CON",
+            "kind": "value",
+            "name": "Constitution",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.STR.modifier": {
+            "id": "org.wizards.dnd.value.STR.modifier",
+            "kind": "value",
+            "name": "Strength modifier",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.CON.modifier": {
+            "id": "org.wizards.dnd.value.CON.modifier",
+            "kind": "value",
+            "name": "Constitution modifier",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.proficiencyBonus": {
+            "id": "org.wizards.dnd.value.proficiencyBonus",
+            "kind": "value",
+            "name": "Proficiency bonus",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.value.hp.maximum": {
+            "id": "org.wizards.dnd.value.hp.maximum",
+            "kind": "value",
+            "name": "Maximum hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          },
+          "org.wizards.dnd.state.hp.current": {
+            "id": "org.wizards.dnd.state.hp.current",
+            "kind": "value",
+            "name": "Current hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer"
+          }
+        }
+      },
+      "org.wizards.srd521.progression.fighter": {
+        "id": "org.wizards.srd521.progression.fighter",
+        "kind": "progression",
+        "name": "Fighter",
+        "category": "org.wizards.dnd.category.class",
+        "sourceRef": "org.wizards.source.srd521.cc",
+        "automation": {
+          "coverage": "partial",
+          "unsupported": [
+            "Combat execution"
+          ]
+        },
+        "milestones": [
+          {
+            "level": 1,
+            "grantRefs": [
+              "org.wizards.srd521.feature.fighter.hp.level1"
+            ]
+          },
+          {
+            "level": 2,
+            "grantRefs": [
+              "org.wizards.srd521.feature.fighter.hp.level2"
+            ]
+          },
+          {
+            "level": 3,
+            "grantRefs": [
+              "org.wizards.srd521.feature.fighter.hp.level3"
+            ],
+            "choiceRefs": [
+              "org.wizards.srd521.choice.fighterSubclass.level3"
+            ]
+          }
+        ],
+        "definitions": {
+          "org.wizards.srd521.feature.fighter.hp.level1": {
+            "id": "org.wizards.srd521.feature.fighter.hp.level1",
+            "kind": "feature",
+            "name": "Fighter level 1 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "org.wizards.dnd.value.hp.maximum",
+                "expression": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "literal",
+                      "value": 10
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd521.feature.fighter.hp.level2": {
+            "id": "org.wizards.srd521.feature.fighter.hp.level2",
+            "kind": "feature",
+            "name": "Fighter level 2 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 102,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd521.mara.hp.level2"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd521.feature.fighter.hp.level3": {
+            "id": "org.wizards.srd521.feature.fighter.hp.level3",
+            "kind": "feature",
+            "name": "Fighter level 3 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 103,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd521.mara.hp.level3"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd521.choice.fighterSubclass.level3": {
+            "id": "org.wizards.srd521.choice.fighterSubclass.level3",
+            "kind": "choice",
+            "name": "Fighter subclass",
+            "automation": {
+              "coverage": "complete"
+            },
+            "choice": {
+              "minimum": 1,
+              "maximum": 1,
+              "optionFilter": {
+                "kind": "option",
+                "category": "org.wizards.srd521.category.fighterSubclass"
+              }
+            }
+          },
+          "org.wizards.srd521.option.champion": {
+            "id": "org.wizards.srd521.option.champion",
+            "kind": "option",
+            "name": "Champion",
+            "category": "org.wizards.srd521.category.fighterSubclass",
+            "automation": {
+              "coverage": "partial",
+              "unsupported": [
+                "Critical-hit attack resolution"
+              ]
+            }
+          }
+        }
+      },
+      "org.wizards.srd521.progression.rogue": {
+        "id": "org.wizards.srd521.progression.rogue",
+        "kind": "progression",
+        "name": "Rogue",
+        "category": "org.wizards.dnd.category.class",
+        "sourceRef": "org.wizards.source.srd521.cc",
+        "automation": {
+          "coverage": "partial",
+          "unsupported": [
+            "Combat execution"
+          ]
+        },
+        "milestones": [
+          {
+            "level": 1,
+            "grantRefs": [
+              "org.wizards.srd521.feature.rogue.hp.level1"
+            ]
+          },
+          {
+            "level": 2,
+            "grantRefs": [
+              "org.wizards.srd521.feature.rogue.hp.level2"
+            ]
+          }
+        ],
+        "definitions": {
+          "org.wizards.srd521.feature.rogue.hp.level1": {
+            "id": "org.wizards.srd521.feature.rogue.hp.level1",
+            "kind": "feature",
+            "name": "Rogue multiclass hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 104,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd521.mara.hp.level4"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "org.wizards.srd521.feature.rogue.hp.level2": {
+            "id": "org.wizards.srd521.feature.rogue.hp.level2",
+            "kind": "feature",
+            "name": "Rogue level 2 hit points",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "org.wizards.dnd.value.hp.maximum",
+                "operation": "add",
+                "phase": "add",
+                "priority": 105,
+                "value": {
+                  "kind": "operator",
+                  "operator": "add",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "example.dnd521.mara.hp.level5"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "org.wizards.dnd.value.CON.modifier"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

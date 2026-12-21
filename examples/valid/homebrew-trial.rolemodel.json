@@ -1,0 +1,172 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "camp.rules",
+    "kind": "ruleset",
+    "systemRef": "example.system"
+  },
+  "rules": {
+    "sources": {
+      "example.source": {
+        "id": "example.source",
+        "title": "Rolemodel examples",
+        "version": "1.0",
+        "author": "Rolemodel",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Example mechanics"
+        }
+      },
+      "camp.author": {
+        "id": "camp.author",
+        "title": "Night Watch",
+        "author": "GM",
+        "version": "2.0",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Example mechanics"
+        }
+      }
+    },
+    "definitions": {
+      "example.system": {
+        "id": "example.system",
+        "kind": "system",
+        "name": "Frontier",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        }
+      },
+      "example.goblin": {
+        "id": "example.goblin",
+        "kind": "type",
+        "name": "Goblin",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "version": "1.2",
+        "conformsTo": [
+          "example.armed"
+        ]
+      },
+      "example.armed": {
+        "id": "example.armed",
+        "kind": "protocol",
+        "name": "Armed",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "requiresRefs": [
+          "example.strength"
+        ],
+        "mechanics": [
+          {
+            "kind": "derive",
+            "valueRef": "example.attack",
+            "expression": {
+              "kind": "reference",
+              "valueRef": "example.strength"
+            }
+          }
+        ]
+      },
+      "example.strength": {
+        "id": "example.strength",
+        "kind": "value",
+        "name": "Strength",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer"
+      },
+      "example.attack": {
+        "id": "example.attack",
+        "kind": "value",
+        "name": "Attack",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer"
+      },
+      "example.wieldedBy": {
+        "id": "example.wieldedBy",
+        "kind": "relationship",
+        "name": "Wielded by",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "relationship": {
+          "attachment": true
+        }
+      },
+      "example.shortbow": {
+        "id": "example.shortbow",
+        "kind": "type",
+        "name": "Shortbow",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "targetProtocol": "example.armed",
+        "onAttach": [
+          "example.aim"
+        ]
+      },
+      "example.aim": {
+        "id": "example.aim",
+        "kind": "feature",
+        "name": "Aim",
+        "sourceRef": "example.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "mechanics": [
+          {
+            "kind": "modify",
+            "targetValueRef": "example.attack",
+            "phase": "add",
+            "operation": "add",
+            "priority": 10,
+            "value": {
+              "kind": "literal",
+              "value": 1
+            }
+          }
+        ]
+      },
+      "camp.training": {
+        "id": "camp.training",
+        "kind": "extension",
+        "name": "Night watch training",
+        "sourceRef": "camp.author",
+        "automation": {
+          "coverage": "complete"
+        },
+        "extendsRef": "example.goblin",
+        "mechanics": [
+          {
+            "kind": "modify",
+            "targetValueRef": "example.strength",
+            "phase": "add",
+            "operation": "add",
+            "priority": 10,
+            "value": {
+              "kind": "literal",
+              "value": 2
+            }
+          }
+        ]
+      }
+    },
+    "pins": {
+      "example.goblin": "1.2"
+    }
+  }
+}

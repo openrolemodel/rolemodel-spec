@@ -1,0 +1,37 @@
+{
+  "documentId": "example.planner.ada",
+  "cases": [
+    {
+      "projectionLevel": 3,
+      "progressionLevels": {
+        "game.bar": 3,
+        "game.foo": 0
+      },
+      "values": {},
+      "selectionStatuses": {},
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 4,
+      "progressionLevels": {
+        "game.bar": 3,
+        "game.foo": 0
+      },
+      "values": {},
+      "selectionStatuses": {},
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 5,
+      "progressionLevels": {
+        "game.bar": 3,
+        "game.foo": 1
+      },
+      "values": {},
+      "selectionStatuses": {},
+      "capabilityRefs": [
+        "game.focus"
+      ]
+    }
+  ]
+}

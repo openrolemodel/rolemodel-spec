@@ -1,0 +1,25 @@
+import "Trial.pkl" as rm
+import "Goblin.pkl" as base
+
+// Publish an independent ruleset containing the dependency and an opt-in extension.
+local supplement = (rm.documentOf("camp.rules", "ruleset")) {
+  rules = (base.output.value.rules) {
+    sources {
+      ["camp.author"] {
+        id = "camp.author"
+        title = "Night Watch"
+        author = "GM"
+        version = "2.0"
+        license { id = "CC0-1.0"; attribution = "Example mechanics" }
+      }
+    }
+    definitions {
+      ["camp.training"] = (rm.definition("camp.training","extension","Night watch training")) {
+        extendsRef = "example.goblin"
+        sourceRef = "camp.author"
+        mechanics = List(rm.bonus("example.strength",2))
+      }
+    }
+  }
+}
+output { value = supplement }

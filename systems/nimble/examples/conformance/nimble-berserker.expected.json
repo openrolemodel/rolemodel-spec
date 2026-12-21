@@ -1,0 +1,69 @@
+{
+  "documentId": "example.nimble.character.brakka",
+  "cases": [
+    {
+      "projectionLevel": 1,
+      "progressionLevels": { "org.nimble.progression.berserker": 1 },
+      "values": {
+        "org.nimble.value.STR": 3,
+        "org.nimble.value.DEX": 2,
+        "org.nimble.value.furyDice.maximum": 3,
+        "org.nimble.value.furyDice.gained": 1
+      },
+      "selectionStatuses": {
+        "org.nimble.choice.berserkerSubclass.level3": "future",
+        "org.nimble.choice.berserkerKeyStat.level4": "future",
+        "org.nimble.choice.berserkerStats.level20": "future"
+      },
+      "capabilityRefs": ["org.nimble.capability.rage"]
+    },
+    {
+      "projectionLevel": 3,
+      "progressionLevels": { "org.nimble.progression.berserker": 3 },
+      "values": {
+        "org.nimble.value.STR": 3,
+        "org.nimble.value.DEX": 2,
+        "org.nimble.value.furyDice.maximum": 3,
+        "org.nimble.value.furyDice.gained": 1
+      },
+      "selectionStatuses": {
+        "org.nimble.choice.berserkerSubclass.level3": "active",
+        "org.nimble.choice.berserkerKeyStat.level4": "future",
+        "org.nimble.choice.berserkerStats.level20": "future"
+      },
+      "capabilityRefs": ["org.nimble.capability.rage"]
+    },
+    {
+      "projectionLevel": 5,
+      "progressionLevels": { "org.nimble.progression.berserker": 5 },
+      "values": {
+        "org.nimble.value.STR": 4,
+        "org.nimble.value.DEX": 2,
+        "org.nimble.value.furyDice.maximum": 4,
+        "org.nimble.value.furyDice.gained": 2
+      },
+      "selectionStatuses": {
+        "org.nimble.choice.berserkerSubclass.level3": "active",
+        "org.nimble.choice.berserkerKeyStat.level4": "active",
+        "org.nimble.choice.berserkerStats.level20": "future"
+      },
+      "capabilityRefs": ["org.nimble.capability.rage"]
+    },
+    {
+      "projectionLevel": 20,
+      "progressionLevels": { "org.nimble.progression.berserker": 20 },
+      "values": {
+        "org.nimble.value.STR": 5,
+        "org.nimble.value.DEX": 3,
+        "org.nimble.value.furyDice.maximum": 5,
+        "org.nimble.value.furyDice.gained": 2
+      },
+      "selectionStatuses": {
+        "org.nimble.choice.berserkerSubclass.level3": "active",
+        "org.nimble.choice.berserkerKeyStat.level4": "active",
+        "org.nimble.choice.berserkerStats.level20": "active"
+      },
+      "capabilityRefs": ["org.nimble.capability.rage"]
+    }
+  ]
+}

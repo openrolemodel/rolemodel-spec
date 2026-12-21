@@ -1,0 +1,66 @@
+{
+  "documentId": "example.dnd51.character.arden",
+  "cases": [
+    {
+      "projectionLevel": 1,
+      "progressionLevels": { "org.wizards.srd51.progression.fighter": 1 },
+      "values": {
+        "org.wizards.dnd.value.STR": 16,
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.CON.modifier": 2,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 12
+      },
+      "selectionStatuses": {
+        "org.wizards.srd51.choice.fighterSubclass.level3": "future",
+        "org.wizards.srd51.choice.fighterASI.level4": "future"
+      },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 3,
+      "progressionLevels": { "org.wizards.srd51.progression.fighter": 3 },
+      "values": {
+        "org.wizards.dnd.value.STR": 16,
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 28
+      },
+      "selectionStatuses": {
+        "org.wizards.srd51.choice.fighterSubclass.level3": "active",
+        "org.wizards.srd51.choice.fighterASI.level4": "future"
+      },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 4,
+      "progressionLevels": { "org.wizards.srd51.progression.fighter": 4 },
+      "values": {
+        "org.wizards.dnd.value.STR": 18,
+        "org.wizards.dnd.value.STR.modifier": 4,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 36
+      },
+      "selectionStatuses": {
+        "org.wizards.srd51.choice.fighterSubclass.level3": "active",
+        "org.wizards.srd51.choice.fighterASI.level4": "active"
+      },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 5,
+      "progressionLevels": { "org.wizards.srd51.progression.fighter": 5 },
+      "values": {
+        "org.wizards.dnd.value.STR": 18,
+        "org.wizards.dnd.value.STR.modifier": 4,
+        "org.wizards.dnd.value.proficiencyBonus": 3,
+        "org.wizards.dnd.value.hp.maximum": 44
+      },
+      "selectionStatuses": {
+        "org.wizards.srd51.choice.fighterSubclass.level3": "active",
+        "org.wizards.srd51.choice.fighterASI.level4": "active"
+      },
+      "capabilityRefs": ["org.wizards.srd51.capability.attackTwice"]
+    }
+  ]
+}

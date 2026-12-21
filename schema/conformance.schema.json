@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rolemodel:schema:conformance:0.2.0",
+  "title": "Rolemodel calculation conformance expectations",
+  "type": "object",
+  "required": ["documentId", "cases"],
+  "properties": {
+    "documentId": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["projectionLevel", "progressionLevels", "values", "selectionStatuses", "capabilityRefs"],
+        "properties": {
+          "projectionLevel": { "type": "integer", "minimum": 0 },
+          "progressionLevels": {
+            "type": "object",
+            "propertyNames": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+            "additionalProperties": { "type": "integer", "minimum": 0 }
+          },
+          "values": {
+            "type": "object",
+            "propertyNames": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+            "additionalProperties": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/valueLiteral" }
+          },
+          "selectionStatuses": {
+            "type": "object",
+            "propertyNames": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+            "additionalProperties": { "enum": ["active", "future", "inapplicable", "invalid"] }
+          },
+          "capabilityRefs": {
+            "type": "array",
+            "items": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+            "uniqueItems": true
+          },
+          "activeOverride": {
+            "type": "object",
+            "required": ["targetRef", "replacementRef"],
+            "properties": {
+              "targetRef": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+              "replacementRef": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" }
+            },
+            "unevaluatedProperties": false
+          }
+        },
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rolemodel:schema:expression:0.2.0",
+  "title": "Rolemodel typed expressions",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)+$"
+    },
+    "rolledDie": {
+      "type": "object",
+      "required": ["kind","id","faces","result"],
+      "properties": {
+        "kind": { "const":"rolledDie" },
+        "id": { "$ref":"#/$defs/identifier" },
+        "faces": { "type":"integer","minimum":2,"maximum":1000000 },
+        "result": { "type":"integer","minimum":1,"maximum":1000000 }
+      },
+      "additionalProperties":false
+    },
+    "dice": {
+      "type": "object",
+      "required": ["kind", "count", "faces"],
+      "properties": {
+        "kind": { "const": "dice" },
+        "count": { "type": "integer", "minimum": 0 },
+        "faces": { "type": "integer", "minimum": 2 },
+        "label": { "type": "string" },
+        "modifier": { "type": "integer", "default": 0 }
+      },
+      "unevaluatedProperties": false
+    },
+    "quantity": {
+      "type": "object",
+      "required": ["kind", "value", "unit"],
+      "properties": {
+        "kind": { "const": "quantity" },
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/$defs/identifier" }
+      },
+      "unevaluatedProperties": false
+    },
+    "scalarLiteral": {
+      "anyOf": [
+        { "type": "boolean" },
+        { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+        { "type": "number" },
+        { "type": "string" },
+        { "$ref": "#/$defs/dice" },
+        { "$ref": "#/$defs/rolledDie" },
+        { "$ref": "#/$defs/quantity" }
+      ]
+    },
+    "valueLiteral": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalarLiteral" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/scalarLiteral" },
+          "uniqueItems": true
+        }
+      ]
+    },
+    "literalExpression": {
+      "type": "object",
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": { "const": "literal" },
+        "value": { "$ref": "#/$defs/valueLiteral" }
+      },
+      "unevaluatedProperties": false
+    },
+    "referenceExpression": {
+      "type": "object",
+      "required": ["kind", "valueRef"],
+      "properties": {
+        "kind": { "const": "reference" },
+        "valueRef": { "$ref": "#/$defs/identifier" }
+      },
+      "unevaluatedProperties": false
+    },
+    "operatorExpression": {
+      "type": "object",
+      "required": ["kind", "operator", "args"],
+      "properties": {
+        "kind": { "const": "operator" },
+        "operator": {
+          "enum": [
+            "add", "subtract", "multiply", "divide",
+            "min", "max", "sum", "count", "floor", "ceil",
+            "equal", "notEqual", "lessThan", "lessThanOrEqual",
+            "greaterThan", "greaterThanOrEqual", "and", "or", "not",
+            "contains", "list", "addDiceModifier"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/expression" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "conditionalExpression": {
+      "type": "object",
+      "required": ["kind", "condition", "whenTrue", "whenFalse"],
+      "properties": {
+        "kind": { "const": "conditional" },
+        "condition": { "$ref": "#/$defs/expression" },
+        "whenTrue": { "$ref": "#/$defs/expression" },
+        "whenFalse": { "$ref": "#/$defs/expression" }
+      },
+      "unevaluatedProperties": false
+    },
+    "lookupExpression": {
+      "type": "object",
+      "required": ["kind", "input", "cases"],
+      "properties": {
+        "kind": { "const": "lookup" },
+        "input": { "$ref": "#/$defs/expression" },
+        "cases": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/expression" }
+        },
+        "default": { "$ref": "#/$defs/expression" }
+      },
+      "unevaluatedProperties": false
+    },
+    "expression": {
+      "oneOf": [
+        { "$ref": "#/$defs/literalExpression" },
+        { "$ref": "#/$defs/referenceExpression" },
+        { "$ref": "#/$defs/operatorExpression" },
+        { "$ref": "#/$defs/conditionalExpression" },
+        { "$ref": "#/$defs/lookupExpression" }
+      ]
+    }
+  },
+  "$ref": "#/$defs/expression"
+}

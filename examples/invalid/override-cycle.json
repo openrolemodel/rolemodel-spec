@@ -1,0 +1,47 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": { "id": "invalid.character.cycle", "kind": "character", "systemRef": "invalid.system.core" },
+  "character": {
+    "identity": { "displayName": "Invalid" },
+    "baseValues": {},
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 0,
+        "steps": [],
+        "selections": [],
+        "overrides": [
+          { "targetRef": "invalid.feature.one", "replacementRef": "invalid.feature.two" },
+          { "targetRef": "invalid.feature.two", "replacementRef": "invalid.feature.one" }
+        ]
+      },
+      "instances": {}
+    },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": {
+      "invalid.source.core": {
+        "id": "invalid.source.core", "title": "Invalid", "author": "Test", "version": "1",
+        "license": { "id": "Test", "attribution": "Test fixture" }
+      }
+    },
+    "definitions": {
+      "invalid.system.core": {
+        "id": "invalid.system.core", "kind": "system", "name": "Invalid",
+        "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" }
+      },
+      "invalid.feature.one": {
+        "id": "invalid.feature.one", "kind": "feature", "name": "One",
+        "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" },
+        "replaces": "invalid.feature.two"
+      },
+      "invalid.feature.two": {
+        "id": "invalid.feature.two", "kind": "feature", "name": "Two",
+        "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" },
+        "replaces": "invalid.feature.one"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "documentId": "example.homebrew.character.ryn",
+  "cases": [
+    {
+      "projectionLevel": 0,
+      "progressionLevels": {},
+      "values": { "example.value.speed": 7 },
+      "selectionStatuses": {},
+      "capabilityRefs": [],
+      "activeOverride": {
+        "targetRef": "example.feature.baseSpeed",
+        "replacementRef": "homebrew.feature.baseSpeed"
+      }
+    }
+  ]
+}

@@ -1,0 +1,350 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "kind": "instance",
+    "id": "dusk.mira",
+    "systemRef": "dusk.system"
+  },
+  "character": {
+    "identity": {
+      "displayName": "Mira"
+    },
+    "baseValues": {
+      "dusk.will": 2
+    },
+    "build": {
+      "origins": [],
+      "typeRefs": [
+        "dusk.mage"
+      ],
+      "instances": {
+        "mira.sword": {
+          "definitionRef": "dusk.sword"
+        },
+        "mira.rune": {
+          "definitionRef": "dusk.rune",
+          "links": { "dusk.boundTo": "mira.sword" },
+          "state": {
+            "dusk.charge": 2
+          }
+        },
+        "mira.gem": {
+          "definitionRef": "dusk.rune",
+          "links": { "dusk.boundTo": "mira.sword" },
+          "state": {
+            "dusk.charge": 1
+          }
+        }
+      }
+    },
+    "state": {
+      "values": {
+        "dusk.slots": 2
+      }
+    }
+  },
+  "rules": {
+    "sources": {
+      "dusk.source": {
+        "id": "dusk.source",
+        "title": "Dusk",
+        "version": "1.0",
+        "author": "Rolemodel",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Example mechanics"
+        }
+      }
+    },
+    "definitions": {
+      "dusk.system": {
+        "id": "dusk.system",
+        "kind": "system",
+        "mechanicTypes": [
+          {"id": "dusk.cast", "name": "Casting", "kind": "capability"},
+          {"id": "dusk.invoke", "name": "Invocations", "kind": "capability"}
+        ],
+        "name": "Dusk",
+        "sourceRef": "dusk.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "definitions": {
+          "dusk.rest": {
+            "id": "dusk.rest",
+            "name": "Rest",
+            "kind": "event",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.combat": {
+            "id": "dusk.combat",
+            "name": "Combat",
+            "kind": "event",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.will": {
+            "id": "dusk.will",
+            "name": "Will",
+            "kind": "value",
+            "valueType": "integer",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.slots": {
+            "id": "dusk.slots",
+            "name": "Slots",
+            "kind": "value",
+            "valueType": "integer",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.capacity": {
+            "id": "dusk.capacity",
+            "name": "Slot limit",
+            "kind": "value",
+            "valueType": "integer",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.magic": {
+            "id": "dusk.magic",
+            "name": "Spell slots",
+            "kind": "resource",
+            "automation": {
+              "coverage": "complete"
+            },
+            "resource": {
+              "currentValueRef": "dusk.slots",
+              "maximumValueRef": "dusk.capacity",
+              "initial": "empty"
+            },
+            "on": [
+              {
+                "eventRef": "dusk.rest",
+                "resourceRef": "dusk.magic"
+              }
+            ]
+          },
+          "dusk.mage": {
+            "id": "dusk.mage",
+            "name": "Mage",
+            "kind": "type",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "dusk.capacity",
+                "expression": {
+                  "kind": "reference",
+                  "valueRef": "dusk.will"
+                }
+              },
+              {
+                "kind": "grant",
+                "definitionRef": "dusk.magic"
+              },
+              {
+                "kind": "grant",
+                "definitionRef": "dusk.flare"
+              }
+            ]
+          },
+          "dusk.flare": {
+            "id": "dusk.flare",
+            "name": "Flare",
+            "kind": "capability",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "dusk.cast",
+              "costs": {
+                "dusk.slots": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "dusk.flare.uses.current": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            },
+            "definitions": {
+              "dusk.flare.uses.current": {
+                "id": "dusk.flare.uses.current",
+                "kind": "value",
+                "name": "Remaining uses",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "dusk.flare.uses.maximum": {
+                "id": "dusk.flare.uses.maximum",
+                "kind": "value",
+                "name": "Maximum uses",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "default": 1,
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "dusk.flare.uses": {
+                "id": "dusk.flare.uses",
+                "kind": "resource",
+                "name": "Flare uses",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "resource": {
+                  "currentValueRef": "dusk.flare.uses.current",
+                  "maximumValueRef": "dusk.flare.uses.maximum",
+                  "initial": "maximum",
+                  "display": "inline"
+                },
+                "on": [
+                  {
+                    "eventRef": "dusk.combat",
+                    "resourceRef": "dusk.flare.uses"
+                  }
+                ]
+              }
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "dusk.flare.uses"
+              }
+            ]
+          },
+          "dusk.boundTo": {
+            "id": "dusk.boundTo", "kind": "relationship", "name": "Bound to",
+            "relationship": { "attachment": true }, "automation": { "coverage": "complete" }
+          },
+          "dusk.sword": {
+            "id": "dusk.sword",
+            "name": "Sword",
+            "kind": "type",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.rune": {
+            "id": "dusk.rune",
+            "name": "Ember rune",
+            "kind": "effect",
+            "automation": {
+              "coverage": "complete"
+            },
+            "onAttach": [
+              "dusk.enchanted"
+            ],
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "dusk.spark"
+              },
+              {
+                "kind": "grant",
+                "definitionRef": "dusk.charges"
+              }
+            ]
+          },
+          "dusk.enchanted": {
+            "id": "dusk.enchanted",
+            "name": "Enchanted",
+            "kind": "type",
+            "conformsTo": [
+              "dusk.rechargeable"
+            ],
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.rechargeable": {
+            "id": "dusk.rechargeable",
+            "name": "Rechargeable",
+            "kind": "protocol",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.charge": {
+            "id": "dusk.charge",
+            "name": "Charges",
+            "kind": "value",
+            "valueType": "integer",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.spark": {
+            "id": "dusk.spark",
+            "name": "Spark",
+            "kind": "capability",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "dusk.invoke",
+              "costs": {
+                "dusk.charge": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            }
+          },
+          "dusk.charges": {
+            "id": "dusk.charges",
+            "kind": "resource",
+            "name": "Rune charges",
+            "automation": {
+              "coverage": "complete"
+            },
+            "resource": {
+              "currentValueRef": "dusk.charge",
+              "maximumValueRef": "dusk.charges.max",
+              "initial": "maximum"
+            },
+            "conformsTo": [
+              "dusk.rechargeable"
+            ],
+            "on": [
+              {
+                "eventRef": "dusk.rest",
+                "resourceRef": "dusk.charges"
+              }
+            ]
+          },
+          "dusk.charges.max": {
+            "id": "dusk.charges.max",
+            "kind": "value",
+            "name": "Maximum charges",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "default": 3
+          }
+        }
+      }
+    }
+  }
+}

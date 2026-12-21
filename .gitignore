@@ -13,3 +13,6 @@ _references/
 # VS Code / editor-local state
 .vscode/
 *.code-workspace
+
+# Node validation tooling
+node_modules/

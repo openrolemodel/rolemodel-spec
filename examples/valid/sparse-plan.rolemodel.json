@@ -1,0 +1,110 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "example.planner.ada",
+    "kind": "character",
+    "systemRef": "example.system.core"
+  },
+  "character": {
+    "identity": {
+      "displayName": "Ada"
+    },
+    "baseValues": {},
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 3,
+        "steps": [
+          {
+            "level": 1,
+            "progressionRef": "game.bar"
+          },
+          {
+            "level": 2,
+            "progressionRef": "game.bar"
+          },
+          {
+            "level": 3,
+            "progressionRef": "game.bar"
+          },
+          {
+            "level": 5,
+            "progressionRef": "game.foo",
+            "progressionLevel": 1
+          }
+        ],
+        "selections": []
+      },
+      "instances": {}
+    },
+    "state": {
+      "values": {}
+    }
+  },
+  "rules": {
+    "sources": {
+      "example.source.core": {
+        "id": "example.source.core",
+        "title": "Example rules",
+        "author": "Example Author",
+        "version": "1",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Released under CC0 1.0."
+        }
+      }
+    },
+    "definitions": {
+      "example.system.core": {
+        "id": "example.system.core",
+        "kind": "system",
+        "mechanicTypes": [
+          {"id": "demo.action", "name": "Actions", "kind": "capability"}
+        ],
+        "name": "Example",
+        "sourceRef": "example.source.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "definitions": {
+          "game.bar": {
+            "id": "game.bar",
+            "kind": "progression",
+            "name": "Bar",
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "game.foo": {
+            "id": "game.foo",
+            "kind": "progression",
+            "name": "Foo",
+            "automation": {
+              "coverage": "complete"
+            },
+            "milestones": [
+              {
+                "level": 1,
+                "grantRefs": [
+                  "game.focus"
+                ]
+              }
+            ]
+          },
+          "game.focus": {
+            "id": "game.focus",
+            "kind": "capability",
+            "name": "Focus",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "demo.action"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+import "Trial.pkl" as rm
+
+local template = (rm.documentOf("example.archer", "template")) {
+  character {
+    identity { displayName = "Goblin Archer" }
+    baseValues { ["example.strength"] = 2 }
+    build {
+      origins = List()
+      typeRefs = List("example.goblin")
+      instances {
+        ["example.bow"] { definitionRef = "example.shortbow"; links { ["example.wieldedBy"] = "example.archer" } }
+      }
+    }
+    state { values {} }
+  }
+  rules {
+    pins { ["example.goblin"] = "1.2" }
+    definitions {
+      ["example.goblin"] = (rm.definition("example.goblin","type","Goblin")) {
+        version = "1.2"
+        conformsTo = List("example.armed")
+      }
+      ["example.armed"] = (rm.definition("example.armed","protocol","Armed")) {
+        requiresRefs = List("example.strength")
+        mechanics {
+          new {
+            kind = "derive"
+            valueRef = "example.attack"
+            expression { kind = "reference"; valueRef = "example.strength" }
+          }
+        }
+      }
+      ["example.strength"] = (rm.definition("example.strength","value","Strength")) { valueType = "integer" }
+      ["example.attack"] = (rm.definition("example.attack","value","Attack")) { valueType = "integer" }
+      ["example.wieldedBy"] = (rm.definition("example.wieldedBy","relationship","Wielded by")) {
+        relationship { attachment = true }
+      }
+      ["example.shortbow"] = (rm.definition("example.shortbow","type","Shortbow")) {
+        targetProtocol = "example.armed"
+        onAttach = List("example.aim")
+      }
+      ["example.aim"] = (rm.definition("example.aim","feature","Aim")) {
+        mechanics = List(rm.bonus("example.attack",1))
+      }
+    }
+  }
+}
+output { value = template }

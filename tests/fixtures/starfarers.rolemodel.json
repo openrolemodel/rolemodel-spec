@@ -1,0 +1,294 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": {
+    "id": "voyage.library",
+    "kind": "ruleset",
+    "systemRef": "voyage.system"
+  },
+  "rules": {
+    "sources": {
+      "voyage.source": {
+        "id": "voyage.source",
+        "title": "Starfarers",
+        "author": "Rolemodel",
+        "version": "1",
+        "license": {
+          "id": "CC0-1.0",
+          "attribution": "Released under CC0 1.0."
+        }
+      }
+    },
+    "definitions": {
+      "voyage.system": {
+        "id": "voyage.system",
+        "kind": "system",
+        "mechanicTypes": [
+          {"id": "voyage.action", "name": "Actions", "kind": "capability"}
+        ],
+        "name": "Starfarers",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "creation": {
+          "typeRefs": [
+            "voyage.crew"
+          ],
+          "steps": [
+            {
+              "title": "Crew",
+              "heading": "Join the crew",
+              "help": "Choose a shipboard role and set your experience.",
+              "fields": [
+                {
+                  "kind": "choice",
+                  "choiceRef": "voyage.job"
+                },
+                {
+                  "kind": "values",
+                  "label": "Service record",
+                  "refs": [
+                    "voyage.experience",
+                    "voyage.station",
+                    "voyage.certified"
+                  ]
+                }
+              ]
+            },
+            {
+              "title": "Identity",
+              "heading": "Sign the manifest",
+              "fields": [
+                {
+                  "kind": "identity"
+                }
+              ]
+            }
+          ]
+        },
+        "mechanics": [
+          {
+            "kind": "grant",
+            "definitionRef": "voyage.job"
+          }
+        ]
+      },
+      "voyage.crew": {
+        "id": "voyage.crew",
+        "kind": "type",
+        "name": "Crew member",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "conformsTo": [
+          "voyage.traveller"
+        ]
+      },
+      "voyage.traveller": {
+        "id": "voyage.traveller",
+        "kind": "protocol",
+        "name": "Traveller",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "mechanics": [
+          {
+            "kind": "grant",
+            "definitionRef": "voyage.oxygen"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "voyage.walk"
+          }
+        ]
+      },
+      "voyage.job": {
+        "id": "voyage.job",
+        "kind": "choice",
+        "name": "Role",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "choice": {
+          "minimum": 1,
+          "maximum": 1,
+          "optionFilter": {
+            "kind": "option",
+            "category": "voyage.jobs"
+          }
+        }
+      },
+      "voyage.scout": {
+        "id": "voyage.scout",
+        "kind": "option",
+        "name": "Scout",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "category": "voyage.jobs",
+        "rulesText": "Carry a reserve tank for two extra hours.\n\n- **Capacity** increases by two.\n- Record suit checks in your log.",
+        "mechanics": [
+          {
+            "kind": "modify",
+            "targetValueRef": "voyage.capacity",
+            "phase": "add",
+            "operation": "add",
+            "priority": 10,
+            "value": {
+              "kind": "literal",
+              "value": 2
+            }
+          }
+        ]
+      },
+      "voyage.pilot": {
+        "id": "voyage.pilot",
+        "kind": "option",
+        "name": "Pilot",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "category": "voyage.jobs"
+      },
+      "voyage.experience": {
+        "id": "voyage.experience",
+        "kind": "value",
+        "name": "Flights",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "default": 0,
+        "constraints": {
+          "minimum": 0
+        },
+        "presentation": {
+          "group": "Flight record"
+        }
+      },
+      "voyage.station": {
+        "id": "voyage.station",
+        "kind": "value",
+        "name": "Home port",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "constraints": {
+          "options": [
+            "Luna",
+            "Ceres",
+            "Io"
+          ]
+        },
+        "default": "Luna",
+        "presentation": {
+          "group": "Flight record"
+        }
+      },
+      "voyage.certified": {
+        "id": "voyage.certified",
+        "kind": "value",
+        "name": "EVA certified",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "boolean",
+        "default": false,
+        "presentation": {
+          "group": "Flight record"
+        }
+      },
+      "voyage.oxygen": {
+        "id": "voyage.oxygen",
+        "kind": "resource",
+        "name": "Oxygen",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "presentation": {
+          "shortName": "O₂"
+        },
+        "resource": {
+          "currentValueRef": "voyage.air",
+          "maximumValueRef": "voyage.capacity",
+          "initial": "maximum"
+        },
+        "on": [
+          {
+            "eventRef": "voyage.dock",
+            "resourceRef": "voyage.oxygen"
+          }
+        ]
+      },
+      "voyage.air": {
+        "id": "voyage.air",
+        "kind": "value",
+        "name": "Oxygen remaining",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "voyage.capacity": {
+        "id": "voyage.capacity",
+        "kind": "value",
+        "name": "Tank capacity",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "default": 4,
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "voyage.walk": {
+        "id": "voyage.walk",
+        "kind": "capability",
+        "name": "Spacewalk",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        },
+        "capability": {
+          "activation": "voyage.action",
+          "costs": {
+            "voyage.air": {
+              "kind": "literal",
+              "value": 1
+            }
+          },
+          "availability": {
+            "kind": "reference",
+            "valueRef": "voyage.certified"
+          }
+        }
+      },
+      "voyage.dock": {
+        "id": "voyage.dock",
+        "kind": "event",
+        "name": "Dock",
+        "sourceRef": "voyage.source",
+        "automation": {
+          "coverage": "complete"
+        }
+      }
+    }
+  }
+}

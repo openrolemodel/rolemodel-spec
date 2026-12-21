@@ -1,0 +1,18 @@
+[
+  {
+    "document": "../valid/dnd-srd51-fighter.rolemodel.json",
+    "expectations": "dnd-srd51-fighter.expected.json"
+  },
+  {
+    "document": "../valid/dnd-srd521-multiclass.rolemodel.json",
+    "expectations": "dnd-srd521-multiclass.expected.json"
+  },
+  {
+    "document": "../valid/homebrew-override.rolemodel.json",
+    "expectations": "homebrew-override.expected.json"
+  },
+  {
+    "document": "../valid/sparse-plan.rolemodel.json",
+    "expectations": "sparse-plan.expected.json"
+  }
+]

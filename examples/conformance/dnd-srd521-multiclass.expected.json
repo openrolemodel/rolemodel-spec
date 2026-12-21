@@ -1,0 +1,61 @@
+{
+  "documentId": "example.dnd521.character.mara",
+  "cases": [
+    {
+      "projectionLevel": 2,
+      "progressionLevels": {
+        "org.wizards.srd521.progression.fighter": 2,
+        "org.wizards.srd521.progression.rogue": 0
+      },
+      "values": {
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 20
+      },
+      "selectionStatuses": { "org.wizards.srd521.choice.fighterSubclass.level3": "future" },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 3,
+      "progressionLevels": {
+        "org.wizards.srd521.progression.fighter": 3,
+        "org.wizards.srd521.progression.rogue": 0
+      },
+      "values": {
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 28
+      },
+      "selectionStatuses": { "org.wizards.srd521.choice.fighterSubclass.level3": "active" },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 4,
+      "progressionLevels": {
+        "org.wizards.srd521.progression.fighter": 3,
+        "org.wizards.srd521.progression.rogue": 1
+      },
+      "values": {
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.proficiencyBonus": 2,
+        "org.wizards.dnd.value.hp.maximum": 35
+      },
+      "selectionStatuses": { "org.wizards.srd521.choice.fighterSubclass.level3": "active" },
+      "capabilityRefs": []
+    },
+    {
+      "projectionLevel": 5,
+      "progressionLevels": {
+        "org.wizards.srd521.progression.fighter": 3,
+        "org.wizards.srd521.progression.rogue": 2
+      },
+      "values": {
+        "org.wizards.dnd.value.STR.modifier": 3,
+        "org.wizards.dnd.value.proficiencyBonus": 3,
+        "org.wizards.dnd.value.hp.maximum": 42
+      },
+      "selectionStatuses": { "org.wizards.srd521.choice.fighterSubclass.level3": "active" },
+      "capabilityRefs": []
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "urn:rolemodel:schema:character:0.2.0",
+  "rolemodelVersion": "0.2.0",
+  "document": { "id": "invalid.character.selection", "kind": "character", "systemRef": "invalid.system.core" },
+  "character": {
+    "identity": { "displayName": "Invalid" }, "baseValues": {},
+    "build": {
+      "origins": [],
+      "advancement": {
+        "attainedLevel": 1,
+        "steps": [{ "level": 1, "progressionRef": "invalid.progression.class" }],
+        "selections": [{ "choiceRef": "invalid.choice.one", "optionRefs": ["invalid.option.one", "invalid.option.two"] }]
+      },
+      "instances": {}
+    },
+    "state": { "values": {} }
+  },
+  "rules": {
+    "sources": { "invalid.source.core": {
+      "id": "invalid.source.core", "title": "Invalid", "author": "Test", "version": "1",
+      "license": { "id": "Test", "attribution": "Test fixture" }
+    } },
+    "definitions": {
+      "invalid.system.core": {
+        "id": "invalid.system.core", "kind": "system", "name": "Invalid", "sourceRef": "invalid.source.core",
+        "automation": { "coverage": "complete" }
+      },
+      "invalid.progression.class": {
+        "id": "invalid.progression.class", "kind": "progression", "name": "Class", "sourceRef": "invalid.source.core",
+        "automation": { "coverage": "complete" }, "milestones": [{ "level": 1, "choiceRefs": ["invalid.choice.one"] }]
+      },
+      "invalid.choice.one": {
+        "id": "invalid.choice.one", "kind": "choice", "name": "Choose one", "sourceRef": "invalid.source.core",
+        "automation": { "coverage": "complete" },
+        "choice": { "minimum": 1, "maximum": 1, "optionFilter": { "kind": "option", "category": "invalid.category.option" } }
+      },
+      "invalid.option.one": {
+        "id": "invalid.option.one", "kind": "option", "name": "One", "category": "invalid.category.option",
+        "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" }
+      },
+      "invalid.option.two": {
+        "id": "invalid.option.two", "kind": "option", "name": "Two", "category": "invalid.category.option",
+        "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" }
+      }
+    }
+  }
+}

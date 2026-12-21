@@ -1,0 +1,41 @@
+// Trial authoring helpers. Expressions must survive as data in the exported JSON.
+function definition(key: String, category: String, label: String) = new Dynamic {
+  id = key
+  kind = category
+  name = label
+  sourceRef = "example.source"
+  automation { coverage = "complete" }
+}
+
+function documentOf(key: String, category: String) = new Dynamic {
+  `$schema` = "urn:rolemodel:schema:character:0.2.0"
+  rolemodelVersion = "0.2.0"
+  document {
+    id = key
+    kind = category
+    systemRef = "example.system"
+  }
+  rules {
+    sources {
+      ["example.source"] {
+        id = "example.source"
+        title = "Rolemodel examples"
+        version = "1.0"
+        author = "Rolemodel"
+        license { id = "CC0-1.0"; attribution = "Example mechanics" }
+      }
+    }
+    definitions {
+      ["example.system"] = definition("example.system", "system", "Frontier")
+    }
+  }
+}
+
+function bonus(key: String, points: Int) = new Dynamic {
+  kind = "modify"
+  targetValueRef = key
+  phase = "add"
+  operation = "add"
+  priority = 10
+  value { kind = "literal"; value = points }
+}
