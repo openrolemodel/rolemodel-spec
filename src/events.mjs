@@ -30,8 +30,19 @@ export function proposeChange(doc, result, { changes }) {
   const { definitions } = flattenDefinitions(doc.rules.definitions);
   for (const [key, n] of Object.entries(changes)) {
     const pool = result.resources[key];
-    if (!pool || pool.dice || n < 0 || n > (pool.maximum ?? Infinity))
-      throw new Error("Invalid resource change for " + key);
+    if (!pool || pool.dice) throw new Error("Invalid resource change for " + key);
+    if (pool.items) {
+      if (
+        !Array.isArray(n) ||
+        !n.every((x) => typeof x === "string") ||
+        new Set(n).size !== n.length ||
+        n.length > (pool.maximum ?? Infinity)
+      )
+        throw new Error("Invalid resource change for " + key);
+      typed("set", n);
+      continue;
+    }
+    if (n < 0 || n > (pool.maximum ?? Infinity)) throw new Error("Invalid resource change for " + key);
     typed(definitions[key].valueType, n);
   }
   return plan(doc, result, { changes });
@@ -62,7 +73,7 @@ function plan(doc, initial, base, decide) {
       const old = previous.resources[key];
       if (!old || r.maximum !== old.maximum) {
         if (r.maximum !== null) capacities[key] = r.maximum;
-        changes[key] = r.dice ?? r.current;
+        changes[key] = r.dice ?? r.items ?? r.current;
       }
     }
     for (const id of previous.events) {
@@ -121,6 +132,24 @@ function plan(doc, initial, base, decide) {
           const before = writes[key] ?? pool.dice;
           const after = amount ? changeDice(pool, before, evaluate(amount, read), decide) : [];
           writes[key] = after;
+          log.push({ eventRef, owner, resourceRef, before: before.length, after: after.length });
+          continue;
+        }
+        if (pool.items) {
+          const before = writes[key] ?? pool.items;
+          let after;
+          if (amount === undefined) after = [];
+          else {
+            const raw = evaluate(amount, read);
+            const add = Array.isArray(raw) ? raw : [raw];
+            if (!add.every((x) => typeof x === "string"))
+              throw new Error("Expected string item for " + resourceRef);
+            after = [...before];
+            for (const item of add) if (!after.includes(item)) after.push(item);
+            if (pool.maximum !== null && after.length > pool.maximum)
+              throw new Error("Resource maximum exceeded for " + resourceRef);
+          }
+          writes[key] = typed("set", after);
           log.push({ eventRef, owner, resourceRef, before: before.length, after: after.length });
           continue;
         }

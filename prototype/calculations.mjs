@@ -49,6 +49,7 @@ function change(step, show) {
     case "append":
       return "Append " + n;
     case "remove":
+    case "removeAll":
       return "Remove " + n;
   }
 }

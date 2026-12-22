@@ -420,6 +420,23 @@ export function semanticValidate(document) {
         error("resource.dice", pool.id + " requires distinct dice with valid results");
     }
   }
+  for (const pool of Object.values(definitions).filter(
+    (d) => d.resource && !d.resource.dice && definitions[d.resource.currentValueRef]?.valueType === "set",
+  )) {
+    for (const values of [
+      character.state.values,
+      ...Object.values(character.build.instances).map((i) => i.state),
+    ]) {
+      const items = values?.[pool.resource.currentValueRef];
+      if (
+        items !== undefined &&
+        (!Array.isArray(items) ||
+          items.some((x) => typeof x !== "string") ||
+          new Set(items).size !== items.length)
+      )
+        error("resource.set", pool.id + " requires distinct string items");
+    }
+  }
   for (const ref of character.build.typeRefs ?? []) requireDefinition(ref, "build.typeRefs");
   for (const [key, obj] of Object.entries(character.build.instances)) {
     if (key === document.document.id) error("instance.identity", "Root and child IDs must differ");
@@ -559,7 +576,7 @@ export function semanticValidate(document) {
     add: new Set(["add"]),
     multiply: new Set(["multiply"]),
     bounds: new Set(["minimum", "maximum"]),
-    collection: new Set(["append", "appendAll", "remove"]),
+    collection: new Set(["append", "appendAll", "remove", "removeAll"]),
   };
 
   function addValueEdges(target, expression, location) {
@@ -627,6 +644,9 @@ export function semanticValidate(document) {
           if (input?.type !== "selection" || input.resourceRef !== row.resourceRef)
             error("action.remove", id + " must remove a selection from its own pool");
         } else if (row.inputId) error("action.input", id + " only remove accepts inputId");
+        const currentType = definitions[definitions[row.resourceRef]?.resource?.currentValueRef]?.valueType;
+        if (row.operation === "restore" && currentType === "set")
+          error("action.amount", id + " has an invalid change amount");
         if (Boolean(row.value) === ["restore", "clear", "remove"].includes(row.operation))
           error("action.amount", id + " has an invalid change amount");
         check(row.condition);
@@ -825,24 +845,32 @@ export function semanticValidate(document) {
     if (d.resource) {
       if (d.kind !== "resource") error("resource.kind", id + " must be a resource");
       const { currentValueRef: current, maximumValueRef: maximum } = d.resource;
+      const currentDef = requireDefinition(current, id, "value");
+      const isSet = currentDef?.valueType === "set";
       if (d.resource.dice) {
         const { facesRef, minimumRef } = d.resource.dice;
         for (const ref of [maximum, facesRef, minimumRef].filter(Boolean))
           if (requireDefinition(ref, id, "value")?.valueType !== "integer")
             error("resource.dice", id + " needs integer dice parameters");
         if (
-          requireDefinition(current, id, "value")?.valueType !== "list" ||
+          currentDef?.valueType !== "list" ||
           d.resource.initial !== "empty" ||
           d.resource.capacityPolicy
         )
           error("resource.dice", id + " requires an initially empty list without a numeric capacity policy");
-      }
-      if (!maximum && (d.resource.initial !== "empty" || d.resource.dice || d.resource.capacityPolicy))
-        error("resource.counter", id + " must be an initially empty numeric counter");
-      for (const key of d.resource.dice ? [] : [current, maximum].filter(Boolean)) {
-        const value = requireDefinition(key, id, "value");
-        if (value && !["integer", "number"].includes(value.valueType))
-          error("resource.type", id + " requires numeric values");
+      } else if (isSet) {
+        if (d.resource.initial !== "empty" || d.resource.capacityPolicy)
+          error("resource.set", id + " requires an initially empty set without a numeric capacity policy");
+        if (maximum && requireDefinition(maximum, id, "value")?.valueType !== "integer")
+          error("resource.type", id + " needs an integer capacity for a set resource");
+      } else {
+        if (!maximum && (d.resource.initial !== "empty" || d.resource.dice || d.resource.capacityPolicy))
+          error("resource.counter", id + " must be an initially empty numeric counter");
+        for (const key of [current, maximum].filter(Boolean)) {
+          const value = key === current ? currentDef : requireDefinition(key, id, "value");
+          if (value && !["integer", "number"].includes(value.valueType))
+            error("resource.type", id + " requires numeric values");
+        }
       }
       if (currentValues.has(maximum) || pools.has(current))
         error("resource.identity", "Use one resource definition per current value: " + current);

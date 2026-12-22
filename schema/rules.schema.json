@@ -157,7 +157,7 @@
             "attached": { "type": "boolean" },
             "targetValueRef": { "$ref": "#/$defs/identifier" },
             "whenProperty": { "type":"object", "required":["key","equals"], "properties":{"key":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_.]*$"},"equals":{"type":"string"}}, "additionalProperties":false },
-            "operation": { "enum": ["set", "add", "multiply", "minimum", "maximum", "append", "appendAll", "remove"] },
+            "operation": { "enum": ["set", "add", "multiply", "minimum", "maximum", "append", "appendAll", "remove", "removeAll"] },
             "phase": { "enum": ["replace", "add", "multiply", "bounds", "collection"] },
             "priority": { "type": "integer" },
             "value": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },

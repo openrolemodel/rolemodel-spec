@@ -143,6 +143,19 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
     for (const [k, n] of Object.entries(useOp.changes)) {
       const pool = useSubject.resources[k];
       if (!pool || pool.dice) throw new Error("Expected a local numeric cost");
+      if (pool.items) {
+        const removed = pool.items.filter((x) => !n.includes(x));
+        const added = n.filter((x) => !pool.items.includes(x));
+        const current = target.changes[k] ?? pool.items;
+        if (removed.some((x) => !current.includes(x)))
+          throw new Error("Insufficient " + (defs[pool.ref]?.name ?? k));
+        const next = current.filter((x) => !removed.includes(x));
+        for (const item of added) if (!next.includes(item)) next.push(item);
+        if (pool.maximum !== null && next.length > pool.maximum)
+          throw new Error("Exceeds maximum " + (defs[pool.ref]?.name ?? k));
+        target.changes[k] = next;
+        continue;
+      }
       const current = target.changes[k] ?? pool.current;
       const next = current + (n - pool.current);
       if (next < 0) throw new Error("Insufficient " + (defs[pool.ref]?.name ?? k));
@@ -194,10 +207,19 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             ? prepareFields(useCap.resourceAction.inputs, useSubject, defs)
             : [];
         const costs = Object.fromEntries(
-          Object.entries(c.costs ?? {}).map(([k, expr]) => [
-            k,
-            { kind: "literal", value: typed("number", evaluate(expr, read)) },
-          ]),
+          Object.entries(c.costs ?? {}).map(([k, expr]) => {
+            const pool = k.startsWith(ownerPrefix)
+              ? root.resources[k.slice(ownerPrefix.length)]
+              : actor.resources[k];
+            if (pool?.items) {
+              const raw = evaluate(expr, read);
+              const list = [...new Set(Array.isArray(raw) ? raw : [raw])];
+              if (!list.every((x) => typeof x === "string"))
+                throw new Error("Expected string item for " + (defs[pool.ref]?.name ?? k));
+              return [k, { kind: "literal", value: list }];
+            }
+            return [k, { kind: "literal", value: typed("number", evaluate(expr, read)) }];
+          }),
         );
         const input = c.dieOperations?.find((o) => o.input);
         const faces = input && selectedDice(parts, input.target)[0]?.faces;
@@ -215,7 +237,11 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
           const pool = k.startsWith(ownerPrefix)
             ? root.resources[k.slice(ownerPrefix.length)]
             : actor.resources[k];
-          return { amount: v.value, name: defs[pool?.ref]?.name ?? k, remaining: pool?.current ?? 0 };
+          return {
+            amount: Array.isArray(v.value) ? v.value.join(", ") : v.value,
+            name: defs[pool?.ref]?.name ?? k,
+            remaining: pool?.current ?? 0,
+          };
         });
         let affordable = true;
         let previewOutputs;

@@ -1489,262 +1489,6 @@
           "nimble.protocol.onTurn"
         ]
       },
-      "nimble.grapple.stats": {
-        "id": "nimble.grapple.stats",
-        "kind": "value",
-        "name": "Allowed grapple stats",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.stat": {
-        "id": "nimble.grapple.stat",
-        "kind": "value",
-        "name": "Your grapple stat",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "enum",
-        "selectFromRef": "nimble.grapple.stats",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.dc": {
-        "id": "nimble.grapple.dc",
-        "kind": "value",
-        "name": "Save DC",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.save": {
-        "id": "nimble.grapple.save",
-        "kind": "value",
-        "name": "Target save advantage",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.sizes": {
-        "id": "nimble.grapple.sizes",
-        "kind": "value",
-        "name": "Relative sizes",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.size": {
-        "id": "nimble.grapple.size",
-        "kind": "value",
-        "name": "Target size relative to you",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "enum",
-        "selectFromRef": "nimble.grapple.sizes",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.failure": {
-        "id": "nimble.grapple.failure",
-        "kind": "value",
-        "name": "On a failed save",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "enum",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.grapple.movement": {
-        "id": "nimble.grapple.movement",
-        "kind": "value",
-        "name": "Your movement while holding",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "enum",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.grapple": {
-        "id": "nimble.action.grapple",
-        "kind": "capability",
-        "name": "Grapple",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "partial"
-        },
-        "rulesText": "A **Grappled** creature cannot move. Attacks against it have advantage.\n\nWhile **Riding**, attacks that miss you hit the creature you ride.\n\nForced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.",
-        "propertyRefs": {
-          "allowedStats": "nimble.grapple.stats",
-          "grappleStat": "nimble.grapple.stat",
-          "saveDC": "nimble.grapple.dc",
-          "saveAdvantage": "nimble.grapple.save",
-          "targetSizes": "nimble.grapple.sizes",
-          "targetSize": "nimble.grapple.size",
-          "failure": "nimble.grapple.failure",
-          "movement": "nimble.grapple.movement"
-        },
-        "conformsTo": [
-          "nimble.protocol.turnAttack",
-          "nimble.protocol.action"
-        ],
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.stats",
-            "expression": {
-              "kind": "literal",
-              "value": [
-                "STR",
-                "DEX"
-              ]
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.dc",
-            "expression": {
-              "kind": "operator",
-              "operator": "add",
-              "args": [
-                {
-                  "kind": "literal",
-                  "value": 10
-                },
-                {
-                  "kind": "lookup",
-                  "input": {
-                    "kind": "reference",
-                    "valueRef": "nimble.grapple.stat"
-                  },
-                  "cases": {
-                    "STR": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.STR"
-                    },
-                    "DEX": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.DEX"
-                    },
-                    "INT": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.INT"
-                    },
-                    "WIL": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.WIL"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.save",
-            "expression": {
-              "kind": "reference",
-              "valueRef": "nimble.attacks.current"
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.sizes",
-            "expression": {
-              "kind": "literal",
-              "value": [
-                "Same size",
-                "Smaller",
-                "Larger"
-              ]
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.failure",
-            "expression": {
-              "kind": "lookup",
-              "input": {
-                "kind": "reference",
-                "valueRef": "nimble.grapple.size"
-              },
-              "cases": {
-                "Same size": {
-                  "kind": "literal",
-                  "value": "Target is Grappled"
-                },
-                "Smaller": {
-                  "kind": "literal",
-                  "value": "Target is Grappled"
-                },
-                "Larger": {
-                  "kind": "literal",
-                  "value": "You gain Riding"
-                }
-              }
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.grapple.movement",
-            "expression": {
-              "kind": "lookup",
-              "input": {
-                "kind": "reference",
-                "valueRef": "nimble.grapple.size"
-              },
-              "cases": {
-                "Same size": {
-                  "kind": "literal",
-                  "value": "Half speed"
-                },
-                "Smaller": {
-                  "kind": "literal",
-                  "value": "Normal speed"
-                },
-                "Larger": {
-                  "kind": "literal",
-                  "value": "With the target"
-                }
-              }
-            }
-          }
-        ],
-        "capability": {
-          "activation": "nimble.activation.action",
-          "trigger": "Within reach, with a free arm or another way to grab. The target makes a STR or DEX save."
-        }
-      },
       "nimble.protocol.class": {
         "id": "nimble.protocol.class",
         "kind": "protocol",
@@ -5994,6 +5738,262 @@
           }
         ]
       },
+      "nimble.grapple.stats": {
+        "id": "nimble.grapple.stats",
+        "kind": "value",
+        "name": "Allowed grapple stats",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "list",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.stat": {
+        "id": "nimble.grapple.stat",
+        "kind": "value",
+        "name": "Your grapple stat",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "selectFromRef": "nimble.grapple.stats",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.dc": {
+        "id": "nimble.grapple.dc",
+        "kind": "value",
+        "name": "Save DC",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.save": {
+        "id": "nimble.grapple.save",
+        "kind": "value",
+        "name": "Target save advantage",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.sizes": {
+        "id": "nimble.grapple.sizes",
+        "kind": "value",
+        "name": "Relative sizes",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "list",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.size": {
+        "id": "nimble.grapple.size",
+        "kind": "value",
+        "name": "Target size relative to you",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "selectFromRef": "nimble.grapple.sizes",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.failure": {
+        "id": "nimble.grapple.failure",
+        "kind": "value",
+        "name": "On a failed save",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.grapple.movement": {
+        "id": "nimble.grapple.movement",
+        "kind": "value",
+        "name": "Your movement while holding",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.action.grapple": {
+        "id": "nimble.action.grapple",
+        "kind": "capability",
+        "name": "Grapple",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "partial"
+        },
+        "rulesText": "A **Grappled** creature cannot move. Attacks against it have advantage.\n\nWhile **Riding**, attacks that miss you hit the creature you ride.\n\nForced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.",
+        "propertyRefs": {
+          "allowedStats": "nimble.grapple.stats",
+          "grappleStat": "nimble.grapple.stat",
+          "saveDC": "nimble.grapple.dc",
+          "saveAdvantage": "nimble.grapple.save",
+          "targetSizes": "nimble.grapple.sizes",
+          "targetSize": "nimble.grapple.size",
+          "failure": "nimble.grapple.failure",
+          "movement": "nimble.grapple.movement"
+        },
+        "conformsTo": [
+          "nimble.protocol.turnAttack",
+          "nimble.protocol.action"
+        ],
+        "mechanics": [
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.stats",
+            "expression": {
+              "kind": "literal",
+              "value": [
+                "STR",
+                "DEX"
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.dc",
+            "expression": {
+              "kind": "operator",
+              "operator": "add",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": 10
+                },
+                {
+                  "kind": "lookup",
+                  "input": {
+                    "kind": "reference",
+                    "valueRef": "nimble.grapple.stat"
+                  },
+                  "cases": {
+                    "STR": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.STR"
+                    },
+                    "DEX": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.DEX"
+                    },
+                    "INT": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.INT"
+                    },
+                    "WIL": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.WIL"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.save",
+            "expression": {
+              "kind": "reference",
+              "valueRef": "nimble.attacks.current"
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.sizes",
+            "expression": {
+              "kind": "literal",
+              "value": [
+                "Same size",
+                "Smaller",
+                "Larger"
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.failure",
+            "expression": {
+              "kind": "lookup",
+              "input": {
+                "kind": "reference",
+                "valueRef": "nimble.grapple.size"
+              },
+              "cases": {
+                "Same size": {
+                  "kind": "literal",
+                  "value": "Target is Grappled"
+                },
+                "Smaller": {
+                  "kind": "literal",
+                  "value": "Target is Grappled"
+                },
+                "Larger": {
+                  "kind": "literal",
+                  "value": "You gain Riding"
+                }
+              }
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.grapple.movement",
+            "expression": {
+              "kind": "lookup",
+              "input": {
+                "kind": "reference",
+                "valueRef": "nimble.grapple.size"
+              },
+              "cases": {
+                "Same size": {
+                  "kind": "literal",
+                  "value": "Half speed"
+                },
+                "Smaller": {
+                  "kind": "literal",
+                  "value": "Normal speed"
+                },
+                "Larger": {
+                  "kind": "literal",
+                  "value": "With the target"
+                }
+              }
+            }
+          }
+        ],
+        "capability": {
+          "activation": "nimble.activation.action",
+          "trigger": "Within reach, with a free arm or another way to grab. The target makes a STR or DEX save."
+        }
+      },
       "nimble.protocol.skillCheck": {
         "id": "nimble.protocol.skillCheck",
         "kind": "protocol",
@@ -6482,6 +6482,337 @@
           "hidden": true
         }
       },
+      "nimble.assess.skills": {
+        "id": "nimble.assess.skills",
+        "kind": "value",
+        "name": "Assess skills",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "list",
+        "default": [
+          "Might",
+          "Finesse",
+          "Stealth",
+          "Arcana",
+          "Examination",
+          "Lore",
+          "Influence",
+          "Insight",
+          "Naturecraft",
+          "Perception"
+        ],
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.assess.skill.options": {
+        "id": "nimble.assess.skill.options",
+        "kind": "value",
+        "name": "Skill options",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "list",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.assess.skill": {
+        "id": "nimble.assess.skill",
+        "kind": "value",
+        "name": "Skill",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "enum",
+        "selectFromRef": "nimble.assess.skill.options",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.assess.used.current": {
+        "id": "nimble.assess.used.current",
+        "kind": "value",
+        "name": "Assess skills used",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "set",
+        "presentation": {
+          "hidden": true
+        }
+      },
+      "nimble.assess.used": {
+        "id": "nimble.assess.used",
+        "kind": "resource",
+        "name": "Assess skills used",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "mechanicTypeRef": "nimble.pool",
+        "resource": {
+          "currentValueRef": "nimble.assess.used.current",
+          "initial": "empty",
+          "display": "hidden"
+        },
+        "on": [
+          {
+            "eventRef": "nimble.event.encounter",
+            "resourceRef": "nimble.assess.used"
+          },
+          {
+            "eventRef": "nimble.event.encounterEnd",
+            "resourceRef": "nimble.assess.used"
+          },
+          {
+            "eventRef": "nimble.event.safeRest",
+            "resourceRef": "nimble.assess.used"
+          }
+        ]
+      },
+      "nimble.action.assess": {
+        "id": "nimble.action.assess",
+        "kind": "capability",
+        "name": "Assess",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "partial"
+        },
+        "rulesText": "You can attempt Assess only once per skill each encounter, even if the check fails.",
+        "propertyRefs": {
+          "intent": "nimble.assess.intent",
+          "skill": "nimble.assess.skill",
+          "dc": "nimble.assess.dc",
+          "check": "nimble.assess.check",
+          "effect": "nimble.assess.effect"
+        },
+        "conformsTo": [
+          "nimble.protocol.skillCheck",
+          "nimble.protocol.action"
+        ],
+        "mechanics": [
+          {
+            "definitionRef": "nimble.assess.used",
+            "kind": "grant"
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.assess.skill.options",
+            "expression": {
+              "kind": "reference",
+              "valueRef": "nimble.assess.skills"
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.assess.check",
+            "expression": {
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "addDiceModifier",
+                  "args": [
+                    {
+                      "kind": "literal",
+                      "value": {
+                        "kind": "dice",
+                        "count": 1,
+                        "faces": 20
+                      }
+                    },
+                    {
+                      "kind": "lookup",
+                      "input": {
+                        "kind": "reference",
+                        "valueRef": "nimble.assess.skill"
+                      },
+                      "cases": {
+                        "Might": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Might"
+                        },
+                        "Finesse": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Finesse"
+                        },
+                        "Stealth": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Stealth"
+                        },
+                        "Arcana": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Arcana"
+                        },
+                        "Examination": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Examination"
+                        },
+                        "Lore": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Lore"
+                        },
+                        "Influence": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Influence"
+                        },
+                        "Insight": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Insight"
+                        },
+                        "Naturecraft": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Naturecraft"
+                        },
+                        "Perception": {
+                          "kind": "reference",
+                          "valueRef": "nimble.skill.Perception"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.assess.effect",
+            "expression": {
+              "kind": "lookup",
+              "input": {
+                "kind": "reference",
+                "valueRef": "nimble.assess.intent"
+              },
+              "cases": {
+                "Ask a Question": {
+                  "kind": "literal",
+                  "value": "The GM answers honestly about an enemy, your surroundings or the story."
+                },
+                "Create an Opening": {
+                  "kind": "literal",
+                  "value": "Add 1 to the next Primary Die rolled against the target this round."
+                },
+                "Anticipate Danger": {
+                  "kind": "literal",
+                  "value": "Subtract 1 from every Primary Die rolled against you this round."
+                }
+              }
+            }
+          },
+          {
+            "targetValueRef": "nimble.assess.skill.options",
+            "phase": "collection",
+            "operation": "removeAll",
+            "priority": 1,
+            "condition": {
+              "kind": "operator",
+              "operator": "lessThan",
+              "args": [
+                {
+                  "kind": "operator",
+                  "operator": "count",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "nimble.assess.used.current"
+                    }
+                  ]
+                },
+                {
+                  "kind": "operator",
+                  "operator": "count",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "nimble.assess.skills"
+                    }
+                  ]
+                }
+              ]
+            },
+            "value": {
+              "kind": "reference",
+              "valueRef": "nimble.assess.used.current"
+            },
+            "kind": "modify"
+          }
+        ],
+        "capability": {
+          "activation": "nimble.activation.action",
+          "availability": {
+            "kind": "operator",
+            "operator": "and",
+            "args": [
+              {
+                "kind": "operator",
+                "operator": "lessThan",
+                "args": [
+                  {
+                    "kind": "operator",
+                    "operator": "count",
+                    "args": [
+                      {
+                        "kind": "reference",
+                        "valueRef": "nimble.assess.used.current"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "operator",
+                    "operator": "count",
+                    "args": [
+                      {
+                        "kind": "reference",
+                        "valueRef": "nimble.assess.skills"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "operator",
+                "operator": "not",
+                "args": [
+                  {
+                    "kind": "operator",
+                    "operator": "contains",
+                    "args": [
+                      {
+                        "kind": "reference",
+                        "valueRef": "nimble.assess.used.current"
+                      },
+                      {
+                        "kind": "reference",
+                        "valueRef": "nimble.assess.skill"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gains": {
+            "nimble.assess.used.current": {
+              "kind": "reference",
+              "valueRef": "nimble.assess.skill"
+            }
+          },
+          "roll": {
+            "property": "check",
+            "label": "Assess",
+            "ruleRef": "nimble.roll.assess"
+          },
+          "trigger": "Choose a purpose and a skill that fits the situation."
+        }
+      },
       "nimble.monster": {
         "id": "nimble.monster",
         "kind": "type",
@@ -6798,1963 +7129,6 @@
             "name": "Save result"
           }
         ]
-      },
-      "nimble.assess.skill.options": {
-        "id": "nimble.assess.skill.options",
-        "kind": "value",
-        "name": "Skill options",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "presentation": {
-          "hidden": true
-        },
-        "default": [
-          "Might",
-          "Finesse",
-          "Stealth",
-          "Arcana",
-          "Examination",
-          "Lore",
-          "Influence",
-          "Insight",
-          "Naturecraft",
-          "Perception"
-        ]
-      },
-      "nimble.assess.skill": {
-        "id": "nimble.assess.skill",
-        "kind": "value",
-        "name": "Skill",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "enum",
-        "presentation": {
-          "hidden": true
-        },
-        "selectFromRef": "nimble.assess.skill.options"
-      },
-      "nimble.action.assess": {
-        "id": "nimble.action.assess",
-        "kind": "capability",
-        "name": "Assess",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "partial"
-        },
-        "conformsTo": [
-          "nimble.protocol.skillCheck",
-          "nimble.protocol.action"
-        ],
-        "rulesText": "You can attempt Assess only once per skill each encounter, even if the check fails.",
-        "propertyRefs": {
-          "intent": "nimble.assess.intent",
-          "skill": "nimble.assess.skill",
-          "dc": "nimble.assess.dc",
-          "check": "nimble.assess.check",
-          "effect": "nimble.assess.effect"
-        },
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.assess.check",
-            "expression": {
-              "kind": "operator",
-              "operator": "list",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "addDiceModifier",
-                  "args": [
-                    {
-                      "kind": "literal",
-                      "value": {
-                        "kind": "dice",
-                        "count": 1,
-                        "faces": 20
-                      }
-                    },
-                    {
-                      "kind": "lookup",
-                      "input": {
-                        "kind": "reference",
-                        "valueRef": "nimble.assess.skill"
-                      },
-                      "cases": {
-                        "Might": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Might"
-                        },
-                        "Finesse": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Finesse"
-                        },
-                        "Stealth": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Stealth"
-                        },
-                        "Arcana": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Arcana"
-                        },
-                        "Examination": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Examination"
-                        },
-                        "Lore": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Lore"
-                        },
-                        "Influence": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Influence"
-                        },
-                        "Insight": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Insight"
-                        },
-                        "Naturecraft": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Naturecraft"
-                        },
-                        "Perception": {
-                          "kind": "reference",
-                          "valueRef": "nimble.skill.Perception"
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.assess.effect",
-            "expression": {
-              "kind": "lookup",
-              "input": {
-                "kind": "reference",
-                "valueRef": "nimble.assess.intent"
-              },
-              "cases": {
-                "Ask a Question": {
-                  "kind": "literal",
-                  "value": "The GM answers honestly about an enemy, your surroundings or the story."
-                },
-                "Create an Opening": {
-                  "kind": "literal",
-                  "value": "Add 1 to the next Primary Die rolled against the target this round."
-                },
-                "Anticipate Danger": {
-                  "kind": "literal",
-                  "value": "Subtract 1 from every Primary Die rolled against you this round."
-                }
-              }
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Might"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Might.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Might"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Finesse"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Finesse.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Finesse"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Stealth"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Stealth.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Stealth"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Arcana"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Arcana.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Arcana"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Examination"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Examination.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Examination"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Lore"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Lore.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Lore"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Influence"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Influence.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Influence"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Insight"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Insight.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Insight"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Naturecraft"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Naturecraft.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Naturecraft"
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.assess.Perception"
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.assess.skill.options",
-            "phase": "collection",
-            "operation": "remove",
-            "priority": 1,
-            "condition": {
-              "kind": "operator",
-              "operator": "and",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "greaterThan",
-                  "args": [
-                    {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Might.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Finesse.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Stealth.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Arcana.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Examination.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Lore.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Influence.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Insight.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Naturecraft.current"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.assess.Perception.current"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "nimble.assess.Perception.current"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    }
-                  ]
-                }
-              ]
-            },
-            "value": {
-              "kind": "literal",
-              "value": "Perception"
-            }
-          }
-        ],
-        "capability": {
-          "activation": "nimble.activation.action",
-          "trigger": "Choose a purpose and a skill that fits the situation.",
-          "availability": {
-            "kind": "operator",
-            "operator": "greaterThan",
-            "args": [
-              {
-                "kind": "operator",
-                "operator": "add",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Might.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Finesse.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Stealth.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Arcana.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Examination.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Lore.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Influence.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Insight.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Naturecraft.current"
-                  },
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.Perception.current"
-                  }
-                ]
-              },
-              {
-                "kind": "literal",
-                "value": 0
-              }
-            ]
-          },
-          "costs": {
-            "nimble.assess.Might.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Might"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Finesse.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Finesse"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Stealth.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Stealth"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Arcana.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Arcana"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Examination.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Examination"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Lore.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Lore"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Influence.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Influence"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Insight.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Insight"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Naturecraft.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Naturecraft"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            },
-            "nimble.assess.Perception.current": {
-              "kind": "conditional",
-              "condition": {
-                "kind": "operator",
-                "operator": "equal",
-                "args": [
-                  {
-                    "kind": "reference",
-                    "valueRef": "nimble.assess.skill"
-                  },
-                  {
-                    "kind": "literal",
-                    "value": "Perception"
-                  }
-                ]
-              },
-              "whenTrue": {
-                "kind": "literal",
-                "value": 1
-              },
-              "whenFalse": {
-                "kind": "literal",
-                "value": 0
-              }
-            }
-          },
-          "roll": {
-            "property": "check",
-            "label": "Assess",
-            "ruleRef": "nimble.roll.assess"
-          }
-        }
-      },
-      "nimble.assess.Might": {
-        "id": "nimble.assess.Might",
-        "kind": "resource",
-        "name": "Assess with Might",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Might.current",
-          "maximumValueRef": "nimble.assess.Might.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Might"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Might"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Might"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Might.current": {
-        "id": "nimble.assess.Might.current",
-        "kind": "value",
-        "name": "Assess with Might",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Might.maximum": {
-        "id": "nimble.assess.Might.maximum",
-        "kind": "value",
-        "name": "Assess uses with Might",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Finesse": {
-        "id": "nimble.assess.Finesse",
-        "kind": "resource",
-        "name": "Assess with Finesse",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Finesse.current",
-          "maximumValueRef": "nimble.assess.Finesse.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Finesse"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Finesse"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Finesse"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Finesse.current": {
-        "id": "nimble.assess.Finesse.current",
-        "kind": "value",
-        "name": "Assess with Finesse",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Finesse.maximum": {
-        "id": "nimble.assess.Finesse.maximum",
-        "kind": "value",
-        "name": "Assess uses with Finesse",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Stealth": {
-        "id": "nimble.assess.Stealth",
-        "kind": "resource",
-        "name": "Assess with Stealth",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Stealth.current",
-          "maximumValueRef": "nimble.assess.Stealth.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Stealth"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Stealth"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Stealth"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Stealth.current": {
-        "id": "nimble.assess.Stealth.current",
-        "kind": "value",
-        "name": "Assess with Stealth",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Stealth.maximum": {
-        "id": "nimble.assess.Stealth.maximum",
-        "kind": "value",
-        "name": "Assess uses with Stealth",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Arcana": {
-        "id": "nimble.assess.Arcana",
-        "kind": "resource",
-        "name": "Assess with Arcana",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Arcana.current",
-          "maximumValueRef": "nimble.assess.Arcana.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Arcana"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Arcana"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Arcana"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Arcana.current": {
-        "id": "nimble.assess.Arcana.current",
-        "kind": "value",
-        "name": "Assess with Arcana",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Arcana.maximum": {
-        "id": "nimble.assess.Arcana.maximum",
-        "kind": "value",
-        "name": "Assess uses with Arcana",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Examination": {
-        "id": "nimble.assess.Examination",
-        "kind": "resource",
-        "name": "Assess with Examination",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Examination.current",
-          "maximumValueRef": "nimble.assess.Examination.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Examination"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Examination"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Examination"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Examination.current": {
-        "id": "nimble.assess.Examination.current",
-        "kind": "value",
-        "name": "Assess with Examination",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Examination.maximum": {
-        "id": "nimble.assess.Examination.maximum",
-        "kind": "value",
-        "name": "Assess uses with Examination",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Lore": {
-        "id": "nimble.assess.Lore",
-        "kind": "resource",
-        "name": "Assess with Lore",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Lore.current",
-          "maximumValueRef": "nimble.assess.Lore.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Lore"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Lore"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Lore"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Lore.current": {
-        "id": "nimble.assess.Lore.current",
-        "kind": "value",
-        "name": "Assess with Lore",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Lore.maximum": {
-        "id": "nimble.assess.Lore.maximum",
-        "kind": "value",
-        "name": "Assess uses with Lore",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Influence": {
-        "id": "nimble.assess.Influence",
-        "kind": "resource",
-        "name": "Assess with Influence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Influence.current",
-          "maximumValueRef": "nimble.assess.Influence.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Influence"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Influence"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Influence"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Influence.current": {
-        "id": "nimble.assess.Influence.current",
-        "kind": "value",
-        "name": "Assess with Influence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Influence.maximum": {
-        "id": "nimble.assess.Influence.maximum",
-        "kind": "value",
-        "name": "Assess uses with Influence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Insight": {
-        "id": "nimble.assess.Insight",
-        "kind": "resource",
-        "name": "Assess with Insight",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Insight.current",
-          "maximumValueRef": "nimble.assess.Insight.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Insight"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Insight"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Insight"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Insight.current": {
-        "id": "nimble.assess.Insight.current",
-        "kind": "value",
-        "name": "Assess with Insight",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Insight.maximum": {
-        "id": "nimble.assess.Insight.maximum",
-        "kind": "value",
-        "name": "Assess uses with Insight",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Naturecraft": {
-        "id": "nimble.assess.Naturecraft",
-        "kind": "resource",
-        "name": "Assess with Naturecraft",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Naturecraft.current",
-          "maximumValueRef": "nimble.assess.Naturecraft.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Naturecraft"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Naturecraft"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Naturecraft"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Naturecraft.current": {
-        "id": "nimble.assess.Naturecraft.current",
-        "kind": "value",
-        "name": "Assess with Naturecraft",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Naturecraft.maximum": {
-        "id": "nimble.assess.Naturecraft.maximum",
-        "kind": "value",
-        "name": "Assess uses with Naturecraft",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
-      },
-      "nimble.assess.Perception": {
-        "id": "nimble.assess.Perception",
-        "kind": "resource",
-        "name": "Assess with Perception",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.assess.Perception.current",
-          "maximumValueRef": "nimble.assess.Perception.maximum",
-          "initial": "maximum",
-          "display": "hidden"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.assess.Perception"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.assess.Perception"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.assess.Perception"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool"
-      },
-      "nimble.assess.Perception.current": {
-        "id": "nimble.assess.Perception.current",
-        "kind": "value",
-        "name": "Assess with Perception",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.assess.Perception.maximum": {
-        "id": "nimble.assess.Perception.maximum",
-        "kind": "value",
-        "name": "Assess uses with Perception",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 1
       },
       "nimble.language.common": {
         "id": "nimble.language.common",

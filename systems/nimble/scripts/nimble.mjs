@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { rolemodel } from "../rolemodel.mjs";
-import { defineAssess } from "./heroic.mjs";
 import { defineWeapons } from "./weapons.mjs";
 const { compileSource } = await rolemodel("src/authoring.mjs");
 const { parseYaml } = await rolemodel("src/documents.mjs");
@@ -228,7 +227,7 @@ export function compileSystem(books) {
     return (definitions[id] = { id, kind, name, sourceRef, automation, ...body });
   }
   define(systemRef, "system", "Nimble", { mechanicTypes }, core);
-  for (const name of ["equipment", "core", "hero", "health", "combat", "heroic", "monster"])
+  for (const name of ["equipment", "core", "hero", "health", "combat", "actions", "monster"])
     addModule(ruleSource(name));
   const system = definitions[systemRef];
   const heroType = definitions["nimble.hero"];
@@ -273,21 +272,6 @@ export function compileSystem(books) {
     hitDice: "nimble.hitDice.maximum",
     wounds: "nimble.wounds.maximum",
   };
-  defineAssess({
-    define,
-    core,
-    value,
-    pool,
-    grant,
-    skills,
-    skillId,
-    ref,
-    lit,
-    op,
-    derive,
-    encounter,
-    rest,
-  });
 
   const languageId = (name) => "nimble.language." + slug(name);
   const intAtLeast = (n) => op("greaterThanOrEqual", ref(statId("INT")), lit(n));

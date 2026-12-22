@@ -187,6 +187,13 @@ export function applyModifiers(base, contributions, read, trace) {
       case "remove":
         result = list(result).filter((x) => x !== n);
         break;
+      case "removeAll": {
+        const items = list(n);
+        if (!items.length) continue;
+        const drop = new Set(items);
+        result = list(result).filter((x) => !drop.has(x));
+        break;
+      }
       default:
         throw new Error("Unknown modifier");
     }

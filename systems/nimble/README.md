@@ -41,7 +41,7 @@ before replacing a saved character.
 
 The hand-authored core rules live under `rules/` as YAML modules:
 [core.yaml](rules/core.yaml), [hero.yaml](rules/hero.yaml),
-[health.yaml](rules/health.yaml), [heroic.yaml](rules/heroic.yaml),
+[health.yaml](rules/health.yaml), [actions.yaml](rules/actions.yaml),
 [combat.yaml](rules/combat.yaml), [equipment.yaml](rules/equipment.yaml),
 [monster.yaml](rules/monster.yaml), [spend-fury-dice.yaml](rules/spend-fury-dice.yaml),
 and fixed trait data in [traits.yaml](rules/traits.yaml). Both imports compile

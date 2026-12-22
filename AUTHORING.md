@@ -180,6 +180,12 @@ feature dusk.boost:
       propertyRefs: { bonus: dusk.bonus }
 ```
 
+Collection modifiers also support `removeAll` in `phase: collection` to
+exclude all items present in a list or set. Resources backed by a
+`valueType: set` current value track distinct strings (starting `empty`,
+without `capacityPolicy`) and pair directly with `gains`/`costs`,
+`contains(...)`, `count(...)`, and `removeAll`.
+
 ## Protocol-defined progressions
 
 A system can define a relationship and a default rank calculation once.

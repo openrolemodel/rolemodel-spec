@@ -1126,9 +1126,27 @@ test("Assess checks the chosen skill, spends attempts on failure and restores th
   assert.equal(failed.result.outcome.name, "Failure");
   doc = failed.commit();
   assert.equal(resolve(doc).values["nimble.actions.current"], 2);
+  assert.deepEqual(resolve(doc).values["nimble.assess.used.current"], ["Finesse"]);
   assert(!properties(resolve(doc)).skill.options.includes("Finesse"));
   doc = eventFor(eventFor(doc, "turnEnd"), "turn");
   assert(!properties(resolve(doc)).skill.options.includes("Finesse"));
+  for (const resetEvent of ["encounter", "encounterEnd", "safeRest"]) {
+    let spent = doc;
+    for (const s of properties(resolve(spent)).skill.options) {
+      spent = eventFor(eventFor(spent, "turnEnd"), "turn");
+      const current = resolve(spent, { context: { [props.skill.inputRef]: s } });
+      spent = rollAction(spent, current, "assess", 1).commit();
+    }
+    const exhausted = resolve(spent);
+    assert.equal(exhausted.capabilities["nimble.action.assess"].available, false);
+    assert.deepEqual(
+      exhausted.diagnostics.filter((d) => d.severity === "error"),
+      [],
+    );
+    const restored = eventFor(spent, resetEvent);
+    assert.deepEqual(resolve(restored).values["nimble.assess.used.current"], []);
+    assert.deepEqual(properties(resolve(restored)).skill.options, props.skill.options);
+  }
   doc = eventFor(doc, "encounter");
   assert.deepEqual(properties(resolve(doc)).skill.options, props.skill.options);
 });

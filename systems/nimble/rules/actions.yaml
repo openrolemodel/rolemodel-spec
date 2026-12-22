@@ -1,4 +1,4 @@
-# Core Rules v1.0, pp. 8–15. Static hero actions, Hide, and Assess metadata.
+# Core Rules v1.0, pp. 8–15. Standard hero actions, reactions, Grapple, Hide, and Assess.
 sourceRef: nimble.book.core
 activation: nimble.activation.action
 
@@ -111,6 +111,97 @@ capability nimble.action.help:
   propertyRefs:
     advantage: nimble.help.advantage
   rulesText: Only one Help applies to a roll. The GM may grant advantage directly or require a skill check first.
+
+# Core Rules pp. 10–12. The reprint clarifies movement while holding a target.
+value nimble.grapple.stats:
+  name: Allowed grapple stats
+  valueType: list
+  presentation: { hidden: true }
+value nimble.grapple.stat:
+  name: Your grapple stat
+  valueType: enum
+  selectFromRef: nimble.grapple.stats
+  presentation: { hidden: true }
+value nimble.grapple.dc:
+  name: Save DC
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.grapple.save:
+  name: Target save advantage
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.grapple.sizes:
+  name: Relative sizes
+  valueType: list
+  presentation: { hidden: true }
+value nimble.grapple.size:
+  name: Target size relative to you
+  valueType: enum
+  selectFromRef: nimble.grapple.sizes
+  presentation: { hidden: true }
+value nimble.grapple.failure:
+  name: On a failed save
+  valueType: enum
+  presentation: { hidden: true }
+value nimble.grapple.movement:
+  name: Your movement while holding
+  valueType: enum
+  presentation: { hidden: true }
+
+capability nimble.action.grapple:
+  name: Grapple
+  activation: nimble.activation.action
+  trigger: Within reach, with a free arm or another way to grab. The target makes a STR or DEX save.
+  conformsTo: [nimble.protocol.turnAttack]
+  propertyRefs:
+    allowedStats: nimble.grapple.stats
+    grappleStat: nimble.grapple.stat
+    saveDC: nimble.grapple.dc
+    saveAdvantage: nimble.grapple.save
+    targetSizes: nimble.grapple.sizes
+    targetSize: nimble.grapple.size
+    failure: nimble.grapple.failure
+    movement: nimble.grapple.movement
+  rulesText: |-
+    A **Grappled** creature cannot move. Attacks against it have advantage.
+
+    While **Riding**, attacks that miss you hit the creature you ride.
+
+    Forced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.
+  derive:
+    nimble.grapple.stats:
+      kind: literal
+      value: [STR, DEX]
+    nimble.grapple.dc:
+      kind: operator
+      operator: add
+      args:
+        - 10
+        - kind: lookup
+          input: =nimble.grapple.stat
+          cases:
+            STR: =STR
+            DEX: =DEX
+            INT: =INT
+            WIL: =WIL
+    nimble.grapple.save: =nimble.attacks.current
+    nimble.grapple.sizes:
+      kind: literal
+      value: [Same size, Smaller, Larger]
+    nimble.grapple.failure:
+      kind: lookup
+      input: =nimble.grapple.size
+      cases:
+        Same size: Target is Grappled
+        Smaller: Target is Grappled
+        Larger: You gain Riding
+    nimble.grapple.movement:
+      kind: lookup
+      input: =nimble.grapple.size
+      cases:
+        Same size: Half speed
+        Smaller: Normal speed
+        Larger: With the target
 
 # Skill checks share the advantage plan, but use DC and natural 1/20 outcomes.
 protocol nimble.protocol.skillCheck:
@@ -246,3 +337,87 @@ value nimble.assess.effect:
   name: On success
   valueType: enum
   presentation: { hidden: true }
+value nimble.assess.skills:
+  name: Assess skills
+  valueType: list
+  default: [Might, Finesse, Stealth, Arcana, Examination, Lore, Influence, Insight, Naturecraft, Perception]
+  presentation: { hidden: true }
+value nimble.assess.skill.options:
+  name: Skill options
+  valueType: list
+  presentation: { hidden: true }
+value nimble.assess.skill:
+  name: Skill
+  valueType: enum
+  selectFromRef: nimble.assess.skill.options
+  presentation: { hidden: true }
+value nimble.assess.used.current:
+  name: Assess skills used
+  valueType: set
+  presentation: { hidden: true }
+resource nimble.assess.used:
+  name: Assess skills used
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.assess.used.current
+    initial: empty
+    display: hidden
+  on:
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.assess.used }
+    - { eventRef: nimble.event.encounterEnd, resourceRef: nimble.assess.used }
+    - { eventRef: nimble.event.safeRest, resourceRef: nimble.assess.used }
+
+capability nimble.action.assess:
+  name: Assess
+  conformsTo: [nimble.protocol.skillCheck]
+  trigger: Choose a purpose and a skill that fits the situation.
+  rulesText: You can attempt Assess only once per skill each encounter, even if the check fails.
+  propertyRefs:
+    intent: nimble.assess.intent
+    skill: nimble.assess.skill
+    dc: nimble.assess.dc
+    check: nimble.assess.check
+    effect: nimble.assess.effect
+  grants: [nimble.assess.used]
+  availability: =count(nimble.assess.used.current) < count(nimble.assess.skills) && !contains(nimble.assess.used.current, nimble.assess.skill)
+  gains:
+    nimble.assess.used.current: =nimble.assess.skill
+  derive:
+    nimble.assess.skill.options: =nimble.assess.skills
+    nimble.assess.check:
+      kind: operator
+      operator: list
+      args:
+        - kind: operator
+          operator: addDiceModifier
+          args:
+            - kind: literal
+              value: { kind: dice, count: 1, faces: 20 }
+            - kind: lookup
+              input: =nimble.assess.skill
+              cases:
+                Might: =nimble.skill.Might
+                Finesse: =nimble.skill.Finesse
+                Stealth: =nimble.skill.Stealth
+                Arcana: =nimble.skill.Arcana
+                Examination: =nimble.skill.Examination
+                Lore: =nimble.skill.Lore
+                Influence: =nimble.skill.Influence
+                Insight: =nimble.skill.Insight
+                Naturecraft: =nimble.skill.Naturecraft
+                Perception: =nimble.skill.Perception
+    nimble.assess.effect:
+      kind: lookup
+      input: =nimble.assess.intent
+      cases:
+        Ask a Question: The GM answers honestly about an enemy, your surroundings or the story.
+        Create an Opening: Add 1 to the next Primary Die rolled against the target this round.
+        Anticipate Danger: Subtract 1 from every Primary Die rolled against you this round.
+  modify:
+    - targetValueRef: nimble.assess.skill.options
+      phase: collection
+      operation: removeAll
+      priority: 1
+      condition: =count(nimble.assess.used.current) < count(nimble.assess.skills)
+      value: =nimble.assess.used.current
+  roll: { property: check, label: Assess, ruleRef: nimble.roll.assess }

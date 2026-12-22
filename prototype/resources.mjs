@@ -11,19 +11,25 @@ export function overrideDialog({ doc, actor, defs, modal, show, dialog }, key) {
   const bounds = pool.maximum === null ? "0 or greater" : "0–" + pool.maximum;
   const info = pool.dice
     ? "Up to " + pool.maximum + " dice, results " + pool.minimum + "–" + pool.faces
-    : bounds;
+    : pool.items
+      ? pool.maximum === null
+        ? "Distinct text items"
+        : "Up to " + pool.maximum + " distinct text items"
+      : bounds;
   const control = pool.dice
     ? `<div class="override-dice"></div><button type="button" class="quiet" data-add>Add die</button>`
-    : field(
-        "amount",
-        "New value",
-        pool.current,
-        `type="number" required min="0" step="${integer ? 1 : "any"}" ${pool.maximum === null ? "" : 'max="' + pool.maximum + '"'}`,
-      );
+    : pool.items
+      ? `<div class="override-items"></div><button type="button" class="quiet" data-add>Add item</button>`
+      : field(
+          "amount",
+          "New value",
+          pool.current,
+          `type="number" required min="0" step="${integer ? 1 : "any"}" ${pool.maximum === null ? "" : 'max="' + pool.maximum + '"'}`,
+        );
   modal(
     "Override " + name,
     `<div class="notice"><b>Manual correction</b><br>For mistakes or unmodelled rules only. This skips normal costs, triggers and reactions. Calculated values still update.</div>
- <p>Current value · ${pool.current}<br>Allowed · ${info}</p>${control}`,
+ <p>Current value · ${esc(pool.items ? pool.items.join(", ") || "None" : pool.current)}<br>Allowed · ${info}</p>${control}`,
     (form) => {
       const value = pool.dice
         ? [...dialog.querySelectorAll("[data-die]")].map((el) => ({
@@ -32,12 +38,42 @@ export function overrideDialog({ doc, actor, defs, modal, show, dialog }, key) {
             faces: pool.faces,
             result: el.valueAsNumber,
           }))
-        : Number(form.get("amount"));
+        : pool.items
+          ? [...dialog.querySelectorAll("[data-item]")]
+              .map((el) => el.value.trim())
+              .filter(Boolean)
+          : Number(form.get("amount"));
       show(applyProposal(doc, actor, proposeOverride(doc, actor, key, value)));
     },
     "Override",
     true,
   );
+  if (pool.items) {
+    const rows = dialog.querySelector(".override-items"),
+      add = dialog.querySelector("[data-add]");
+    function update() {
+      add.disabled = pool.maximum !== null && rows.childElementCount >= pool.maximum;
+      [...rows.children].forEach(
+        (row, i) => (row.querySelector("span").textContent = "Item " + (i + 1)),
+      );
+    }
+    function insert(item = "") {
+      if (pool.maximum !== null && rows.childElementCount >= pool.maximum) return;
+      const row = document.createElement("div");
+      row.className = "resource-line";
+      row.innerHTML = `<label><span></span><input type="text" data-item value="${esc(item)}"></label><button type="button" class="quiet">Remove</button>`;
+      row.querySelector("button").onclick = () => {
+        row.remove();
+        update();
+      };
+      rows.append(row);
+      update();
+    }
+    pool.items.forEach(insert);
+    add.onclick = () => insert();
+    update();
+    return;
+  }
   if (!pool.dice) return;
   const rows = dialog.querySelector(".override-dice"),
     add = dialog.querySelector("[data-add]");
@@ -100,7 +136,10 @@ function consequences(actor, defs, plan) {
     const next = after.resources[key];
     if (!next) continue;
     const name = defs[r.ref].name;
-    if (r.current !== next.current) lines.push(name + " · " + r.current + " → " + next.current);
+    if (r.items && next.items) {
+      if (r.items.length !== next.items.length || r.items.some((x, i) => x !== next.items[i]))
+        lines.push(name + " · " + (r.items.join(", ") || "None") + " → " + (next.items.join(", ") || "None"));
+    } else if (r.current !== next.current) lines.push(name + " · " + r.current + " → " + next.current);
     if (r.maximum !== next.maximum) lines.push("Maximum " + name + " · " + r.maximum + " → " + next.maximum);
   }
   for (const id of new Set([...actor.active, ...after.active])) {

@@ -10,6 +10,10 @@ import { diceNames, show as formatValue, rollable, roll } from "./rolls.mjs";
 import { calculation, rollInputs } from "./calculations.mjs";
 import { markdown } from "./markdown.mjs";
 import { icon } from "./art.mjs";
+
+const sameList = (a, b) =>
+  Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+const showItems = (xs) => (xs.length ? xs.join(", ") : "None");
 import { resolve, applyProposal, instantiate } from "../src/resolver.mjs";
 import { mapDocument } from "../src/formula-fields.mjs";
 import { fileFormat, parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
@@ -318,6 +322,14 @@ function resolveRoll(stage, actor, selected, method) {
           .flatMap(([subject, change]) =>
             Object.entries(change?.changes ?? {}).map(([key, n]) => {
               const pool = subject.resources[key];
+              if (pool?.items) {
+                if (sameList(pool.items, n)) return "";
+                return (
+                  "<p>" +
+                  esc(model.defs[pool.ref].name + " · " + showItems(pool.items) + " → " + showItems(n)) +
+                  "</p>"
+                );
+              }
               const value = Array.isArray(n) ? n.length : n;
               return (
                 "<p>" +
@@ -427,6 +439,13 @@ function action(
     );
   for (const [id, value] of Object.entries(proposal.ownerProposal?.changes ?? {})) {
     const pool = actorFor().resources[id];
+    if (pool?.items) {
+      if (sameList(pool.items, value)) continue;
+      consequences.push(
+        `<p>${esc(defs[pool.ref].name + " · " + showItems(pool.items) + " → " + showItems(value))}</p>`,
+      );
+      continue;
+    }
     consequences.push(
       "<p>" +
         esc(
@@ -446,6 +465,14 @@ function action(
       );
   }
   for (const [id, value] of Object.entries(proposal.changes)) {
+    if (result.resources[id]?.items) {
+      const pool = result.resources[id];
+      if (sameList(pool.items, value)) continue;
+      consequences.push(
+        `<p>${esc(defs[pool.ref].name + " · " + showItems(pool.items) + " → " + showItems(value))}</p>`,
+      );
+      continue;
+    }
     if (result.resources[id]?.dice) {
       const pool = result.resources[id];
       consequences.push(`<p>${esc(defs[pool.ref].name)} · ${pool.current} → ${value.length}</p>`);

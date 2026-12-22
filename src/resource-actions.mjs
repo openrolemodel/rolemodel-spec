@@ -31,6 +31,15 @@ export function proposeOverride(doc, actor, key, value, reason = "") {
       ids.add(d.id);
       return { id: d.id, kind: "rolledDie", faces: d.faces, result: d.result };
     });
+  } else if (pool.items) {
+    if (
+      !Array.isArray(value) ||
+      !value.every((x) => typeof x === "string") ||
+      new Set(value).size !== value.length ||
+      value.length > (pool.maximum ?? Infinity)
+    )
+      throw new Error("Invalid set items");
+    value = [...value];
   } else if (typed(definitions[key].valueType, value) !== clamp(value, pool))
     throw new Error("Value outside the allowed range");
   return { changes: { [key]: value }, events: [], log: [], correction: { reason: String(reason) } };
@@ -152,7 +161,33 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
       continue;
     }
     if (change.operation === "clear") {
-      changes[key] = pool.dice ? [] : 0;
+      changes[key] = pool.dice || pool.items ? [] : 0;
+      continue;
+    }
+    if (pool.items) {
+      const beforeItems = changes[key] ?? pool.items;
+      const raw = evaluate(change.value, lookup);
+      if (change.operation === "set") {
+        const next = typed("set", raw);
+        if (!next.every((x) => typeof x === "string")) throw new Error("Expected string items");
+        if (pool.maximum !== null && next.length > pool.maximum)
+          throw new Error("Resource maximum exceeded");
+        changes[key] = [...next];
+      } else if (change.operation === "add") {
+        const add = Array.isArray(raw) ? raw : [raw];
+        if (!add.every((x) => typeof x === "string")) throw new Error("Expected string items");
+        const next = [...beforeItems];
+        for (const item of add) if (!next.includes(item)) next.push(item);
+        if (pool.maximum !== null && next.length > pool.maximum)
+          throw new Error("Resource maximum exceeded");
+        changes[key] = next;
+      } else if (change.operation === "subtract") {
+        const drop = Array.isArray(raw) ? raw : [raw];
+        if (!drop.every((x) => typeof x === "string")) throw new Error("Expected string items");
+        changes[key] = beforeItems.filter((x) => !drop.includes(x));
+      } else {
+        throw new Error("Unsupported set resource operation " + change.operation);
+      }
       continue;
     }
     if (pool.dice) throw new Error("Use a dice selection");
@@ -205,19 +240,36 @@ export function resourceForm(doc, actor, id) {
         ? prepareFields(use.resourceAction?.inputs ?? [], actor, defs)
         : [];
       const costs = Object.fromEntries(
-        Object.entries(c.costs ?? {}).map(([k, expr]) => [k, typed("number", evaluate(expr, read))]),
+        Object.entries(c.costs ?? {}).map(([k, expr]) => {
+          const pool = k.startsWith(ownerPrefix)
+            ? root.resources[k.slice(ownerPrefix.length)]
+            : actor.resources[k];
+          if (pool?.items) {
+            const raw = evaluate(expr, read);
+            const list = [...new Set(Array.isArray(raw) ? raw : [raw])];
+            if (!list.every((x) => typeof x === "string"))
+              throw new Error("Expected string item for " + (defs[pool.ref]?.name ?? k));
+            return [k, list];
+          }
+          return [k, typed("number", evaluate(expr, read))];
+        }),
       );
       const prices = Object.entries(costs).map(([k, val]) => {
         const pool = k.startsWith(ownerPrefix)
           ? root.resources[k.slice(ownerPrefix.length)]
           : actor.resources[k];
-        return { amount: val, name: defs[pool?.ref]?.name ?? k, remaining: pool?.current ?? 0 };
+        return {
+          amount: Array.isArray(val) ? val.join(", ") : val,
+          name: defs[pool?.ref]?.name ?? k,
+          remaining: pool?.current ?? 0,
+        };
       });
       const affordable = Object.entries(costs).every(([k, val]) => {
-        if (val < 0) return false;
         const pool = k.startsWith(ownerPrefix)
           ? root.resources[k.slice(ownerPrefix.length)]
           : actor.resources[k];
+        if (pool?.items) return Array.isArray(val) && val.every((x) => pool.items.includes(x));
+        if (val < 0) return false;
         return pool && !pool.dice && pool.current >= val;
       });
       return {
@@ -270,12 +322,19 @@ export function resourceForm(doc, actor, id) {
         } else if (!c.useInputs.length && c.participation !== "automatic" && selected[c.key] !== true)
           throw new Error("Invalid selection");
         for (const [costKey, costVal] of Object.entries(c.costs ?? {})) {
-          if (costVal < 0) throw new Error("Negative cost");
           const external = owner && costKey.startsWith(ownerPrefix);
           const targetKey = costKey.startsWith(ownerPrefix) ? costKey.slice(ownerPrefix.length) : costKey;
           const pool = (external ? root.resources : actor.resources)[targetKey];
           const targetMap = external ? ownerChanges : changes;
           if (!pool) throw new Error("Inactive resource: " + (defs[targetKey]?.name ?? targetKey));
+          if (pool.items) {
+            const before = targetMap[targetKey] ?? pool.items;
+            if (costVal.some((x) => !before.includes(x)))
+              throw new Error("Insufficient " + (defs[pool.ref]?.name ?? targetKey));
+            targetMap[targetKey] = before.filter((x) => !costVal.includes(x));
+            continue;
+          }
+          if (costVal < 0) throw new Error("Negative cost");
           const before = targetMap[targetKey] ?? pool.current;
           if (before < costVal) throw new Error("Insufficient " + (defs[pool.ref]?.name ?? targetKey));
           if (pool.dice) throw new Error("Use a dice selection");
@@ -290,6 +349,19 @@ export function resourceForm(doc, actor, id) {
             throw new Error("Expected a local numeric cost");
           for (const [k, n] of Object.entries(use.changes)) {
             const pool = actor.resources[k];
+            if (pool.items) {
+              const removed = pool.items.filter((x) => !n.includes(x));
+              const added = n.filter((x) => !pool.items.includes(x));
+              const current = changes[k] ?? pool.items;
+              if (removed.some((x) => !current.includes(x)))
+                throw new Error("Insufficient " + defs[pool.ref].name);
+              const next = current.filter((x) => !removed.includes(x));
+              for (const item of added) if (!next.includes(item)) next.push(item);
+              if (pool.maximum !== null && next.length > pool.maximum)
+                throw new Error("Exceeds maximum " + defs[pool.ref].name);
+              changes[k] = next;
+              continue;
+            }
             const next = (changes[k] ?? pool.current) + n - pool.current;
             if (next < 0) throw new Error("Insufficient " + defs[pool.ref].name);
             changes[k] = clamp(typed(defs[k].valueType, next), pool);

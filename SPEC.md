@@ -716,7 +716,7 @@ Phases run in this order:
 2. `add`, using `add`.
 3. `multiply`, using `multiply`.
 4. `bounds`, using `minimum` or `maximum`.
-5. `collection`, using `append`, `appendAll` or `remove`.
+5. `collection`, using `append`, `appendAll`, `remove` or `removeAll`.
 
 An operation used in the wrong phase is invalid. Within a phase, modifiers run
 by ascending priority and then source definition ID.
@@ -1037,6 +1037,21 @@ Deactivating a grant leaves its stored values dormant.
 granting definition and `hidden` suppresses the separate control.
 One operation can consume several pools. All its costs must be affordable.
 
+#### Set resources
+
+A resource whose `currentValueRef` has `valueType: "set"` tracks distinct
+string items. It MUST start `empty`, omit `capacityPolicy` and `dice`,
+and (when bounded) use an integer `maximumValueRef`; invalid contracts or
+stored non-string/duplicate items emit `resource.set`. Projections expose
+the items array as `items` and its length as `current` (so watched
+`increase`, `decrease`, `empty` and `full` events work on cardinality).
+Capability `gains` and `costs` accept a single string or a list of
+strings, unioning additions and removing spent items while enforcing any
+`maximum`. An event response targeting a set resource clears it to `[]`
+when `amount` is omitted, or adds a string/list when supplied. A
+`resourceAction` supports `add`, `subtract`, `set` and `clear` (not
+`restore`).
+
 ### Resource operations and corrections
 
 A granted capability with `resourceAction` appears beside the pool named
@@ -1151,8 +1166,9 @@ The reference proposal functions take a fourth argument for host decisions.
 A `roll` request expects an array of fresh ID and result pairs. A `keep` or
 `spend` request expects distinct IDs from the supplied dice. The host
 must reuse the same rolls when confirming. Resolution never rolls dice.
-`appendAll` appends a list's individual elements to another list. A
-`rolledDie` in a roll contributes its stored result each time.
+`appendAll` appends a list's individual elements to another list, and
+`removeAll` removes all elements contained in a collection (a no-op when
+empty). A `rolledDie` in a roll contributes its stored result each time.
 
 ### Addressable properties
 

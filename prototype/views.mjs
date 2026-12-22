@@ -292,7 +292,8 @@ function resourcePanel(result, defs, live, id, r, label) {
   const held = r.dice?.length
     ? `<div class="held-dice" aria-label="${esc(d.name)}">${r.dice.map(dieFace).join("")}<strong>Total ${r.dice.reduce((n, d) => n + d.result, 0)}</strong></div>`
     : "";
-  return `<div class="pool-heading"><h3>${explainable(d, `${owner ? owner + " · " : ""}${label} · ${r.current}${r.maximum === null ? "" : " / " + r.maximum}`, "pool", id)}</h3>${menu}</div>${r.maximum === null ? "" : `<progress max="${Math.max(1, r.maximum)}" value="${r.current}"></progress>`}${held}${controls ? `<div class="actions">${controls}</div>` : ""}`;
+  const items = r.items?.length ? `<p class="muted">${esc(r.items.join(", "))}</p>` : "";
+  return `<div class="pool-heading"><h3>${explainable(d, `${owner ? owner + " · " : ""}${label} · ${r.current}${r.maximum === null ? "" : " / " + r.maximum}`, "pool", id)}</h3>${menu}</div>${r.maximum === null ? "" : `<progress max="${Math.max(1, r.maximum)}" value="${r.current}"></progress>`}${held}${items}${controls ? `<div class="actions">${controls}</div>` : ""}`;
 }
 
 function mechanics(result, { defs, system }, live, items) {
@@ -344,13 +345,16 @@ function mechanics(result, { defs, system }, live, items) {
         const key = path.startsWith(prefix) ? path.slice(prefix.length) : path;
         return { path, key, actor, pool: actor.resources[key], amount };
       });
-      for (const { pool, amount, actor } of costs)
-        if (pool?.display === "primary" && !pool.dice)
+      for (const { pool, amount, actor } of costs) {
+        if (pool?.items && amount.length)
+          info.push("Costs " + amount.join(", ") + " (" + defs[pool.ref].name + ")");
+        else if (pool?.display === "primary" && !pool.dice)
           info.push(
             item && item.actor === actor
               ? defs[pool.ref].name + " " + pool.current + " remaining"
               : "Costs " + amount + " " + (amount === 1 ? label(defs[pool.ref]) : defs[pool.ref].name),
           );
+      }
       const adj = d.capability.roll?.adjustmentProperty;
       if (adj && c.properties?.[adj]?.value) {
         const labels = defs[d.capability.roll.ruleRef]?.adjustmentInput;

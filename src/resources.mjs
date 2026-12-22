@@ -64,7 +64,7 @@ export function recordResources(doc, result) {
     const local = child && !child.sharedValues?.includes(key);
     const holder = local ? child : doc.character.state;
     const values = local ? (child.state ??= {}) : holder.values;
-    values[key] = r.dice ? structuredClone(r.dice) : r.current;
+    values[key] = r.dice ? structuredClone(r.dice) : r.items ? [...r.items] : r.current;
     if (r.maximum !== null) (holder.capacities ??= {})[key] = r.maximum;
   }
 }

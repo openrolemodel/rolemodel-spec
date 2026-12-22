@@ -357,7 +357,7 @@ test("A player can keep the old or new face without changing a selected die's id
   }
 });
 
-const { resourceForm } = await import("../src/resource-actions.mjs");
+const { resourceForm, proposeOverride } = await import("../src/resource-actions.mjs");
 const { semanticValidate } = await import("../src/semantic.mjs");
 
 test("Resource form supports protocolRef, group exclusivity, required choices, inline costs and self gating", () => {
@@ -856,4 +856,331 @@ test("Roll stage affordability includes useRef costs and skips prepareFields whe
   assert.equal(pay.affordable, false);
   assert.equal(bad.affordable, false);
   assert.deepEqual(bad.useInputs, []);
+});
+
+test("removeAll removes multiple items in collection phase and rejects wrong phases", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.all", "value", { valueType: "list", default: ["a", "b", "c", "d"] });
+  define("spell.drop", "value", { valueType: "list", default: [] });
+  define("spell.set", "value", { valueType: "set", default: ["x", "y", "z"] });
+  owner.mechanics.push(
+    {
+      kind: "modify",
+      targetValueRef: "spell.all",
+      phase: "collection",
+      operation: "removeAll",
+      priority: 1,
+      value: reference("spell.drop"),
+    },
+    {
+      kind: "modify",
+      targetValueRef: "spell.set",
+      phase: "collection",
+      operation: "removeAll",
+      priority: 1,
+      value: literal(["x", "z"]),
+    },
+  );
+  let result = resolve(validate(doc));
+  assert.deepEqual(result.values["spell.all"], ["a", "b", "c", "d"]);
+  assert.deepEqual(result.values["spell.set"], ["y"]);
+  doc.character.state.values["spell.drop"] = ["b", "d"];
+  result = resolve(validate(doc));
+  assert.deepEqual(result.values["spell.all"], ["a", "c"]);
+
+  owner.mechanics.push({
+    kind: "modify",
+    targetValueRef: "spell.all",
+    phase: "add",
+    operation: "removeAll",
+    priority: 1,
+    value: literal(["a"]),
+  });
+  assert(semanticValidate(doc).errors.map((e) => e.code).includes("modifier.phaseOperation"));
+});
+
+test("Set resources support gains, costs, events, watched transitions, resource actions, rolls and overrides", () => {
+  const { doc, defs, owner, define, event } = setup();
+  define("spell.tags.val", "value", { valueType: "set" });
+  define("spell.tags", "resource", {
+    resource: { currentValueRef: "spell.tags.val", initial: "empty" },
+    on: [
+      { eventRef: "spell.resetTags", resourceRef: "spell.tags" },
+      { eventRef: "spell.markTag", resourceRef: "spell.tags", amount: literal("marked") },
+    ],
+  });
+  define("spell.bounded.val", "value", { valueType: "set" });
+  define("spell.bounded.max", "value", { valueType: "integer", default: 2 });
+  define("spell.bounded", "resource", {
+    resource: {
+      currentValueRef: "spell.bounded.val",
+      maximumValueRef: "spell.bounded.max",
+      initial: "empty",
+    },
+    on: [{ eventRef: "spell.resetBounded", resourceRef: "spell.bounded" }],
+  });
+  define("spell.resetTags", "event");
+  define("spell.markTag", "event");
+  define("spell.resetBounded", "event");
+  define("spell.wInc", "event", { watch: { resourceRef: "spell.bounded", change: "increase" } });
+  define("spell.wDec", "event", { watch: { resourceRef: "spell.bounded", change: "decrease" } });
+  define("spell.wFull", "event", { watch: { resourceRef: "spell.bounded", change: "full" } });
+  define("spell.wEmpty", "event", { watch: { resourceRef: "spell.bounded", change: "empty" } });
+  define("spell.gainOne", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      gains: { "spell.tags.val": literal("fire"), "spell.bounded.val": literal("alpha") },
+    },
+  });
+  define("spell.gainMany", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      gains: {
+        "spell.tags.val": literal(["fire", "ice"]),
+        "spell.bounded.val": literal(["alpha", "beta"]),
+      },
+    },
+  });
+  define("spell.gainThird", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      gains: { "spell.bounded.val": literal("gamma") },
+    },
+  });
+  define("spell.spendTag", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      costs: { "spell.tags.val": literal("ice") },
+    },
+  });
+  define("spell.useSet", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      costs: { "spell.tags.val": literal("fire") },
+    },
+  });
+  define("spell.manageSet", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      resourceAction: {
+        resourceRef: "spell.tags",
+        inputs: [
+          { id: "mode", name: "Mode", type: "enum", options: ["add", "sub", "set", "clear"] },
+        ],
+        changes: [
+          {
+            resourceRef: "spell.tags",
+            operation: "add",
+            condition: {
+              kind: "operator",
+              operator: "equal",
+              args: [reference("rolemodel.context.operation.mode"), literal("add")],
+            },
+            value: literal(["earth", "fire"]),
+          },
+          {
+            resourceRef: "spell.tags",
+            operation: "subtract",
+            condition: {
+              kind: "operator",
+              operator: "equal",
+              args: [reference("rolemodel.context.operation.mode"), literal("sub")],
+            },
+            value: literal("fire"),
+          },
+          {
+            resourceRef: "spell.tags",
+            operation: "set",
+            condition: {
+              kind: "operator",
+              operator: "equal",
+              args: [reference("rolemodel.context.operation.mode"), literal("set")],
+            },
+            value: literal(["wind"]),
+          },
+          {
+            resourceRef: "spell.tags",
+            operation: "clear",
+            condition: {
+              kind: "operator",
+              operator: "equal",
+              args: [reference("rolemodel.context.operation.mode"), literal("clear")],
+            },
+          },
+        ],
+      },
+    },
+  });
+  define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.rollRule", "rollRule", { outcomes: [{ id: "hit", name: "Hit" }] });
+  defs["dusk.flare"].propertyRefs = { dmg: "spell.dmg" };
+  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare", ruleRef: "spell.rollRule" };
+  owner.contributions = [
+    {
+      id: "withUse",
+      actionRef: "dusk.flare",
+      stage: "beforeRoll",
+      participation: "optional",
+      useRef: "spell.useSet",
+      bonus: literal(2),
+    },
+    {
+      id: "withCost",
+      actionRef: "dusk.flare",
+      stage: "beforeRoll",
+      participation: "optional",
+      costs: { "spell.tags.val": literal("marked") },
+      bonus: literal(1),
+    },
+  ];
+  owner.mechanics.push(
+    ...[
+      "spell.tags",
+      "spell.bounded",
+      "spell.wInc",
+      "spell.wDec",
+      "spell.wFull",
+      "spell.wEmpty",
+      "spell.gainOne",
+      "spell.gainMany",
+      "spell.gainThird",
+      "spell.spendTag",
+      "spell.useSet",
+      "spell.manageSet",
+    ].map((definitionRef) => ({ kind: "grant", definitionRef })),
+  );
+
+  // Initialization
+  let r0 = resolve(validate(doc));
+  assert.deepEqual(r0.resources["spell.tags.val"].items, []);
+  assert.equal(r0.resources["spell.tags.val"].current, 0);
+  assert.equal(r0.resources["spell.tags.val"].maximum, null);
+  assert.deepEqual(r0.resources["spell.bounded.val"].items, []);
+  assert.equal(r0.resources["spell.bounded.val"].maximum, 2);
+  assert.equal(r0.capabilities["spell.spendTag"].available, false);
+
+  // Gains (single, list, deduplication, maximum enforcement)
+  let work = applyProposal(doc, r0, proposeUse(doc, r0, "spell.gainOne"));
+  let r1 = resolve(work);
+  assert.deepEqual(r1.resources["spell.tags.val"].items, ["fire"]);
+  assert.deepEqual(r1.resources["spell.bounded.val"].items, ["alpha"]);
+  const gainManyProp = proposeUse(work, r1, "spell.gainMany");
+  assert(gainManyProp.events.includes("spell.wInc"));
+  assert(gainManyProp.events.includes("spell.wFull"));
+  work = applyProposal(work, r1, gainManyProp);
+  let r2 = resolve(work);
+  assert.deepEqual(r2.resources["spell.tags.val"].items, ["fire", "ice"]);
+  assert.deepEqual(r2.resources["spell.bounded.val"].items, ["alpha", "beta"]);
+  assert.equal(r2.capabilities["spell.gainThird"].available, false);
+
+  // Cost removes item; event adds string; event reset clears to []
+  work = applyProposal(work, r2, proposeUse(work, r2, "spell.spendTag"));
+  let r3 = resolve(work);
+  assert.deepEqual(r3.resources["spell.tags.val"].items, ["fire"]);
+  assert.equal(r3.capabilities["spell.spendTag"].available, false);
+  work = applyProposal(work, r3, proposeEvent(work, r3, "spell.markTag"));
+  let r4 = resolve(work);
+  assert.deepEqual(r4.resources["spell.tags.val"].items, ["fire", "marked"]);
+
+  // Roll startOperation with set-resource useRef and contribution.costs
+  const op = startOperation(work, r4, "dusk.flare");
+  const withUse = op.choices.find((c) => c.id === "withUse");
+  const withCost = op.choices.find((c) => c.id === "withCost");
+  assert.equal(withUse.affordable, true);
+  assert.equal(withCost.affordable, true);
+  assert.equal(withCost.prices[0].amount, "marked");
+  const rolled = op
+    .advance({ [withUse.key]: true, [withCost.key]: true }, () => 0.5)
+    .advance()
+    .advance();
+  work = applyProposal(work, r4, rolled.preview().propose());
+  assert.deepEqual(resolve(work).resources["spell.tags.val"].items, []);
+
+  // resourceAction add/subtract/set/clear
+  let act = (mode) => {
+    const cur = resolve(work);
+    const form = resourceForm(work, cur, "spell.manageSet");
+    work = applyProposal(work, cur, form.preview({ mode }).proposal);
+    return resolve(work).resources["spell.tags.val"].items;
+  };
+  assert.deepEqual(act("add"), ["earth", "fire"]);
+  assert.deepEqual(act("sub"), ["earth"]);
+  assert.deepEqual(act("set"), ["wind"]);
+  assert.deepEqual(act("clear"), []);
+
+  // Watched decrease & empty on reset
+  const curBounded = resolve(work);
+  const resetProp = proposeEvent(work, curBounded, "spell.resetBounded");
+  assert(resetProp.events.includes("spell.wDec"));
+  assert(resetProp.events.includes("spell.wEmpty"));
+  work = applyProposal(work, curBounded, resetProp);
+  assert.deepEqual(resolve(work).resources["spell.bounded.val"].items, []);
+
+  // proposeChange & proposeOverride
+  let rc = resolve(work);
+  work = applyProposal(work, rc, proposeChange(work, rc, { changes: { "spell.tags.val": ["a", "b"] } }));
+  rc = resolve(work);
+  assert.deepEqual(rc.resources["spell.tags.val"].items, ["a", "b"]);
+  assert.throws(() => proposeChange(work, rc, { changes: { "spell.tags.val": ["a", "a"] } }));
+  assert.throws(() => proposeChange(work, rc, { changes: { "spell.bounded.val": ["a", "b", "c"] } }));
+  work = applyProposal(work, rc, proposeOverride(work, rc, "spell.tags.val", ["z"]));
+  assert.deepEqual(resolve(work).resources["spell.tags.val"].items, ["z"]);
+  assert.throws(() => proposeOverride(work, resolve(work), "spell.tags.val", [1]));
+
+  // Event reset clears tags
+  work = applyProposal(work, resolve(work), proposeEvent(work, resolve(work), "spell.resetTags"));
+  assert.deepEqual(resolve(work).resources["spell.tags.val"].items, []);
+  void event;
+});
+
+test("Semantic validation rejects invalid set resource definitions, states and restore actions", () => {
+  function codes(mutate) {
+    const { doc, define } = setup();
+    define("spell.s.val", "value", { valueType: "set" });
+    define("spell.s.max", "value", { valueType: "integer", default: 2 });
+    define("spell.s", "resource", {
+      resource: { currentValueRef: "spell.s.val", initial: "empty" },
+    });
+    mutate({ doc, define });
+    return semanticValidate(doc).errors.map((e) => e.code);
+  }
+  assert(
+    codes(({ doc }) => {
+      doc.rules.definitions["dusk.system"].definitions["spell.s"].resource.initial = "maximum";
+    }).includes("resource.set"),
+  );
+  assert(
+    codes(({ doc }) => {
+      doc.rules.definitions["dusk.system"].definitions["spell.s"].resource.capacityPolicy = "spent";
+    }).includes("resource.set"),
+  );
+  assert(
+    codes(({ doc }) => {
+      doc.character.state.values["spell.s.val"] = ["a", "a"];
+    }).includes("resource.set"),
+  );
+  assert(
+    codes(({ doc }) => {
+      doc.character.state.values["spell.s.val"] = [42];
+    }).includes("resource.set"),
+  );
+  assert(
+    codes(({ doc, define }) => {
+      define("spell.s.badMax", "value", { valueType: "number", default: 2 });
+      doc.rules.definitions["dusk.system"].definitions["spell.s"].resource.maximumValueRef = "spell.s.badMax";
+    }).includes("resource.type"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.restoreSet", "capability", {
+        capability: {
+          activation: "dusk.invoke",
+          resourceAction: {
+            resourceRef: "spell.s",
+            changes: [{ resourceRef: "spell.s", operation: "restore" }],
+          },
+        },
+      });
+    }).includes("action.amount"),
+  );
 });

@@ -65,7 +65,7 @@ function calculations(defs, inputs, context, mechanics, blocked, capacities, sub
           : initial.has(id)
             ? initial.get(id).initial === "maximum"
               ? read(initial.get(id).maximumValueRef)
-              : initial.get(id).dice
+              : initial.get(id).dice || d.valueType === "set"
                 ? []
                 : 0
             : d?.default;
@@ -82,7 +82,7 @@ function calculations(defs, inputs, context, mechanics, blocked, capacities, sub
       }
       if (base === undefined) throw new Error("Missing value " + id);
       const pool = initial.get(id);
-      if (pool?.maximumValueRef && !pool.dice && explicit)
+      if (pool?.maximumValueRef && !pool.dice && d.valueType !== "set" && explicit)
         base = adjustedCurrent(
           base,
           capacities[id],
@@ -483,7 +483,13 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       const maximum = m.maximumValueRef ? typed("number", read(m.maximumValueRef)) : null;
       if (maximum < 0) throw new Error("Negative resource maximum");
       const dice = m.dice ? typed("list", read(m.currentValueRef)) : undefined;
-      const current = dice ? dice.length : typed("number", read(m.currentValueRef));
+      const items =
+        !dice && defs[m.currentValueRef].valueType === "set"
+          ? typed("set", read(m.currentValueRef))
+          : undefined;
+      if (items && !items.every((x) => typeof x === "string"))
+        throw new Error("Set resources require string elements");
+      const current = dice ? dice.length : items ? items.length : typed("number", read(m.currentValueRef));
       resources[m.currentValueRef] = {
         maximum,
         current,
@@ -492,6 +498,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
           faces: typed("integer", read(m.dice.facesRef)),
           minimum: m.dice.minimumRef ? typed("integer", read(m.dice.minimumRef)) : 1,
         }),
+        ...(items && { items }),
         ref: m.resourceRef,
         maximumValueRef: m.maximumValueRef,
         display: m.display ?? "primary",
