@@ -332,7 +332,7 @@ function mechanics(result, { defs, system }, live, items) {
         (hook?.actionRef ? defs[hook.actionRef]?.name : hook?.protocolRef ? defs[hook.protocolRef]?.name : undefined);
       const { activation } = c;
       const owners = (result.grantedBy[id] ?? [])
-        .filter((k) => k !== system.id)
+        .filter((k) => k !== system.id && !defs[k].presentation?.hidden && !(item && defs[k].kind === "protocol"))
         .map((k) => defs[k].name)
         .filter((n) => n !== d.name);
       const info = [...owners.filter((n) => n !== item?.d.name), triggerLabel];

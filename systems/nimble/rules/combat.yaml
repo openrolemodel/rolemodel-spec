@@ -6,9 +6,22 @@ protocol nimble.protocol.weapon:
 protocol nimble.protocol.meleeWeapon:
   name: MeleeWeapon
   conformsTo: [nimble.protocol.weapon]
+  grants:
+    - definitionRef: nimble.weapon.meleeCombat
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+    - definitionRef: nimble.weapon.attack
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+    - definitionRef: nimble.weapon.opportunityAttack
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
 protocol nimble.protocol.rangedWeapon:
   name: RangedWeapon
   conformsTo: [nimble.protocol.weapon]
+  grants:
+    - nimble.weapon.ammo
+    - definitionRef: nimble.weapon.rangedCombat
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+    - definitionRef: nimble.weapon.rangedAttack
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
 protocol nimble.protocol.twoHanded:
   name: TwoHanded
   modify:
@@ -17,14 +30,29 @@ protocol nimble.protocol.twoHanded:
       operation: set
       priority: 1
       value: 2
-protocol nimble.protocol.axe:
-  name: Axe
+    - targetValueRef: nimble.inventory.slotsRequired
+      phase: replace
+      operation: set
+      priority: 1
+      value: 2
 protocol nimble.protocol.light:
   name: Light
 protocol nimble.protocol.vicious:
   name: Vicious
 protocol nimble.protocol.thrown:
   name: Thrown
+  grants:
+    - nimble.weapon.thrown.supply
+    - definitionRef: nimble.weapon.rangedCombat
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+    - definitionRef: nimble.weapon.throw
+      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+  modify:
+    - targetValueRef: nimble.weapon.available
+      phase: replace
+      operation: set
+      priority: 1
+      value: "=nimble.weapon.thrown.supply.current > 0"
 
 protocol nimble.protocol.attack:
   name: Attack
@@ -238,3 +266,288 @@ capability nimble.action.unarmedOpportunity:
     adjustmentProperty: netAdvantage
     label: Strike
     ruleRef: nimble.roll.unarmed
+
+# Shared weapon specs, combat helpers, supply pools and attack capabilities.
+value nimble.weapon.die:
+  name: Weapon die
+  valueType: dice
+  presentation: { hidden: true }
+value nimble.weapon.defaultStats:
+  name: Default attack stats
+  valueType: list
+  presentation: { hidden: true }
+value nimble.weapon.reach:
+  name: Reach
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.weapon.range:
+  name: Range
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.thrownRange:
+  name: Range
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.available:
+  name: Weapon available
+  valueType: boolean
+  default: true
+  presentation: { hidden: true }
+
+value nimble.weapon.melee.allowedAttackStats:
+  name: Allowed attack stats
+  valueType: list
+  presentation: { hidden: true }
+value nimble.weapon.melee.attackStat:
+  name: Attack stat
+  valueType: enum
+  selectFromRef: nimble.weapon.melee.allowedAttackStats
+  presentation: { hidden: true }
+value nimble.weapon.melee.bonus:
+  name: Damage bonus
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.melee.damage:
+  name: Damage
+  valueType: list
+  presentation: { hidden: true }
+value nimble.weapon.melee.actionCost:
+  name: Action cost
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.weapon.attack.adjustment:
+  name: Rushed attack
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.opportunity.adjustment:
+  name: Opportunity attack
+  valueType: integer
+  default: -1
+  presentation: { hidden: true }
+
+value nimble.weapon.ranged.allowedAttackStats:
+  name: Allowed attack stats
+  valueType: list
+  presentation: { hidden: true }
+value nimble.weapon.ranged.attackStat:
+  name: Attack stat
+  valueType: enum
+  selectFromRef: nimble.weapon.ranged.allowedAttackStats
+  presentation: { hidden: true }
+value nimble.weapon.ranged.bonus:
+  name: Damage bonus
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.ranged.damage:
+  name: Damage
+  valueType: list
+  presentation: { hidden: true }
+value nimble.weapon.ranged.actionCost:
+  name: Action cost
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.weapon.ranged.adjustment:
+  name: Rushed attack
+  valueType: integer
+  presentation: { hidden: true }
+
+feature nimble.weapon.meleeCombat:
+  name: Melee weapon combat
+  presentation: { hidden: true }
+  derive:
+    nimble.weapon.melee.allowedAttackStats: =nimble.weapon.defaultStats
+    nimble.weapon.melee.bonus:
+      kind: lookup
+      input: =nimble.weapon.melee.attackStat
+      cases:
+        STR: =rolemodel.context.owner.nimble.stat.STR
+        DEX: =rolemodel.context.owner.nimble.stat.DEX
+        INT: =rolemodel.context.owner.nimble.stat.INT
+        WIL: =rolemodel.context.owner.nimble.stat.WIL
+    nimble.weapon.melee.damage:
+      kind: operator
+      operator: list
+      args:
+        - kind: operator
+          operator: addDiceModifier
+          args:
+            - =nimble.weapon.die
+            - =nimble.weapon.melee.bonus
+    nimble.weapon.attack.adjustment: =0 - rolemodel.context.owner.nimble.attacks.current
+
+feature nimble.weapon.rangedCombat:
+  name: Ranged weapon combat
+  presentation: { hidden: true }
+  derive:
+    nimble.weapon.ranged.allowedAttackStats: =nimble.weapon.defaultStats
+    nimble.weapon.ranged.bonus:
+      kind: lookup
+      input: =nimble.weapon.ranged.attackStat
+      cases:
+        STR: =rolemodel.context.owner.nimble.stat.STR
+        DEX: =rolemodel.context.owner.nimble.stat.DEX
+        INT: =rolemodel.context.owner.nimble.stat.INT
+        WIL: =rolemodel.context.owner.nimble.stat.WIL
+    nimble.weapon.ranged.damage:
+      kind: operator
+      operator: list
+      args:
+        - kind: operator
+          operator: addDiceModifier
+          args:
+            - =nimble.weapon.die
+            - =nimble.weapon.ranged.bonus
+    nimble.weapon.ranged.adjustment: =0 - rolemodel.context.owner.nimble.attacks.current
+
+value nimble.weapon.ammo.current:
+  name: Ammunition
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.ammo.maximum:
+  name: Maximum ammunition
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.weapon.ammo:
+  name: Ammunition
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.weapon.ammo.current
+    maximumValueRef: nimble.weapon.ammo.maximum
+    initial: maximum
+    display: primary
+  grants: [nimble.weapon.ammo.restock]
+capability nimble.weapon.ammo.restock:
+  name: Restock
+  activation: nimble.activation.spend
+  availability: =nimble.weapon.ammo.current < nimble.weapon.ammo.maximum
+  resourceRef: nimble.weapon.ammo
+  inputs:
+    amount: { type: integer, name: Amount to add, minimum: 1 }
+  changes:
+    - { resourceRef: nimble.weapon.ammo, operation: add, value: =amount }
+
+value nimble.weapon.thrown.supply.current:
+  name: Thrown weapon
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.weapon.thrown.supply.maximum:
+  name: Maximum thrown weapon
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+resource nimble.weapon.thrown.supply:
+  name: Thrown weapon
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.weapon.thrown.supply.current
+    maximumValueRef: nimble.weapon.thrown.supply.maximum
+    initial: maximum
+    display: primary
+  grants: [nimble.weapon.thrown.supply.recover]
+capability nimble.weapon.thrown.supply.recover:
+  name: Recover
+  activation: nimble.activation.spend
+  availability: =nimble.weapon.thrown.supply.current < nimble.weapon.thrown.supply.maximum
+  resourceRef: nimble.weapon.thrown.supply
+  changes:
+    - { resourceRef: nimble.weapon.thrown.supply, operation: add, value: 1 }
+
+capability nimble.weapon.attack:
+  name: Attack
+  activation: nimble.activation.action
+  conformsTo:
+    - nimble.protocol.meleeAttack
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.priced
+    - nimble.protocol.turnAttack
+  availability: =nimble.weapon.available
+  propertyRefs:
+    netAdvantage: nimble.weapon.attack.adjustment
+    attackStat: nimble.weapon.melee.attackStat
+    allowedAttackStats: nimble.weapon.melee.allowedAttackStats
+    damage: nimble.weapon.melee.damage
+    bonus: nimble.weapon.melee.bonus
+    distance: nimble.weapon.reach
+    actionCost: nimble.weapon.melee.actionCost
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Attack
+    ruleRef: nimble.roll.attack
+
+capability nimble.weapon.opportunityAttack:
+  name: Opportunity Attack
+  activation: nimble.activation.reaction
+  trigger: An adjacent enemy willingly moves away.
+  conformsTo:
+    - nimble.protocol.meleeAttack
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.priced
+    - nimble.protocol.offTurn
+  availability: =nimble.weapon.available
+  costs:
+    rolemodel.context.owner.nimble.opportunity.current: 1
+  propertyRefs:
+    netAdvantage: nimble.weapon.opportunity.adjustment
+    attackStat: nimble.weapon.melee.attackStat
+    allowedAttackStats: nimble.weapon.melee.allowedAttackStats
+    damage: nimble.weapon.melee.damage
+    bonus: nimble.weapon.melee.bonus
+    distance: nimble.weapon.reach
+    actionCost: nimble.weapon.melee.actionCost
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Opportunity Attack
+    ruleRef: nimble.roll.attack
+
+capability nimble.weapon.rangedAttack:
+  name: Attack
+  activation: nimble.activation.action
+  conformsTo:
+    - nimble.protocol.attack
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.priced
+    - nimble.protocol.turnAttack
+  costs:
+    nimble.weapon.ammo.current: 1
+  propertyRefs:
+    netAdvantage: nimble.weapon.ranged.adjustment
+    attackStat: nimble.weapon.ranged.attackStat
+    allowedAttackStats: nimble.weapon.ranged.allowedAttackStats
+    damage: nimble.weapon.ranged.damage
+    bonus: nimble.weapon.ranged.bonus
+    distance: nimble.weapon.range
+    actionCost: nimble.weapon.ranged.actionCost
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Attack
+    ruleRef: nimble.roll.attack
+
+capability nimble.weapon.throw:
+  name: Throw
+  activation: nimble.activation.action
+  conformsTo:
+    - nimble.protocol.attack
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.priced
+    - nimble.protocol.turnAttack
+  costs:
+    nimble.weapon.thrown.supply.current: 1
+  propertyRefs:
+    netAdvantage: nimble.weapon.ranged.adjustment
+    attackStat: nimble.weapon.ranged.attackStat
+    allowedAttackStats: nimble.weapon.ranged.allowedAttackStats
+    damage: nimble.weapon.ranged.damage
+    bonus: nimble.weapon.ranged.bonus
+    distance: nimble.weapon.thrownRange
+    actionCost: nimble.weapon.ranged.actionCost
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Throw
+    ruleRef: nimble.roll.attack

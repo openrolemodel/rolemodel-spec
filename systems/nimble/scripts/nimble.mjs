@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { rolemodel } from "../rolemodel.mjs";
-import { defineWeapons } from "./weapons.mjs";
 const { compileSource } = await rolemodel("src/authoring.mjs");
 const { parseYaml } = await rolemodel("src/documents.mjs");
 const ruleSource = (name) => readFileSync(new URL("../rules/" + name + ".yaml", import.meta.url), "utf8");
@@ -459,20 +458,12 @@ export function compileSystem(books) {
       },
     ],
   };
-  const weapons = defineWeapons({
-    define,
-    core,
-    stats,
-    statId,
-    slug,
-    ref,
-    lit,
-    op,
-    derive,
-    grant,
-    pool,
-    value,
-  });
+  Object.assign(definitions, compileSource(ruleSource("weapons"), { definitions, aliases }).definitions);
+  const weapons = new Map(
+    Object.values(definitions)
+      .filter((d) => d.kind === "type" && d.id.startsWith("nimble.weapon."))
+      .map((d) => [d.name === "Javelins" ? "Javelins (4)" : d.name, d.id]),
+  );
   for (const hero of books.classes) {
     const id = "nimble.hero." + slug(hero.name);
     pins[id] = "1.0";

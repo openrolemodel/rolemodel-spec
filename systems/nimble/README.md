@@ -42,7 +42,8 @@ before replacing a saved character.
 The hand-authored core rules live under `rules/` as YAML modules:
 [core.yaml](rules/core.yaml), [hero.yaml](rules/hero.yaml),
 [health.yaml](rules/health.yaml), [actions.yaml](rules/actions.yaml),
-[combat.yaml](rules/combat.yaml), [equipment.yaml](rules/equipment.yaml),
+[combat.yaml](rules/combat.yaml), [weapons.yaml](rules/weapons.yaml),
+[equipment.yaml](rules/equipment.yaml),
 [monster.yaml](rules/monster.yaml), [berserker.yaml](rules/berserker.yaml),
 [class-features.yaml](rules/class-features.yaml),
 and fixed trait data in [traits.yaml](rules/traits.yaml). Both imports compile
@@ -186,7 +187,7 @@ with a collection modifier, or replace the list to require another stat.
 Damage uses the owner's effective score for the selected stat. The choice
 lasts for one use. The bundled weapons retain their original defaults.
 
-[Combat rules](rules/combat.yaml) and [weapon definitions](scripts/weapons.mjs)
+[Combat rules](rules/combat.yaml) and [weapon definitions](rules/weapons.yaml)
 encode the Core Rules weapon tables
 for the nine starting weapon types and the Rapier. The item conforms to Equippable and a
 weapon protocol. Its granted capability conforms to Attack and DealsDamage.

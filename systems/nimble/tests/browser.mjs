@@ -550,21 +550,21 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   });
   const stock = page.locator(".equipment-item").filter({ hasText: "Javelins" });
   for (const submit of ["Cancel", "Apply"]) {
-    assert.match(await stock.innerText(), /Javelins · 4 \/ 4/);
+    assert.match(await stock.innerText(), /Ammunition · 4 \/ 4/);
     await click("Attack · Javelins");
     await page.getByLabel("Rolling method", { exact: true }).selectOption("manual");
     await click("Roll 1d6");
     await field("face").fill("1");
     await click("Confirm results");
-    await page.locator("dialog").getByText("Javelins · 4 → 3").waitFor();
+    await page.locator("dialog").getByText("Ammunition · 4 → 3").waitFor();
     await click(submit);
   }
-  assert.match(await stock.innerText(), /Javelins · 3 \/ 4/);
+  assert.match(await stock.innerText(), /Ammunition · 3 \/ 4/);
   await click("Unequip Javelins");
-  await click("Restock javelins");
+  await click("Restock");
   await confirmResource();
-  assert.match(await stock.innerText(), /Javelins · 4 \/ 4/);
-  await page.getByLabel("Javelins options").click();
+  assert.match(await stock.innerText(), /Ammunition · 4 \/ 4/);
+  await page.getByLabel("Ammunition options").click();
   await click("Override value…");
   await page.getByLabel("New value").fill("0");
   await click("Override");
@@ -621,7 +621,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
     {
       kind: "modify",
       attached: true,
-      definitionRef: "nimble.weapon.battleaxe.attack",
+      definitionRef: "nimble.weapon.attack",
       property: "allowedAttackStats",
       phase: "collection",
       operation: "append",
@@ -713,7 +713,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   equipped.rules.definitions["nimble.hero"].contributions = heroContributions;
 
   // An independently rollable property keeps its control.
-  delete equipped.rules.definitions["nimble.weapon.battleaxe.attack"].capability.roll;
+  delete equipped.rules.definitions["nimble.weapon.attack"].capability.roll;
   equipped.document.id = "hero.standalone";
   weapon.links["nimble.heldBy"] = equipped.document.id;
   await page.locator("#import").setInputFiles({

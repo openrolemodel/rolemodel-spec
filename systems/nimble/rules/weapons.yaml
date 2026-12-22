@@ -1,0 +1,129 @@
+# Core Rules weapon tables. Weapon protocols supply Carry, Equip, Attack, Opportunity Attack, Throw and supplies.
+sourceRef: nimble.book.core
+aliases:
+  Portable: nimble.protocol.portable
+  Handheld: nimble.protocol.handheld
+  MeleeWeapon: nimble.protocol.meleeWeapon
+  RangedWeapon: nimble.protocol.rangedWeapon
+  TwoHanded: nimble.protocol.twoHanded
+  Thrown: nimble.protocol.thrown
+  Light: nimble.protocol.light
+  Vicious: nimble.protocol.vicious
+
+equipment nimble.weapon.battleaxe:
+  name: Battleaxe
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon, TwoHanded]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: Two-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 10, label: Slashing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+
+equipment nimble.weapon.rapier:
+  name: Rapier
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 2, faces: 4, label: Piercing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+
+equipment nimble.weapon.dagger:
+  name: Dagger
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon, Light, Thrown]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed · Light · Thrown 4 }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Piercing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.thrownRange: 4
+
+equipment nimble.weapon.handaxe:
+  name: Hand Axe
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon, Thrown]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed · Thrown 4 }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Slashing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.thrownRange: 4
+
+equipment nimble.weapon.mace:
+  name: Mace
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Bludgeoning } }
+    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+
+equipment nimble.weapon.staff:
+  name: Staff
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon, TwoHanded]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: Two-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 8, label: Bludgeoning } }
+    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+
+equipment nimble.weapon.sickle:
+  name: Sickle
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, MeleeWeapon, Vicious]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed · Vicious }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Slashing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+
+equipment nimble.weapon.sling:
+  name: Sling
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, RangedWeapon, Vicious, TwoHanded]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: Two-handed · Vicious }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Bludgeoning } }
+    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.range: 12
+    nimble.weapon.ammo.maximum: 20
+
+equipment nimble.weapon.javelins:
+  name: Javelins
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, RangedWeapon]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: One-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Piercing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.range: 8
+    nimble.weapon.ammo.maximum: 4
+
+equipment nimble.weapon.shortbow:
+  name: Shortbow
+  mechanicTypeRef: nimble.equipment
+  conformsTo: [Portable, Handheld, RangedWeapon, TwoHanded]
+  propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
+  presentation: { summary: Two-handed }
+  automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
+  derive:
+    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Piercing } }
+    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.range: 12
+    nimble.weapon.ammo.maximum: 20
