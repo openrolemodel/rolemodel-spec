@@ -1,0 +1,240 @@
+# Core Rules weapon protocols, roll plans, attack/unarmed rules.
+sourceRef: nimble.book.core
+
+protocol nimble.protocol.weapon:
+  name: Weapon
+protocol nimble.protocol.meleeWeapon:
+  name: MeleeWeapon
+  conformsTo: [nimble.protocol.weapon]
+protocol nimble.protocol.rangedWeapon:
+  name: RangedWeapon
+  conformsTo: [nimble.protocol.weapon]
+protocol nimble.protocol.twoHanded:
+  name: TwoHanded
+  modify:
+    - targetValueRef: nimble.handsRequired
+      phase: replace
+      operation: set
+      priority: 1
+      value: 2
+protocol nimble.protocol.axe:
+  name: Axe
+protocol nimble.protocol.light:
+  name: Light
+protocol nimble.protocol.vicious:
+  name: Vicious
+protocol nimble.protocol.thrown:
+  name: Thrown
+
+protocol nimble.protocol.attack:
+  name: Attack
+  appliesTo: capability
+  properties:
+    actionCost: { type: value, valueType: integer }
+    distance: { type: value, valueType: integer }
+protocol nimble.protocol.meleeAttack:
+  name: MeleeAttack
+  conformsTo: [nimble.protocol.attack]
+protocol nimble.protocol.dealsDamage:
+  name: DealsDamage
+  appliesTo: capability
+  properties:
+    damage: { type: value, valueType: list }
+
+protocol nimble.protocol.unarmed:
+  name: Unarmed strike
+  appliesTo: capability
+  contributions:
+    - id: fixed
+      name: Unarmed damage
+      protocolRef: nimble.protocol.unarmed
+      stage: afterOutcome
+      participation: automatic
+      condition: '=rolemodel.context.roll.outcome == "hit"'
+      bonus: =rolemodel.context.property.onHit - rolemodel.context.roll.primary.result
+
+rollPlan nimble.plan.advantage:
+  name: Advantage and disadvantage
+  steps:
+    - operation: addDice
+      group: base
+      count: =max(0, rolemodel.context.roll.adjustment) + max(0, 0 - rolemodel.context.roll.adjustment)
+    - operation: drop
+      group: base
+      orderBy: result
+      count: =max(0, rolemodel.context.roll.adjustment)
+    - operation: drop
+      group: base
+      orderBy: result
+      descending: true
+      count: =max(0, 0 - rolemodel.context.roll.adjustment)
+
+selection nimble.selection.primary:
+  name: Primary
+  selection:
+    where: { group: base, kept: true }
+    orderBy: position
+    count: 1
+
+event nimble.event.hit:
+  name: Hit
+  presentation: { hidden: true }
+event nimble.event.miss:
+  name: Miss
+  presentation: { hidden: true }
+event nimble.event.critical:
+  name: Critical hit
+  presentation: { hidden: true }
+
+rollRule nimble.roll.attack:
+  name: Attack result
+  planRef: nimble.plan.advantage
+  groups: [base]
+  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+  bindings:
+    - { id: primary, selectionRef: nimble.selection.primary }
+  outcomes:
+    - id: miss
+      name: Miss
+      when: =rolemodel.context.roll.primary.result == 1
+      zero: true
+      emits: [nimble.event.miss]
+    - id: critical
+      name: Critical hit
+      when: =rolemodel.context.roll.primary.result == rolemodel.context.roll.primary.faces
+      draw:
+        target: primary
+        repeatWhile: =rolemodel.context.roll.draw.result == rolemodel.context.roll.primary.faces
+      note: Ignores monster armor.
+      emits: [nimble.event.hit, nimble.event.critical]
+    - id: hit
+      name: Hit
+      emits: [nimble.event.hit]
+
+rollRule nimble.roll.unarmed:
+  name: Unarmed strike
+  planRef: nimble.plan.advantage
+  groups: [base]
+  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+  bindings:
+    - { id: primary, selectionRef: nimble.selection.primary }
+  outcomes:
+    - id: miss
+      name: Miss
+      when: =rolemodel.context.roll.primary.result == 1
+      zero: true
+      emits: [nimble.event.miss]
+    - id: hit
+      name: Hit
+      emits: [nimble.event.hit]
+
+# Core Rules v1.0 p. 35: the d4 tests for a hit. Only 1 + STR and bonuses deal damage.
+value nimble.unarmed.stats:
+  name: Allowed attack stats
+  valueType: list
+  default: [STR]
+  presentation: { hidden: true }
+value nimble.unarmed.stat:
+  name: Attack stat
+  valueType: enum
+  selectFromRef: nimble.unarmed.stats
+  presentation: { hidden: true }
+value nimble.unarmed.distance:
+  name: Reach
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.unarmed.cost:
+  name: Action cost
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.unarmed.damage:
+  name: Hit roll
+  valueType: list
+  presentation: { hidden: true }
+value nimble.unarmed.onHit:
+  name: Base damage on hit
+  valueType: integer
+  presentation: { hidden: true }
+
+type nimble.hero:
+  derive:
+    nimble.unarmed.onHit:
+      kind: operator
+      operator: add
+      args:
+        - 1
+        - kind: lookup
+          input: =nimble.unarmed.stat
+          cases:
+            STR: =STR
+            DEX: =DEX
+            INT: =INT
+            WIL: =WIL
+    nimble.unarmed.damage:
+      kind: literal
+      value: [{ kind: dice, count: 1, faces: 4 }]
+
+value nimble.action.unarmed.adjustment:
+  name: Rushed attack
+  valueType: integer
+  presentation: { hidden: true }
+capability nimble.action.unarmed:
+  name: Unarmed Strike
+  activation: nimble.activation.action
+  rulesText: Strike with your hands or feet. A 1 misses. On a hit, deal 1 + your attack stat and any extra damage. The d4 only tests for a hit.
+  conformsTo:
+    - nimble.protocol.unarmed
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.meleeAttack
+    - nimble.protocol.priced
+    - nimble.protocol.turnAttack
+  propertyRefs:
+    allowedAttackStats: nimble.unarmed.stats
+    attackStat: nimble.unarmed.stat
+    distance: nimble.unarmed.distance
+    actionCost: nimble.unarmed.cost
+    netAdvantage: nimble.action.unarmed.adjustment
+    damage: nimble.unarmed.damage
+    onHit: nimble.unarmed.onHit
+  derive:
+    nimble.action.unarmed.adjustment: =0 - nimble.attacks.current
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Strike
+    ruleRef: nimble.roll.unarmed
+
+value nimble.action.unarmedOpportunity.adjustment:
+  name: Opportunity attack
+  valueType: integer
+  presentation: { hidden: true }
+capability nimble.action.unarmedOpportunity:
+  name: Opportunity Attack · Unarmed
+  activation: nimble.activation.reaction
+  trigger: An adjacent enemy willingly moves away.
+  rulesText: Strike with your hands or feet. A 1 misses. On a hit, deal 1 + your attack stat and any extra damage. The d4 only tests for a hit.
+  conformsTo:
+    - nimble.protocol.unarmed
+    - nimble.protocol.dealsDamage
+    - nimble.protocol.meleeAttack
+    - nimble.protocol.priced
+    - nimble.protocol.offTurn
+  propertyRefs:
+    allowedAttackStats: nimble.unarmed.stats
+    attackStat: nimble.unarmed.stat
+    distance: nimble.unarmed.distance
+    actionCost: nimble.unarmed.cost
+    netAdvantage: nimble.action.unarmedOpportunity.adjustment
+    damage: nimble.unarmed.damage
+    onHit: nimble.unarmed.onHit
+  costs:
+    nimble.opportunity.current: 1
+  derive:
+    nimble.action.unarmedOpportunity.adjustment: -1
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    label: Strike
+    ruleRef: nimble.roll.unarmed

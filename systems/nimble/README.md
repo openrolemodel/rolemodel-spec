@@ -39,10 +39,15 @@ before replacing a saved character.
 
 ### YAML rules
 
-[Spend Fury Dice](rules/spend-fury-dice.yaml) is authored in YAML. Both
-imports compile it with Rolemodel's authoring tools. The named per-die
-reduction keeps the calculation available for inspection and modification.
-The Berserker feature still controls who receives the capability.
+The hand-authored core rules live under `rules/` as YAML modules:
+[core.yaml](rules/core.yaml), [hero.yaml](rules/hero.yaml),
+[health.yaml](rules/health.yaml), [heroic.yaml](rules/heroic.yaml),
+[combat.yaml](rules/combat.yaml), [equipment.yaml](rules/equipment.yaml),
+[monster.yaml](rules/monster.yaml), [spend-fury-dice.yaml](rules/spend-fury-dice.yaml),
+and fixed trait data in [traits.yaml](rules/traits.yaml). Both imports compile
+them with Rolemodel's authoring tools. The named per-die reduction keeps the
+calculation available for inspection and modification. The Berserker feature
+still controls who receives the capability.
 
 ### Heroes and standard monsters
 
@@ -180,7 +185,8 @@ with a collection modifier, or replace the list to require another stat.
 Damage uses the owner's effective score for the selected stat. The choice
 lasts for one use. The bundled weapons retain their original defaults.
 
-[Weapon definitions](scripts/weapons.mjs) encode the Core Rules weapon tables
+[Combat rules](rules/combat.yaml) and [weapon definitions](scripts/weapons.mjs)
+encode the Core Rules weapon tables
 for the nine starting weapon types and the Rapier. The item conforms to Equippable and a
 weapon protocol. Its granted capability conforms to Attack and DealsDamage.
 Modifiers can select either contract and optionally filter by the source
@@ -302,7 +308,7 @@ Each positive point of INT opens an optional selection in Details, up to
 the number of additional languages in the catalogue. Already granted
 languages are excluded. An inactive choice stays in the file.
 
-The importer applies the fixed effects listed in `scripts/traits.mjs`.
+The importer applies the fixed effects listed in [rules/traits.yaml](rules/traits.yaml).
 A Dwarf gains Stout, giving two additional Hit Dice, one additional
 maximum Wound and a Speed penalty of one. Back Out of Retirement offsets
 that Wound bonus. Armor modifier reports adjustments only. Equipment,

@@ -68,3 +68,19 @@ type nimble.hero:
     nimble.armor.adjustment: 0
     nimble.armor.base: =nimble.stat.DEX
     nimble.armor.total: =max(0, nimble.armor.base + nimble.armor.adjustment)
+    nimble.actions.maximum: =if(nimble.hp.current == 0, nimble.actions.dying, 3)
+  contributions:
+    - id: help
+      name: Help from an ally
+      description: An ally used Help for this roll.
+      protocolRef: nimble.protocol.attack
+      stage: beforeRoll
+      participation: optional
+      adjustment: =rolemodel.context.owner.nimble.help.advantage
+    - id: helpCheck
+      name: Help from an ally
+      description: An ally used Help for this roll.
+      protocolRef: nimble.protocol.skillCheck
+      stage: beforeRoll
+      participation: optional
+      adjustment: =rolemodel.context.owner.nimble.help.advantage

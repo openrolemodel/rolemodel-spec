@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { rolemodel } from "../rolemodel.mjs";
-import { defineHeroicActions } from "./heroic.mjs";
-import { defineHealth } from "./health.mjs";
+import { defineAssess } from "./heroic.mjs";
 import { defineWeapons } from "./weapons.mjs";
-import { ancestryTraits, backgroundTraits, classTraits, languages } from "./traits.mjs";
 const { compileSource } = await rolemodel("src/authoring.mjs");
+const { parseYaml } = await rolemodel("src/documents.mjs");
 const ruleSource = (name) => readFileSync(new URL("../rules/" + name + ".yaml", import.meta.url), "utf8");
 const spendFury = ruleSource("spend-fury-dice");
+const { languages, ancestryTraits, backgroundTraits, classTraits } = parseYaml(ruleSource("traits"));
 
 // Convert the source books into a standalone Rolemodel ruleset.
 export const stats = { STR: "Strength", DEX: "Dexterity", INT: "Intelligence", WIL: "Will" };
@@ -227,40 +227,11 @@ export function compileSystem(books) {
     const automation = body.rulesText ? { coverage: "partial" } : { coverage: "complete" };
     return (definitions[id] = { id, kind, name, sourceRef, automation, ...body });
   }
-  const system = define(systemRef, "system", "Nimble", { mechanicTypes }, core);
-  for (const name of ["equipment", "hero", "monster"]) addModule(ruleSource(name));
+  define(systemRef, "system", "Nimble", { mechanicTypes }, core);
+  for (const name of ["equipment", "core", "hero", "health", "combat", "heroic", "monster"])
+    addModule(ruleSource(name));
+  const system = definitions[systemRef];
   const heroType = definitions["nimble.hero"];
-  for (const [key, name, shortName] of [
-    ["turn", "Start turn", "Turn"],
-    ["turnEnd", "End turn", "End turn"],
-    ["round", "Next round", "Round"],
-    ["encounter", "Start encounter", "Encounter"],
-    ["encounterEnd", "End encounter", "Encounter end"],
-    ["initiative", "Roll initiative", "Initiative"],
-    ["day", "New day", "Day"],
-    ["safeRest", "Safe rest", "Safe rest"],
-  ])
-    define("nimble.event." + key, "event", name, { presentation: { shortName } }, core);
-  define(
-    "nimble.event.fullHP",
-    "event",
-    "Reached maximum HP",
-    { watch: { resourceRef: "nimble.hp", change: "full" } },
-    core,
-  );
-  define(
-    "nimble.event.wound",
-    "event",
-    "Gained a Wound",
-    { watch: { resourceRef: "nimble.wounds", change: "increase" } },
-    core,
-  );
-  const combat = "nimble.effect.combat";
-  define(combat, "effect", "In combat", {}, core);
-  system.on = [
-    { eventRef: "nimble.event.encounter", startRef: combat },
-    { eventRef: "nimble.event.encounterEnd", endRef: combat },
-  ];
   const pins = { [systemRef]: "1.0" };
 
   const statRefs = Object.keys(stats).map(statId);
@@ -293,162 +264,6 @@ export function compileSystem(books) {
   const endTurn = "nimble.event.turnEnd",
     encounter = "nimble.event.encounter";
   const resets = [endTurn, encounter, rest, "nimble.event.encounterEnd"];
-  const off = "nimble.effect.offTurn";
-  value("nimble.offTurn", "Off turn", { hidden: true }, { default: 0 });
-  define(off, "effect", "Off turn", { mechanics: [bonus("nimble.offTurn", lit(1))] }, core);
-  value("nimble.actions.current", "Actions");
-  value("nimble.actions.maximum", "Maximum actions");
-  value("nimble.actions.dying", "Actions while dying", { hidden: true }, { default: 1 });
-  pool("nimble.actions", "Actions", "maximum", resets).presentation = { order: -2, shortName: "Action" };
-  value("nimble.attacks.current", "Attacks this turn");
-  const counter = pool("nimble.attacks", "Attacks this turn", "empty", [turn, ...resets], "hidden");
-  delete counter.resource.maximumValueRef;
-  heroType.mechanics.push(
-    derive("nimble.actions.maximum", {
-      kind: "conditional",
-      condition: op("equal", ref(hp), lit(0)),
-      whenTrue: ref("nimble.actions.dying"),
-      whenFalse: lit(3),
-    }),
-  );
-  const owner = "rolemodel.context.owner.nimble.";
-  const active = op("equal", ref(owner + "offTurn"), lit(0));
-  for (const [id, name, cost] of [
-    ["action", "Action", lit(1)],
-    ["twoActions", "Two actions", lit(2)],
-    ["reaction", "Reaction", lit(1)],
-    ["either", "Action or reaction", lit(1)],
-    ["priced", "Variable action cost", ref("rolemodel.context.property.actionCost")],
-  ])
-    define(
-      "nimble.protocol." + id,
-      "protocol",
-      name,
-      {
-        ...(["either", "priced"].includes(id) && { appliesTo: "capability" }),
-        ...(id === "priced" && { properties: { actionCost: { type: "value", valueType: "integer" } } }),
-        ...(id === "reaction"
-          ? { conformsTo: ["nimble.protocol.offTurn"] }
-          : ["action", "twoActions"].includes(id)
-            ? { conformsTo: ["nimble.protocol.onTurn"] }
-            : {}),
-        onUse: { costs: { [owner + "actions.current"]: cost } },
-      },
-      core,
-    );
-  define(
-    "nimble.protocol.onTurn",
-    "protocol",
-    "On turn",
-    { appliesTo: "capability", onUse: { availability: active, reason: "Only on your turn" } },
-    core,
-  );
-  define(
-    "nimble.protocol.offTurn",
-    "protocol",
-    "Off turn",
-    { appliesTo: "capability", onUse: { availability: op("not", active), reason: "Only outside your turn" } },
-    core,
-  );
-  define(
-    "nimble.protocol.turnAttack",
-    "protocol",
-    "On-turn attack",
-    {
-      conformsTo: ["nimble.protocol.onTurn"],
-      onUse: { gains: { [owner + "attacks.current"]: lit(1) } },
-    },
-    core,
-  );
-  defineHeroicActions({
-    define,
-    core,
-    value,
-    pool,
-    grant,
-    limitedUse,
-    skills,
-    skillId,
-    ref,
-    lit,
-    op,
-    derive,
-    turn,
-    encounter,
-    rest,
-  });
-  // Core Rules pp. 10–12. The reprint clarifies movement while holding a target.
-  const grappleStats = ["STR", "DEX"];
-  const grappleOutcomes = {
-    "Same size": { condition: "Target is Grappled", movement: "Half speed" },
-    Smaller: { condition: "Target is Grappled", movement: "Normal speed" },
-    Larger: { condition: "You gain Riding", movement: "With the target" },
-  };
-  const grappleResult = (key) => ({
-    kind: "lookup",
-    input: ref("nimble.grapple.size"),
-    cases: Object.fromEntries(
-      Object.entries(grappleOutcomes).map(([size, effect]) => [size, lit(effect[key])]),
-    ),
-  });
-  value("nimble.grapple.stats", "Allowed grapple stats", undefined, { valueType: "list" });
-  value("nimble.grapple.stat", "Your grapple stat", undefined, {
-    valueType: "enum",
-    selectFromRef: "nimble.grapple.stats",
-  });
-  value("nimble.grapple.dc", "Save DC");
-  value("nimble.grapple.save", "Target save advantage");
-  value("nimble.grapple.sizes", "Relative sizes", undefined, { valueType: "list" });
-  value("nimble.grapple.size", "Target size relative to you", undefined, {
-    valueType: "enum",
-    selectFromRef: "nimble.grapple.sizes",
-  });
-  value("nimble.grapple.failure", "On a failed save", undefined, { valueType: "enum" });
-  value("nimble.grapple.movement", "Your movement while holding", undefined, { valueType: "enum" });
-  define(
-    "nimble.action.grapple",
-    "capability",
-    "Grapple",
-    {
-      capability: {
-        activation: "nimble.activation.action",
-        trigger: "Within reach, with a free arm or another way to grab. The target makes a STR or DEX save.",
-      },
-      conformsTo: ["nimble.protocol.turnAttack"],
-      propertyRefs: {
-        allowedStats: "nimble.grapple.stats",
-        grappleStat: "nimble.grapple.stat",
-        saveDC: "nimble.grapple.dc",
-        saveAdvantage: "nimble.grapple.save",
-        targetSizes: "nimble.grapple.sizes",
-        targetSize: "nimble.grapple.size",
-        failure: "nimble.grapple.failure",
-        movement: "nimble.grapple.movement",
-      },
-      mechanics: [
-        derive("nimble.grapple.stats", lit(grappleStats)),
-        derive(
-          "nimble.grapple.dc",
-          op("add", lit(10), {
-            kind: "lookup",
-            input: ref("nimble.grapple.stat"),
-            cases: Object.fromEntries(Object.keys(stats).map((s) => [s, ref(statId(s))])),
-          }),
-        ),
-        derive("nimble.grapple.save", ref("nimble.attacks.current")),
-        derive("nimble.grapple.sizes", lit(Object.keys(grappleOutcomes))),
-        derive("nimble.grapple.failure", grappleResult("condition")),
-        derive("nimble.grapple.movement", grappleResult("movement")),
-      ],
-      rulesText:
-        "A **Grappled** creature cannot move. Attacks against it have advantage.\n\nWhile **Riding**, attacks that miss you hit the creature you ride.\n\nForced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.",
-    },
-    core,
-  );
-  const opportunity = "nimble.opportunity";
-  value(opportunity + ".current", "Opportunity Attack uses");
-  value(opportunity + ".maximum", "Maximum Opportunity Attacks");
-  pool(opportunity, "Opportunity Attack uses", "maximum", resets, "inline");
   const targets = {
     hp: maxHp,
     speed: "nimble.speed",
@@ -458,25 +273,21 @@ export function compileSystem(books) {
     hitDice: "nimble.hitDice.maximum",
     wounds: "nimble.wounds.maximum",
   };
-  const vitals = { group: "Adventuring" };
-  value(targets.speed, "Speed", vitals);
-  value(targets.initiative, "Initiative", vitals);
-  value(targets.armor, "Armor modifier", vitals);
-  value("nimble.inventory.slots", "Inventory slots", vitals);
-  value(targets.initiativeAdvantage, "Initiative advantages", { hidden: true }, { default: 0 });
-  value("nimble.initiative.advantage", "Advantage on Initiative", vitals, { valueType: "boolean" });
-  for (const [key, name, initial] of [
-    ["hitDice", "Hit Dice", "maximum"],
-    ["wounds", "Wounds", "empty"],
-  ]) {
-    const resourceRef = "nimble." + key;
-    const currentValueRef = resourceRef + ".current";
-    const maximumValueRef = targets[key];
-    value(currentValueRef, name);
-    value(maximumValueRef, "Maximum " + name);
-    const resource = pool(resourceRef, name, initial, [rest]);
-    if (key === "wounds") resource.on[0].amount = lit(-1);
-  }
+  defineAssess({
+    define,
+    core,
+    value,
+    pool,
+    grant,
+    skills,
+    skillId,
+    ref,
+    lit,
+    op,
+    derive,
+    encounter,
+    rest,
+  });
 
   const languageId = (name) => "nimble.language." + slug(name);
   const intAtLeast = (n) => op("greaterThanOrEqual", ref(statId("INT")), lit(n));
@@ -672,14 +483,9 @@ export function compileSystem(books) {
     value(skillId(skill), skill, { group: "Skills", order: i }, { constraints: { maximum: 12 } });
     heroType.mechanics.push(derive(skillId(skill), op("add", ref(statId(stat)), ref(trainingRefs[i]))));
   }
-  value(hp, "Hit points");
-  value(maxHp, "Maximum HP");
-  pool("nimble.hp", "Hit points", "maximum", [rest]).presentation = { shortName: "HP", order: -1 };
-  defineHealth({ define, definitions, core, value, pool, grant, ref, lit, op, rest, derive });
   const weapons = defineWeapons({
     define,
     core,
-    heroType,
     stats,
     statId,
     slug,
@@ -1034,10 +840,13 @@ export function compileSystem(books) {
     if (!d.capability || d.capability.relationshipChange || d.conformsTo?.includes("nimble.protocol.priced"))
       continue;
     const mode = d.capability.activation.split(".").at(-1);
+    const addProtocol = (ref) => {
+      if (!(d.conformsTo ??= []).includes(ref)) d.conformsTo.push(ref);
+    };
     if (["action", "twoActions", "reaction", "either"].includes(mode))
-      (d.conformsTo ??= []).push("nimble.protocol." + mode);
-    if (mode === "freeAction") (d.conformsTo ??= []).push("nimble.protocol.onTurn");
-    if (mode === "freeReaction") (d.conformsTo ??= []).push("nimble.protocol.offTurn");
+      addProtocol("nimble.protocol." + mode);
+    if (mode === "freeAction") addProtocol("nimble.protocol.onTurn");
+    if (mode === "freeReaction") addProtocol("nimble.protocol.offTurn");
     if (["reaction", "freeReaction", "either"].includes(mode)) {
       limitedUse(d, lit(1), resets, "reaction");
       if (mode === "either") d.capability.costs[d.id + ".reaction.current"] = ref("nimble.offTurn");

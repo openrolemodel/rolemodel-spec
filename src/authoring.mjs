@@ -111,6 +111,8 @@ function readSource(source, options) {
       const {
         grants = [],
         derive = {},
+        modify = [],
+        confer = [],
         propertyRefs,
         conformsTo,
         sourceRef: origin = base ? base.sourceRef : (sourceRef ?? options.sourceRef),
@@ -138,6 +140,25 @@ function readSource(source, options) {
         if (mechanics.some((m) => m.kind === "derive" && m.valueRef === valueRef))
           throw new Error("Duplicate derivation " + target);
         mechanics.push({ kind: "derive", valueRef, expression: formula(value) });
+      }
+      if (!Array.isArray(modify)) throw new Error("Expected a modify list");
+      for (const row of modify) {
+        mapping(row, "modify");
+        const entry = { ...row, kind: "modify" };
+        for (const key of ["targetValueRef", "definitionRef", "protocolRef", "sourceProtocolRef"])
+          if (row[key] !== undefined) entry[key] = ref(row[key]);
+        for (const key of ["value", "condition"]) if (row[key] !== undefined) entry[key] = formula(row[key]);
+        if (!mechanics.some((m) => JSON.stringify(m) === JSON.stringify(entry))) mechanics.push(entry);
+      }
+      if (!Array.isArray(confer)) throw new Error("Expected a confer list");
+      for (const row of confer) {
+        mapping(row, "confer");
+        const entry = { ...row, kind: "confer" };
+        for (const key of ["protocolRef", "targetRef", "matchProtocolRef", "sourceProtocolRef"])
+          if (row[key] !== undefined) entry[key] = ref(row[key]);
+        if (row.propertyRefs !== undefined) entry.propertyRefs = mapValues(row.propertyRefs, ref);
+        if (row.condition !== undefined) entry.condition = formula(row.condition);
+        if (!mechanics.some((m) => JSON.stringify(m) === JSON.stringify(entry))) mechanics.push(entry);
       }
       const definition = {
         id,
@@ -316,6 +337,7 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
   const formula = (value) =>
     readFormula(value, (name) => {
       if (Object.hasOwn(inputs, name)) return operation + name;
+      if (name === "total" && fields.some((f) => f.type === "components")) return operation + "total";
       if (name.endsWith(".results") && inputs[name.slice(0, -8)]?.type === "selection")
         return operation + name;
       return ref(name);

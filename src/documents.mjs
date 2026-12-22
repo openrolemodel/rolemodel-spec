@@ -8,6 +8,13 @@ export function fileFormat(path) {
   return /\.ya?ml$/i.test(path) ? "yaml" : "json";
 }
 
+export function parseYaml(source) {
+  const doc = parseDocument(source, { stringKeys: true, prettyErrors: false, resolveKnownTags: false });
+  const issue = doc.errors[0] ?? doc.warnings[0];
+  if (issue) throw issue;
+  return doc.toJS({ maxAliasCount: 0 });
+}
+
 function declaration(key, body) {
   const [, kind, id] = /^(\w+) (\S+)$/.exec(key) ?? [];
   if (!id) return;

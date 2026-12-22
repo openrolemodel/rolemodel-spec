@@ -127,3 +127,66 @@ test("JSON modules retain document and definition aliases across subsequent edit
   assert.equal(edited.rules.definitions["dusk.echo"].capability.availability.args[0].valueRef, "dusk.will");
   assert(resolve(edited).capabilities["dusk.echo"].available);
 });
+
+test("YAML modify and confer shorthand and components total compile idempotently", () => {
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Mage: dusk.mage
+  Will: dusk.will
+  Slots: dusk.slots
+protocol dusk.arcane:
+  appliesTo: capability
+  properties:
+    power: { type: value, valueType: integer }
+value dusk.powerVal:
+  valueType: integer
+  default: 1
+feature dusk.boost:
+  modify:
+    - targetValueRef: Will
+      phase: add
+      operation: add
+      priority: 10
+      value: 2
+      condition: =dusk.powerVal > 0
+    - protocolRef: dusk.arcane
+      property: power
+      phase: add
+      operation: add
+      priority: 10
+      value: 1
+  confer:
+    - targetKind: capability
+      matchProtocolRef: dusk.arcane
+      protocolRef: dusk.arcane
+      propertyRefs: { power: dusk.powerVal }
+      condition: =dusk.powerVal > 0
+capability dusk.absorb:
+  inputs:
+    incoming:
+      type: components
+      options: [Arcane]
+  changes:
+    - resourceRef: dusk.magic
+      operation: subtract
+      value: =total
+  outputs:
+    taken: =total
+type Mage:
+  grants: [dusk.boost, dusk.absorb]
+`;
+  const doc = compileModule(mage, yaml);
+  const boost = doc.rules.definitions["dusk.boost"];
+  assert.equal(boost.mechanics.length, 3);
+  assert.deepEqual(boost.mechanics[0].kind, "modify");
+  assert.deepEqual(boost.mechanics[2].kind, "confer");
+  assert.deepEqual(boost.mechanics[2].propertyRefs, { power: "dusk.powerVal" });
+  assert.equal(
+    doc.rules.definitions["dusk.absorb"].capability.resourceAction.outputs.taken.valueRef,
+    "rolemodel.context.operation.total",
+  );
+  assert.equal(resolve(doc).values["dusk.will"], 4);
+  assert.deepEqual(compileModule(doc, yaml), doc);
+});

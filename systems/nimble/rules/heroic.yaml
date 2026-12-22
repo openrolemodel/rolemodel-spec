@@ -1,0 +1,248 @@
+# Core Rules v1.0, pp. 8–15. Static hero actions, Hide, and Assess metadata.
+sourceRef: nimble.book.core
+activation: nimble.activation.action
+
+value nimble.move.terrain.options:
+  name: Terrain options
+  valueType: list
+  default: [Normal, Difficult or climbing]
+  presentation: { hidden: true }
+value nimble.move.terrain:
+  name: Terrain
+  valueType: enum
+  selectFromRef: nimble.move.terrain.options
+  presentation: { hidden: true }
+value nimble.move.distance:
+  name: Spaces
+  valueType: number
+  presentation: { hidden: true }
+
+capability nimble.action.move:
+  name: Move
+  trigger: Move up to your Speed. You can split movement around other actions.
+  rulesText: You can Move more than once per turn. You can pass through allies. Enemy spaces, difficult terrain and climbing cost double movement. Finish in an unoccupied space.
+  propertyRefs:
+    terrain: nimble.move.terrain
+    distance: nimble.move.distance
+  derive:
+    nimble.move.distance: '=if(nimble.move.terrain == "Normal", nimble.speed, nimble.speed / 2)'
+
+value nimble.action.free.uses.current:
+  name: Free Action uses
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.action.free.uses.maximum:
+  name: Maximum Free Action uses
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.action.free.uses:
+  name: Free Action uses
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.action.free.uses.current
+    maximumValueRef: nimble.action.free.uses.maximum
+    initial: maximum
+    capacityPolicy: spent
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.action.free.uses }
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.action.free.uses }
+  derive:
+    nimble.action.free.uses.maximum: 1
+
+capability nimble.action.free:
+  name: Free Action
+  activation: nimble.activation.freeAction
+  trigger: Perform one simple task on your turn.
+  rulesText: For example, open an unlocked door, shout a short phrase, drop an item or end concentration.
+  grants: [nimble.action.free.uses]
+  costs:
+    nimble.action.free.uses.current: 1
+
+# Core Rules p. 33. Worn armor can replace the unarmored base and add a proficiency cost.
+value nimble.armor.base:
+  name: Base Armor
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.armor.total:
+  name: Armor
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.armor.extraCost:
+  name: Extra actions to Defend
+  valueType: integer
+  default: 0
+  presentation: { hidden: true }
+
+capability nimble.action.defend:
+  name: Defend
+  activation: nimble.activation.reaction
+  trigger: Reduce damage from one attack by your Armor.
+  propertyRefs:
+    armor: nimble.armor.total
+  costs:
+    nimble.actions.current: =nimble.armor.extraCost
+  rulesText: Select Defend in **Take Damage** to reduce damage and spend the reaction together. The GM may rule that some damage bypasses Armor, such as psychic damage or certain area effects. Wearing armor without proficiency costs one additional action.
+
+value nimble.interpose.range:
+  name: Maximum distance
+  valueType: integer
+  default: 2
+  presentation: { hidden: true }
+
+capability nimble.action.interpose:
+  name: Interpose
+  activation: nimble.activation.reaction
+  trigger: When a creature within 2 spaces would be hit, take its place as the target.
+  propertyRefs:
+    distance: nimble.interpose.range
+  rulesText: Enter the creature’s space and move it to an adjacent space of your choice. You can also Defend against the attack if you have an action and your Defend reaction available.
+
+value nimble.help.advantage:
+  name: Ally’s advantage
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+
+capability nimble.action.help:
+  name: Help
+  activation: nimble.activation.reaction
+  trigger: Explain how you can give an ally advantage on a roll.
+  propertyRefs:
+    advantage: nimble.help.advantage
+  rulesText: Only one Help applies to a roll. The GM may grant advantage directly or require a skill check first.
+
+# Skill checks share the advantage plan, but use DC and natural 1/20 outcomes.
+protocol nimble.protocol.skillCheck:
+  name: Skill check
+  appliesTo: capability
+  properties:
+    dc: { type: value, valueType: integer }
+    check: { type: value, valueType: list }
+
+event nimble.event.hide:
+  name: Become hidden
+  presentation: { hidden: true }
+
+capability nimble.action.remainHidden:
+  name: Remain Hidden
+  activation: nimble.activation.triggered
+  trigger: Only if the attack killed the target and no other enemy saw you.
+  emits: [nimble.event.hide]
+
+effect nimble.effect.unseenKill:
+  name: Check for an unseen kill
+  grants: [nimble.action.remainHidden]
+  on:
+    - { eventRef: nimble.event.hide, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.hit, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.miss, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.turnEnd, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.turn, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.encounterEnd, endRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.safeRest, endRef: nimble.effect.unseenKill }
+
+effect nimble.effect.hidden:
+  name: Hidden
+  contributions:
+    - id: hidden
+      name: Hidden
+      protocolRef: nimble.protocol.attack
+      stage: beforeRoll
+      participation: automatic
+      adjustment: 1
+  on:
+    - { eventRef: nimble.event.hit, startRef: nimble.effect.unseenKill }
+    - { eventRef: nimble.event.hit, endRef: nimble.effect.hidden }
+    - { eventRef: nimble.event.miss, endRef: nimble.effect.hidden }
+    - { eventRef: nimble.event.encounterEnd, endRef: nimble.effect.hidden }
+    - { eventRef: nimble.event.safeRest, endRef: nimble.effect.hidden }
+
+rollRule nimble.roll.hide:
+  name: Hide check
+  planRef: nimble.plan.advantage
+  groups: [base]
+  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+  bindings:
+    - { id: primary, selectionRef: nimble.selection.primary }
+  outcomes:
+    - { id: failure, name: Failure, when: =rolemodel.context.roll.primary.result == 1 }
+    - id: success
+      name: Success
+      when: =rolemodel.context.roll.primary.result == 20 || rolemodel.context.roll.total >= rolemodel.context.property.dc
+      emits: [nimble.event.hide]
+    - { id: below, name: Failure }
+
+value nimble.hide.dc:
+  name: Difficulty
+  valueType: integer
+  default: 15
+  presentation: { hidden: true }
+value nimble.hide.check:
+  name: Skill check
+  valueType: list
+  presentation: { hidden: true }
+
+capability nimble.action.hide:
+  name: Hide
+  conformsTo: [nimble.protocol.skillCheck]
+  trigger: You need Cover from the creatures you hide from.
+  rulesText: On a successful Stealth check, you become hidden. Your first attack while hidden has advantage, then reveals you unless it kills the target and no other enemy can see you.
+  dc: nimble.hide.dc
+  check: nimble.hide.check
+  derive:
+    nimble.hide.check:
+      kind: operator
+      operator: list
+      args:
+        - kind: operator
+          operator: addDiceModifier
+          args:
+            - kind: literal
+              value: { kind: dice, count: 1, faces: 20 }
+            - =nimble.skill.Stealth
+  roll: { property: check, label: Hide, ruleRef: nimble.roll.hide }
+
+capability nimble.action.hideFull:
+  name: Hide in Full Cover
+  trigger: With Full Cover, you hide automatically.
+  rulesText: Your first attack while hidden has advantage, then reveals you unless it kills the target and no other enemy can see you.
+  emits: [nimble.event.hide]
+
+rollRule nimble.roll.assess:
+  name: Assess check
+  planRef: nimble.plan.advantage
+  groups: [base]
+  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+  bindings:
+    - { id: primary, selectionRef: nimble.selection.primary }
+  outcomes:
+    - { id: failure, name: Failure, when: =rolemodel.context.roll.primary.result == 1 }
+    - id: success
+      name: Success
+      when: =rolemodel.context.roll.primary.result == 20 || rolemodel.context.roll.total >= rolemodel.context.property.dc
+    - { id: below, name: Failure }
+
+value nimble.assess.dc:
+  name: Difficulty
+  valueType: integer
+  default: 12
+  presentation: { hidden: true }
+value nimble.assess.check:
+  name: Skill check
+  valueType: list
+  presentation: { hidden: true }
+value nimble.assess.intent.options:
+  name: Purpose options
+  valueType: list
+  default: [Ask a Question, Create an Opening, Anticipate Danger]
+  presentation: { hidden: true }
+value nimble.assess.intent:
+  name: Purpose
+  valueType: enum
+  selectFromRef: nimble.assess.intent.options
+  presentation: { hidden: true }
+value nimble.assess.effect:
+  name: On success
+  valueType: enum
+  presentation: { hidden: true }

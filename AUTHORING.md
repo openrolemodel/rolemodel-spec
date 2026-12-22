@@ -160,6 +160,26 @@ equipment dusk.sword:
 The relationship and capability must exist in the assembled document.
 Declaring a capability alone does not make it available.
 
+Modules also support `modify:` and `confer:` shorthand lists alongside
+`grants:` and `derive:`. Both resolve identifier references and `=` formulas
+using the declaration's active aliases and deduplicate identical entries on
+re-compilation.
+
+```yaml
+feature dusk.boost:
+  modify:
+    - targetValueRef: dusk.will
+      phase: add
+      operation: add
+      priority: 10
+      value: 2
+  confer:
+    - targetKind: capability
+      matchProtocolRef: dusk.arcane
+      protocolRef: dusk.empowered
+      propertyRefs: { bonus: dusk.bonus }
+```
+
 ## Protocol-defined progressions
 
 A system can define a relationship and a default rank calculation once.

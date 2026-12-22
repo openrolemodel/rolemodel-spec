@@ -72,6 +72,8 @@ function operationScope(parent, action) {
       locals.set(input.id, id);
       if (input.type === "selection") locals.set(input.id + ".results", id + ".results");
     }
+    if (action.inputs.some((f) => f?.type === "components"))
+      locals.set("total", "rolemodel.context.operation.total");
   }
   return scope(parent.aliases, locals, parent.known, parent.explicit);
 }
