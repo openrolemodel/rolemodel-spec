@@ -1,3 +1,4 @@
+import { valueBindings } from "./protocols.mjs";
 import { matches, rankOf, rankSources } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
@@ -413,7 +414,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
             targetRef: child.definitionRef,
             protocolRef,
             owner: source,
-            propertyRefs: defs[source].propertyRefs,
+            propertyRefs: valueBindings(defs[source], defs),
           });
       }
     effective = resolveConformances({
@@ -508,7 +509,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     const d = defs[id];
     if (d.kind === "protocol") protocols.push(id);
     if (d.capability) {
-      const propertyRefs = effective.properties[id] ?? d.propertyRefs;
+      const propertyRefs = effective.properties[id] ?? valueBindings(d, defs);
       const capability = (capabilities[id] = availability(
         d.capability,
         read,

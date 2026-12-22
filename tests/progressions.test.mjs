@@ -101,3 +101,64 @@ test("Invalid protocol relationships and rank cycles fail compilation", () => {
   ])
     assert.throws(() => build(source), message);
 });
+
+test("One protocol can require a fixed reference and a calculated value in both encodings", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
+  const source = moduleSource
+    .replace(
+      "protocol dusk.special:",
+      `
+protocol dusk.special:
+  properties:
+    cost: {type: value, valueType: integer}`,
+    )
+    .replace("progression dusk.song:", "progression dusk.song:\n  cost: Will");
+  const doc = compileModule(mage, source);
+  const song = doc.rules.definitions["dusk.song"];
+  assert.deepEqual(song.propertyRefs, { school: "dusk.music", cost: "dusk.will" });
+  for (const format of ["json", "yaml"]) {
+    const decoded = parseRolemodel(stringifyRolemodel(doc, format), format);
+    assert.deepEqual(decoded.rules.definitions["dusk.song"], song);
+  }
+  assert.throws(
+    () => compileModule(mage, source.replace("valueType: integer", "valueType: boolean")),
+    /cost requires boolean/,
+  );
+  assert.throws(
+    () => compileModule(mage, source.replace("cost: Will", "propertyRefs: {cost: Will}\n  cost: Will")),
+    /Repeated property/,
+  );
+  assert.throws(
+    () => compileModule(mage, source.replace("cost: {type", "school: {type")),
+    /incompatible declarations/,
+  );
+});
+
+test("Kind constraints survive both encodings and filter concrete candidates through inherited protocols", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
+  const source = `
+sourceRef: dusk.source
+protocol dusk.attack: {appliesTo: capability}
+protocol dusk.melee: {conformsTo: [dusk.attack]}
+protocol dusk.named: {appliesTo: [feature, capability]}
+capability dusk.swing:
+  activation: dusk.invoke
+  conformsTo: [dusk.melee, dusk.named]
+choice dusk.pick:
+  selection: {conformsTo: dusk.attack}
+type dusk.mage:
+  grants: [dusk.pick]
+`;
+  const doc = compileModule(mage, source);
+  for (const format of ["json", "yaml"]) {
+    const decoded = parseRolemodel(stringifyRolemodel(doc, format), format);
+    assert.deepEqual(decoded.rules.definitions["dusk.named"].appliesTo, ["feature", "capability"]);
+    assert.deepEqual(resolve(decoded).decisions["dusk.pick"].eligibleRefs, ["dusk.swing"]);
+  }
+  assert.throws(
+    () => compileModule(mage, source + "type dusk.axe: {conformsTo: [dusk.melee]}"),
+    /dusk.axe is a type.*dusk.melee applies only to capability/,
+  );
+  for (const invalid of ["unknown", "[]", "[type, type]"])
+    assert.throws(() => compileModule(mage, source.replace("[feature, capability]", invalid)));
+});

@@ -42,7 +42,7 @@ test("Owned grants follow training, preserve the type and remain independent of 
 
 test("Matching capabilities gain properties and modifiers from chained grants, independent of order", () => {
   const { defs, define, grant, actor, hammer } = setup();
-  define("demo.ranged", "protocol", { requiredProperties: ["reach"] });
+  define("demo.ranged", "protocol", { properties: { reach: { type: "value", valueType: "integer" } } });
   define("demo.aimed", "protocol", {});
   const rows = defs["demo.improvise"].mechanics;
   rows.push(
@@ -167,4 +167,99 @@ test("Conditions, protocol prerequisites and temporary effects withdraw grants o
   assert(actor().active.includes("demo.online"));
   doc.character.state.effects = {};
   assert(!actor().active.includes("demo.online"));
+});
+
+test("A temporary protocol cannot use an incorrectly typed binding from the target", () => {
+  const { define, grant, defs, actor } = setup();
+  define("demo.label", "value", { valueType: "string", default: "nearby" });
+  delete grant.propertyRefs;
+  defs["demo.hammer"].propertyRefs = { range: "demo.label" };
+  const result = actor();
+  assert(
+    result.diagnostics.some(
+      (d) => d.code === "conformance.type" && d.message.includes("range requires integer"),
+    ),
+  );
+  assert(!result.capabilities["demo.throw"]);
+  assert(result.protocols.includes("demo.melee"));
+});
+
+test("Protocol kind constraints intersect across parents and apply to extension targets", () => {
+  const { doc, define, defs } = setup();
+  define("demo.portable", "protocol", { appliesTo: ["type", "feature"] });
+  define("demo.physical", "protocol", { appliesTo: ["type", "effect"] });
+  const combined = define("demo.gear", "protocol", { conformsTo: ["demo.portable", "demo.physical"] });
+  const child = define("demo.tool", "protocol", { conformsTo: [combined.id] });
+  const extension = define("demo.extra", "extension", { extendsRef: "demo.hammer", conformsTo: [child.id] });
+  validate(doc);
+  extension.extendsRef = "demo.improvise";
+  assert.throws(() => validate(doc), /demo.improvise is a feature.*demo.tool applies only to type/);
+  extension.extendsRef = "demo.hammer";
+  combined.appliesTo = "capability";
+  assert.throws(() => validate(doc), /demo.gear has no allowed kind/);
+  delete combined.appliesTo;
+  defs["demo.physical"].appliesTo = "effect";
+  assert.throws(() => validate(doc), /demo.gear has no allowed kind/);
+});
+
+test("Kind constraints reject both targeted and filtered grants at compile time", () => {
+  const { doc, defs, grant } = setup();
+  defs["demo.throwable"].appliesTo = "capability";
+  assert.throws(() => validate(doc), /demo.throwable applies only to capability/);
+  delete grant.targetKind;
+  grant.targetRef = "demo.hammer";
+  assert.throws(() => validate(doc), /demo.hammer is a type.*demo.throwable applies only to capability/);
+  defs["demo.throwable"].appliesTo = "type";
+  validate(doc);
+  defs["demo.hammer"].appliesTo = "feature";
+  assert.throws(() => validate(doc), /must be a protocol to declare appliesTo/);
+});
+
+test("An attached effect keeps its own protocol without conferring it on an incompatible item", () => {
+  const { actor, define, hammer } = setup();
+  define("demo.temporary", "protocol", { appliesTo: "effect" });
+  define("demo.glow", "effect", { conformsTo: ["demo.temporary"] });
+  hammer.effects = { "demo.glow": 0 };
+  const result = actor();
+  assert(result.conformances["demo.glow"]["demo.temporary"]);
+  assert(!result.conformances["demo.hammer"]["demo.temporary"]);
+  assert(result.diagnostics.some((d) => d.code === "conformance.kind"));
+  assert(result.capabilities["demo.throw"]);
+});
+
+test("Protocol appliesTo rejects meta kinds and incompatible rank or onUse contracts", () => {
+  const { doc, define, defs } = setup();
+  for (const kind of ["protocol", "extension"]) {
+    defs["demo.throwable"].appliesTo = kind;
+    assert.throws(() => validate(doc), /Invalid Rolemodel/);
+  }
+  delete defs["demo.throwable"].appliesTo;
+
+  define("demo.ranked", "protocol", {
+    appliesTo: "type",
+    rank: { kind: "reference", valueRef: "rolemodel.context.owner.level" },
+  });
+  assert.throws(
+    () => validate(doc),
+    (err) => err.diagnostics.some((d) => d.code === "protocol.incompatible" && /rank/.test(d.message)),
+  );
+  delete defs["demo.ranked"];
+
+  define("demo.usable", "protocol", {
+    appliesTo: "type",
+    onUse: { availability: { kind: "literal", value: true } },
+  });
+  assert.throws(
+    () => validate(doc),
+    (err) => err.diagnostics.some((d) => d.code === "protocol.incompatible" && /onUse/.test(d.message)),
+  );
+  delete defs["demo.usable"].appliesTo;
+  define("demo.childUsable", "protocol", {
+    appliesTo: "type",
+    conformsTo: ["demo.usable"],
+  });
+  assert.throws(
+    () => validate(doc),
+    (err) => err.diagnostics.some((d) => d.code === "protocol.incompatible" && /onUse/.test(d.message)),
+  );
 });

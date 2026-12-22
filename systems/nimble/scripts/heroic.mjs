@@ -109,7 +109,19 @@ export function defineHeroicActions({
 
   // Skill checks share the advantage plan, but use DC and natural 1/20 outcomes.
   const checkProtocol = "nimble.protocol.skillCheck";
-  define(checkProtocol, "protocol", "Skill check", { requiredProperties: ["dc", "check"] }, core);
+  define(
+    checkProtocol,
+    "protocol",
+    "Skill check",
+    {
+      appliesTo: "capability",
+      properties: {
+        dc: { type: "value", valueType: "integer" },
+        check: { type: "value", valueType: "list" },
+      },
+    },
+    core,
+  );
   const natural = ref("rolemodel.context.roll.primary.result");
   const skillRule = {
     planRef: "nimble.plan.advantage",

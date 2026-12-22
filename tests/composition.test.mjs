@@ -157,7 +157,7 @@ test("Protocol costs compose once per protocol, across subjects, before any gain
   const spark = defs["dusk.spark"];
   define("spell.price", "value", { valueType: "integer", default: 1 });
   define("spell.paid", "protocol", {
-    requiredProperties: ["price"],
+    properties: { price: { type: "value", valueType: "integer" } },
     onUse: { costs: { [target]: reference("rolemodel.context.property.price") } },
   });
   define("spell.alsoPaid", "protocol", { conformsTo: ["spell.paid"] });

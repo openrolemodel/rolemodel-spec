@@ -1472,7 +1472,7 @@ test("Berserker owns its scoped Fury and subclass definitions", async () => {
   assert.equal(dice.definitions["nimble.hero.berserker.furyDice.current"].valueType, "list");
   const mountain = berserker.definitions["nimble.hero.berserker.mountainheart"];
   assert.equal(mountain.kind, "progression");
-  assert.equal(mountain.references.subclassOf, berserker.id);
+  assert.equal(mountain.propertyRefs.subclassOf, berserker.id);
   assert.equal(mountain.progressionRef, undefined);
   assert(!model.tracks.includes(mountain.id));
   assert.equal(system.aliases.FuryDice, undefined);
@@ -1535,5 +1535,17 @@ feature Thunder: {}
   assert.throws(
     () => compileModule(base, source.replace("subclassOf: Berserker", "")),
     /must supply subclassOf/,
+  );
+  assert.throws(
+    () => compileModule(base, "sourceRef: nimble.book.core\ntype homebrew.badAxe: { conformsTo: [nimble.protocol.meleeAttack] }"),
+    /applies only to capability/,
+  );
+  assert.throws(
+    () => compileModule(base, "sourceRef: nimble.book.core\nfeature homebrew.badSub: { conformsTo: [Subclass] }"),
+    /applies only to progression/,
+  );
+  assert.throws(
+    () => compileModule(base, "sourceRef: nimble.book.core\ntype homebrew.badAct: { conformsTo: [nimble.protocol.action] }"),
+    /applies only to capability/,
   );
 });

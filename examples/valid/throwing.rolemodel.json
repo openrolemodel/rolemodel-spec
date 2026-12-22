@@ -81,7 +81,7 @@
           },
           "demo.throwable": {
             "id": "demo.throwable", "kind": "protocol", "name": "Throwable",
-            "requiredProperties": ["range"], "automation": { "coverage": "complete" },
+            "properties": { "range": { "type": "value", "valueType": "integer" } }, "automation": { "coverage": "complete" },
             "mechanics": [
               {
                 "kind": "grant", "definitionRef": "demo.throw",

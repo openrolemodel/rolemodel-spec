@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { compileDefinitions } from "../src/authoring.mjs";
+import { compileDefinitions, compileModule } from "../src/authoring.mjs";
 import { parseRolemodel } from "../src/documents.mjs";
 
 function runCli(...args) {
@@ -153,4 +153,49 @@ test("reference.kind shows where the mismatched target was defined", () => {
       return true;
     },
   );
+});
+
+test("aliased protocol.kind points to the alias on the conformsTo line", () => {
+  const mage = JSON.parse(readFileSync("examples/valid/spellcaster.rolemodel.json", "utf8"));
+  const yaml = [
+    "sourceRef: dusk.source",
+    "aliases:",
+    "  Attack: dusk.attack",
+    "protocol Attack:",
+    "  appliesTo: capability",
+    "type dusk.axe:",
+    "  conformsTo: [Attack]",
+  ].join("\n");
+  assert.throws(
+    () => compileModule(mage, yaml, { file: "rules.yaml" }),
+    (err) => {
+      assert.match(err.message, /error\[protocol\.kind\]: dusk\.axe is a type\. dusk\.attack applies only to capability\./);
+      assert.match(err.message, /rules\.yaml:7:16/);
+      assert.match(err.message, /conformsTo: \[Attack\]/);
+      assert.match(err.message, /\^\^\^\^\^\^/);
+      assert.match(err.message, /help: Consider granting a capability that conforms to dusk\.attack\./);
+      return true;
+    },
+  );
+});
+
+test("invalid appliesTo shapes emit a single focused schema diagnostic", () => {
+  const mage = JSON.parse(readFileSync("examples/valid/spellcaster.rolemodel.json", "utf8"));
+  for (const [value, pattern] of [
+    ["[]", /minItems|fewer than 1/],
+    ["[type, type]", /uniqueItems|duplicate/],
+    ["[type, capabilty]", /Did you mean "capability"\?/],
+    ["protocol", /Unknown 0|Unknown appliesTo|protocol/],
+  ]) {
+    const yaml = `sourceRef: dusk.source\nprotocol dusk.a:\n  appliesTo: ${value}\n`;
+    assert.throws(
+      () => compileModule(mage, yaml, { file: "proto.yaml" }),
+      (err) => {
+        assert.equal((err.message.match(/^error\[/gm) ?? []).length, 1, err.message);
+        assert.match(err.message, pattern);
+        return true;
+      },
+      value,
+    );
+  }
 });

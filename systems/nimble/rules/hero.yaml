@@ -4,8 +4,10 @@ aliases:
   Class: nimble.protocol.class
   Subclass: nimble.protocol.subclass
 
-protocol Class: {}
+protocol Class:
+  appliesTo: progression
 protocol Subclass:
+  appliesTo: progression
   properties:
     subclassOf: { type: reference, conformsTo: Class }
   rank: =subclassOf.rank

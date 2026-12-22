@@ -1,11 +1,6 @@
 import { evaluate } from "./expressions.mjs";
 
-// Discovery runs before a choice is active, so only declared conformances count.
-export function protocolsOf(definition, defs) {
-  const refs = new Set(definition?.conformsTo);
-  for (const id of refs) for (const parent of defs[id]?.conformsTo ?? []) refs.add(parent);
-  return refs;
-}
+import { declares } from "./protocols.mjs";
 
 export function matches(option, filter, defs = {}) {
   return (
@@ -13,8 +8,8 @@ export function matches(option, filter, defs = {}) {
     (!filter.kind || filter.kind === option.kind) &&
     (!filter.category || filter.category === option.category) &&
     (filter.tagsAll ?? []).every((t) => option.tags?.includes(t)) &&
-    (!filter.conformsTo || protocolsOf(option, defs).has(filter.conformsTo)) &&
-    Object.entries(filter.where ?? {}).every(([key, ref]) => option.references?.[key] === ref)
+    (!filter.conformsTo || declares(option, filter.conformsTo, defs)) &&
+    Object.entries(filter.where ?? {}).every(([key, ref]) => option.propertyRefs?.[key] === ref)
   );
 }
 
@@ -36,7 +31,7 @@ export function rankOf(d, defs, levels, level, read) {
   if (!expression) return levels[d.progressionRef ?? d.id] ?? 0;
   const rank = evaluate(expression, (ref) => {
     if (ref === "owner.level") return level;
-    if (ref.endsWith(".rank") && !defs[ref]) return levels[d.references[ref.slice(0, -5)]] ?? 0;
+    if (ref.endsWith(".rank") && !defs[ref]) return levels[d.propertyRefs[ref.slice(0, -5)]] ?? 0;
     return read(ref.replace(/^owner\./, ""));
   });
   if (!Number.isSafeInteger(rank) || rank < 0)

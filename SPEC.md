@@ -264,14 +264,30 @@ inputs contribute nothing. An editor can leave them pending when planning.
 
 ### Protocol properties and derived ranks
 
-A protocol can declare required reference properties in `properties`. Each
-entry specifies `type: reference` and the protocol its target must satisfy in
-`conformsTo`. Conforming definitions bind each name to a definition ID in
-`references`. JSON and YAML authors can also put the binding directly on the
-definition when its name is distinct from built-in fields. These are static
-references, separate from runtime value bindings in `propertyRefs`.
-Conformance includes inherited protocols. Missing, undeclared, conflicting
-or incorrectly typed references are compilation errors.
+A protocol declares required properties in `properties`. Each key has one
+of two contracts.
+
+| Declaration | Binding |
+|---|---|
+| `{type: reference, conformsTo: game.class}` | A fixed definition ID whose target conforms to the named protocol. Choices and rank expressions can follow it before activation. |
+| `{type: value, valueType: integer}` | A value ID with the specified value type. The receiving subject supplies the calculated value at resolution time. |
+
+Both use the same `propertyRefs` map on the conforming definition. JSON and
+YAML authors can put a binding directly on the definition when its name is
+distinct from built-in fields. Protocols inherit the properties of their
+parents. Repeated declarations must agree on the type and target constraint.
+A concrete definition must supply all inherited properties. Additional
+value bindings can be published without a protocol declaration.
+
+A protocol MAY declare `appliesTo` as a single concrete definition kind or
+a non-empty list of unique concrete kinds (`protocol` and `extension` are
+disallowed). Omitting `appliesTo` leaves the kind open. Protocol inheritance
+intersects `appliesTo` across all ancestors. An empty intersection, or a
+constraint that excludes `progression` on a protocol with `rank` or excludes
+`capability` on a protocol with `onUse` (directly or inherited), is a
+compilation error. Kind constraints apply to declared `conformsTo`, extension
+targets (`extendsRef`), choice filters (`optionFilter.kind` combined with
+`optionFilter.conformsTo`), and `confer` mechanics.
 
 A progression can declare a `rank` expression or inherit one from a protocol.
 An explicit expression overrides inherited defaults. Competing defaults
@@ -636,11 +652,14 @@ The optional `condition` is evaluated on the granting subject. Scope defaults
 to `local` (that subject). On the root, `owned` selects each child instance
 and `attached` selects only children linked directly to the root. To affect a
 single item, use a local grant on an attached effect's `onAttach` contribution.
-Property references resolve on the receiving subject. A grant must supply
-any required keys absent from its target. Missing or unresolved bindings
-exclude the grant. Incompatible bindings for the same target and key
+Value properties resolve on the receiving subject. A grant must supply
+any required value bindings absent from its target. Missing, mistyped or
+unresolved bindings exclude the grant. A grant cannot change a fixed
+reference or introduce a protocol requiring a new static relationship. Incompatible bindings for the same target and key
 exclude the conflicting grants and produce a diagnostic. Declared properties
 remain intact. Bindings reference ordinary values and do not copy them.
+Runtime conformance grants also enforce `appliesTo`, excluding incompatible
+targets with a `conformance.kind` diagnostic.
 
 Enabled extensions contribute their protocols to the active extended
 definition, including on owned instances. Additional types and attached
@@ -815,7 +834,7 @@ For example, a protocol charging the owner a modifiable price could declare
 
 ```json
 {
-  "requiredProperties": ["price"],
+  "properties": { "price": { "type": "value", "valueType": "integer" } },
   "onUse": {
     "costs": {
       "rolemodel.context.owner.demo.energy": {
@@ -1095,10 +1114,10 @@ must reuse the same rolls when confirming. Resolution never rolls dice.
 
 ### Addressable properties
 
-A definition MAY publish `propertyRefs` mapping property names to value IDs.
-Protocols MAY specify `requiredProperties`. A concrete definition conforming
-directly or transitively MUST publish those keys. Capability projections
-provide each property's value and reference for inspection. An unresolved
+The [protocol property contract](#protocol-properties-and-derived-ranks)
+determines which bindings can be modified. Only value properties participate
+in calculations. Capability projections provide each such property's
+value and reference for inspection. An unresolved
 property makes that operation unavailable without blocking unrelated actions.
 A modifier can filter a target by a published property using
 `whenProperty: { "key": "attackStat", "equals": "STR" }`. Test the resolved

@@ -56,9 +56,15 @@ export function defineWeapons({
     Light: {},
     Vicious: {},
     Thrown: {},
-    MeleeAttack: {},
-    Attack: { requiredProperties: ["actionCost", "distance"] },
-    DealsDamage: { requiredProperties: ["damage"] },
+    MeleeAttack: { conformsTo: [protocol("Attack")] },
+    Attack: {
+      appliesTo: "capability",
+      properties: {
+        actionCost: { type: "value", valueType: "integer" },
+        distance: { type: "value", valueType: "integer" },
+      },
+    },
+    DealsDamage: { appliesTo: "capability", properties: { damage: { type: "value", valueType: "list" } } },
   }))
     rules(protocol(name), "protocol", name, body);
   const adjustment = ref("rolemodel.context.roll.adjustment");
@@ -120,6 +126,7 @@ export function defineWeapons({
   }));
   // Core Rules v1.0 p. 35: the d4 tests for a hit. Only 1 + STR and bonuses deal damage.
   rules(protocol("Unarmed"), "protocol", "Unarmed strike", {
+    appliesTo: "capability",
     contributions: [
       {
         id: "fixed",
@@ -179,7 +186,6 @@ export function defineWeapons({
         ...(reaction && { costs: { "nimble.opportunity.current": lit(1) }, trigger: opportunityTrigger }),
       },
       conformsTo: [
-        "Attack",
         "Unarmed",
         "DealsDamage",
         "MeleeAttack",
@@ -312,9 +318,8 @@ export function defineWeapons({
           }),
         },
         conformsTo: [
-          protocol("Attack"),
+          protocol(ranged ? "Attack" : "MeleeAttack"),
           protocol("DealsDamage"),
-          ...(!ranged ? [protocol("MeleeAttack")] : []),
           protocol("Priced"),
           protocol(reaction ? "OffTurn" : "TurnAttack"),
         ],

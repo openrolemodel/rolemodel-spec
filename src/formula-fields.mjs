@@ -1,3 +1,4 @@
+import { propertiesOf } from "./protocols.mjs";
 import { checkAmbiguity, visibleChildren } from "./definition-names.mjs";
 import documentSchema from "../schema/rolemodel.schema.json" with { type: "json" };
 import rules from "../schema/rules.schema.json" with { type: "json" };
@@ -98,7 +99,7 @@ function compact(node, bindings) {
 
 // Follow only the rule schemas' expression references. In particular, "value"
 // can mean a formula, an ordinary literal or extension data in different places.
-function transform(value, schema, encode, path, bindings, root, issues) {
+function transform(value, schema, encode, path, bindings, root, issues, defs) {
   if (!schema || typeof schema !== "object") return value;
   if (schema.$ref === rules.$id || schema.$ref?.startsWith(rules.$id + "#")) {
     root = rules;
@@ -128,7 +129,7 @@ function transform(value, schema, encode, path, bindings, root, issues) {
   if (Array.isArray(value))
     return schema.items
       ? value.map((item, i) =>
-          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues),
+          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues, defs),
         )
       : value;
   // Mechanics are discriminated by kind. A trigger can be text or a record.
@@ -154,9 +155,9 @@ function transform(value, schema, encode, path, bindings, root, issues) {
       value = { ...value };
       for (const key of Object.keys(value)) {
         if (Object.hasOwn(schema.properties, key)) continue;
-        if (Object.hasOwn(value.references ?? {}, key))
+        if (Object.hasOwn(value.propertyRefs ?? {}, key))
           throw new Error("Repeated property " + path + "." + key);
-        value.references = { ...value.references, [key]: value[key] };
+        value.propertyRefs = { ...value.propertyRefs, [key]: value[key] };
         delete value[key];
       }
     }
@@ -224,16 +225,30 @@ function transform(value, schema, encode, path, bindings, root, issues) {
             nested,
             root,
             issues,
+            defs,
           );
     if (encode && definitionTable) mapped.id = field;
     entries.set(field, mapped);
   }
-  if (encode && schema === rules.$defs.definition && entries.has("references")) {
-    const refs = entries.get("references");
-    if (Object.keys(refs).every((key) => !Object.hasOwn(schema.properties, key))) {
-      entries.delete("references");
-      for (const [key, ref] of Object.entries(refs)) entries.set(key, ref);
+  if (
+    encode &&
+    schema === rules.$defs.definition &&
+    entries.has("propertyRefs") &&
+    value.conformsTo?.length
+  ) {
+    const refs = entries.get("propertyRefs");
+    for (const key of propertiesOf(value, defs).keys()) {
+      if (!Object.hasOwn(refs, key) || Object.hasOwn(schema.properties, key)) continue;
+      if (
+        value.kind === "capability" &&
+        (Object.hasOwn(rules.$defs.capability.properties, key) ||
+          Object.hasOwn(rules.$defs.resourceAction.properties, key))
+      )
+        continue;
+      entries.set(key, refs[key]);
+      delete refs[key];
     }
+    if (!Object.keys(refs).length) entries.delete("propertyRefs");
   }
   return Object.fromEntries(entries);
 }
@@ -266,8 +281,10 @@ function expandExpression(value, bindings) {
 function convert(value, root, encode, path, aliases) {
   const issues = [];
   const known = new Set();
+  const defs = Object.create(null);
   function collect(table) {
     for (const [key, def] of Object.entries(table ?? {})) {
+      if (encode) defs[key] = def;
       if (key.includes(".")) known.add(key);
       if (def?.definitions) collect(def.definitions);
     }
@@ -277,7 +294,7 @@ function convert(value, root, encode, path, aliases) {
   const systemRef = value?.document?.systemRef;
   const system = root === documentSchema ? (table?.[systemRef] ?? table?.[aliases?.[systemRef]]) : undefined;
   const base = childScope(scope(new Map(), new Map(), known), system?.aliases);
-  const result = transform(value, root, encode, path, childScope(base, aliases), root, issues);
+  const result = transform(value, root, encode, path, childScope(base, aliases), root, issues, defs);
   if (issues.length) throw new CompilationError(issues);
   return result;
 }

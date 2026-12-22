@@ -1,4 +1,5 @@
-import { protocolsOf, rankSources, matches } from "./progressions.mjs";
+import { allowedKinds, declares, propertiesOf, protocolsOf, valueBindings } from "./protocols.mjs";
+import { rankSources, matches } from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
 import { typed } from "./expressions.mjs";
 
@@ -164,26 +165,27 @@ export function semanticValidate(document) {
     requireDefinition(ref, location, "value");
   }
 
-  const rankGraph = new Map();
-  function declarations(d) {
-    const fields = new Map();
-    const protocols = protocolsOf(d, definitions);
-    if (d?.kind === "protocol") protocols.add(d.id);
-    for (const id of protocols) {
-      for (const [key, spec] of Object.entries(definitions[id]?.properties ?? {})) {
-        if (fields.has(key) && fields.get(key) !== spec.conformsTo)
-          error("property.conflict", d.id + " inherits incompatible declarations for " + key);
-        fields.set(key, spec.conformsTo);
-      }
-    }
-    return fields;
+  function checkProtocolKind(owner, ref, kind, target) {
+    if (!kind || !ref) return;
+    const allowed = allowedKinds(definitions[ref], definitions);
+    if (!allowed?.size || allowed.has(kind)) return;
+    error("protocol.kind", `${target} is a ${kind}. ${ref} applies only to ${[...allowed].join(" or ")}.`, {
+      owner,
+      token: ref,
+      help:
+        allowed.size === 1 && allowed.has("capability")
+          ? "Consider granting a capability that conforms to " + ref + "."
+          : "Choose a target of an allowed kind or change the protocol declaration.",
+    });
   }
+
+  const rankGraph = new Map();
   function checkReference(id, key, ref, fields) {
-    const required = fields.get(key);
+    const required = fields.get(key)?.conformsTo;
     if (!required)
       return error("property.unknown", id + " has no protocol declaring " + key, { owner: id, token: key });
     const target = requireDefinition(ref, id + " " + key);
-    if (target && !protocolsOf(target, definitions).has(required))
+    if (target && !declares(target, required, definitions))
       error(
         "property.conformance",
         id + "." + key + " requires " + required + ", but " + ref + " does not conform",
@@ -192,24 +194,92 @@ export function semanticValidate(document) {
   }
   for (const d of Object.values(definitions)) {
     const { id, kind } = d;
+    if (kind === "protocol") {
+      const allowed = allowedKinds(d, definitions);
+      if (allowed?.size === 0)
+        error(
+          "protocol.incompatible",
+          id + " has no allowed kind in common with " + (d.conformsTo ?? []).join(", "),
+          {
+            owner: id,
+            token: "conformsTo",
+            help: "Check the appliesTo constraints on this protocol and its parents.",
+          },
+        );
+      if (allowed?.size && rankSources(d, definitions).length && !allowed.has("progression"))
+        error(
+          "protocol.incompatible",
+          `${id} defines a rank, which requires progression, but applies only to ${[...allowed].join(" or ")}.`,
+          {
+            owner: id,
+            token: d.appliesTo ? "appliesTo" : "rank",
+            help: "Allow progression in appliesTo or remove the rank formula.",
+          },
+        );
+      const hasOnUse =
+        Boolean(d.onUse) || [...protocolsOf(d, definitions)].some((p) => Boolean(definitions[p]?.onUse));
+      if (allowed?.size && hasOnUse && !allowed.has("capability"))
+        error(
+          "protocol.incompatible",
+          `${id} defines onUse, which requires capability, but applies only to ${[...allowed].join(" or ")}.`,
+          {
+            owner: id,
+            token: d.appliesTo ? "appliesTo" : "onUse",
+            help: "Allow capability in appliesTo or remove onUse.",
+          },
+        );
+    } else {
+      if (d.appliesTo)
+        error("protocol.owner", id + " must be a protocol to declare appliesTo", {
+          owner: id,
+          token: "appliesTo",
+        });
+      const target = kind === "extension" ? definitions[d.extendsRef] : d;
+      for (const ref of d.conformsTo ?? []) checkProtocolKind(id, ref, target?.kind, target?.id);
+    }
     if (d.properties && kind !== "protocol")
       error("property.owner", id + " must be a protocol to declare properties");
-    for (const spec of Object.values(d.properties ?? {})) requireDefinition(spec.conformsTo, id, "protocol");
-    const fields = declarations(d);
+    for (const spec of Object.values(d.properties ?? {}))
+      if (spec.type === "reference") requireDefinition(spec.conformsTo, id, "protocol");
+    const fields = propertiesOf(d, definitions, (key) =>
+      error("property.conflict", id + " inherits incompatible declarations for " + key),
+    );
     if (kind !== "protocol")
-      for (const key of fields.keys()) {
-        if (!Object.hasOwn(d.references ?? {}, key))
+      for (const [key, spec] of fields) {
+        const ref = d.propertyRefs?.[key];
+        if (spec.type === "reference") {
+          if (ref) checkReference(id, key, ref, fields);
+          else
+            error(
+              "property.missing",
+              id + " must supply " + key + " referencing a definition conforming to " + spec.conformsTo,
+              { owner: id },
+            );
+        } else if (!ref && kind !== "extension") {
+          error("protocol.property", id + " must publish " + key + " as " + spec.valueType, { owner: id });
+        } else if (ref && definitions[ref] && definitions[ref].valueType !== spec.valueType) {
           error(
-            "property.missing",
-            id + " must supply " + key + " referencing a definition conforming to " + fields.get(key),
-            { owner: id },
+            "property.type",
+            id +
+              "." +
+              key +
+              " requires " +
+              spec.valueType +
+              ", but " +
+              ref +
+              " is " +
+              (definitions[ref].valueType ?? definitions[ref].kind),
+            { owner: id, token: ref },
           );
+        }
       }
-    for (const [key, ref] of Object.entries(d.references ?? {})) checkReference(id, key, ref, fields);
     const filter = d.choice?.optionFilter;
-    if (filter?.conformsTo) requireDefinition(filter.conformsTo, id, "protocol");
+    if (filter?.conformsTo) {
+      requireDefinition(filter.conformsTo, id, "protocol");
+      checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
+    }
     for (const [key, ref] of Object.entries(filter?.where ?? {}))
-      checkReference(id, key, ref, declarations(definitions[filter.conformsTo]));
+      checkReference(id, key, ref, propertiesOf(definitions[filter.conformsTo], definitions));
     const sources = rankSources(d, definitions);
     if (!sources.length) continue;
     if (kind !== "protocol" && kind !== "progression")
@@ -226,9 +296,9 @@ export function semanticValidate(document) {
         continue;
       }
       const key = ref.slice(0, -5);
-      if (!fields.has(key))
+      if (fields.get(key)?.type !== "reference")
         error("rank.property", id + " has no declared reference property " + key, { owner: id, token: key });
-      const parent = d.references?.[key];
+      const parent = d.propertyRefs?.[key];
       if (parent) {
         requireDefinition(parent, id + " " + key, "progression");
         edges.add(parent);
@@ -677,7 +747,6 @@ export function semanticValidate(document) {
       if (resource && !resource.resource)
         error("resource.contract", id + " requires a first-class resource " + ref);
     }
-    if (d.requiredProperties && d.kind !== "protocol") error("protocol.kind", id + " must be a protocol");
     if ((d.kind === "relationship") !== Boolean(d.relationship))
       error("relationship.kind", id + " must pair relationship kind and contract");
     if (d.relationship) {
@@ -690,16 +759,6 @@ export function semanticValidate(document) {
     }
     if (d.capability?.relationshipChange)
       requireDefinition(d.capability.relationshipChange.relationshipRef, id, "relationship");
-    if (d.kind !== "protocol" && d.kind !== "extension") {
-      const pending = new Set(d.conformsTo);
-      for (const ref of pending) {
-        const protocol = definitions[ref];
-        for (const parent of protocol?.conformsTo ?? []) pending.add(parent);
-        for (const key of protocol?.requiredProperties ?? [])
-          if (!Object.hasOwn(d.propertyRefs ?? {}, key))
-            error("protocol.property", id + " must publish " + key + " for " + ref);
-      }
-    }
     if (d.kind === "resource" && !d.resource) error("resource.missing", id + " requires a resource contract");
     if (d.capability && d.kind !== "capability") error("capability.kind", id + " must be a capability");
     if (d.resource) {
@@ -736,8 +795,10 @@ export function semanticValidate(document) {
         error("resource.maximum", id + " publishes a conflicting maximum");
       pools.set(current, id);
     }
-    for (const ref of Object.values(d.propertyRefs ?? {})) {
-      requireValue(ref, id);
+    for (const [key, ref] of Object.entries(valueBindings(d, definitions) ?? {})) {
+      if (definitions[ref] && definitions[ref].kind !== "value")
+        error("property.unknown", id + " has no protocol declaring " + key + " as a reference", {owner:id,token:key});
+      else requireValue(ref, id);
       if (currentValues.has(ref))
         error("resource.property", id + " cannot expose stored quantities as modifier targets");
     }
@@ -788,6 +849,9 @@ export function semanticValidate(document) {
     if (mechanic.kind === "confer") {
       for (const ref of [mechanic.protocolRef, mechanic.matchProtocolRef, mechanic.sourceProtocolRef])
         if (ref) requireDefinition(ref, owner, "protocol");
+      const kind = mechanic.targetKind ?? definitions[mechanic.targetRef]?.kind;
+      checkProtocolKind(owner, mechanic.protocolRef, kind, mechanic.targetRef ?? owner + " target");
+      checkProtocolKind(owner, mechanic.matchProtocolRef, kind, mechanic.targetRef ?? owner + " target");
       if (mechanic.targetRef) {
         const target = requireDefinition(mechanic.targetRef, owner);
         if (target && !["type", "feature", "capability", "resource", "effect"].includes(target.kind))
@@ -825,6 +889,8 @@ export function semanticValidate(document) {
         property === "maximum" && target?.resource
           ? target.resource.maximumValueRef
           : target?.propertyRefs?.[property];
+      if (propertiesOf(target || definitions[protocolRef], definitions).get(property)?.type === "reference")
+        error("property.static", owner + " cannot modify reference property " + property);
       if (key && !mechanic.attached) addValueEdges(key, mechanic.value, owner);
       else for (const ref of expressionReferences(mechanic.value)) requireValue(ref, owner);
     }
@@ -884,7 +950,7 @@ export function semanticValidate(document) {
       error("protocol.onUse", id + " must be a protocol");
     const cap = definition.capability ?? definition.onUse;
     for (const key of [cap?.roll?.property, cap?.roll?.adjustmentProperty].filter(Boolean))
-      if (!definition.propertyRefs?.[key]) error("capability.roll", id + " must publish " + key);
+      if (!valueBindings(definition, definitions)?.[key]) error("capability.roll", id + " must publish " + key);
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
     for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {

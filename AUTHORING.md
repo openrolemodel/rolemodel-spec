@@ -170,8 +170,10 @@ aliases:
   Class: game.class
   Subclass: game.subclass
   Warrior: game.warrior
-protocol Class: {}
+protocol Class:
+  appliesTo: progression
 protocol Subclass:
+  appliesTo: progression
   properties:
     subclassOf: { type: reference, conformsTo: Class }
   rank: =subclassOf.rank
@@ -203,9 +205,52 @@ feature addon.thunder: {}
 Once chosen, Stormheart gains Thunder at Warrior rank 3. Advancing
 another class leaves that rank unchanged. A progression can override
 the default with a formula like `rank: =floor(subclassOf.rank / 2)`.
-With that formula Thunder unlocks at Warrior rank 6. For a property whose
-name overlaps a built-in field, use `references: { subclassOf: Warrior }`
-with the appropriate property name.
+With that formula Thunder unlocks at Warrior rank 6.
+
+## Binding properties
+
+Protocols can also require calculated values. For example, this module
+uses the same property syntax for a fixed relationship and an integer
+that other rules can modify.
+
+```yaml
+sourceRef: game.book
+protocol game.trained:
+  properties:
+    trainedBy: { type: reference, conformsTo: Class }
+    bonus: { type: value, valueType: integer }
+value game.trainingBonus:
+  valueType: integer
+  default: 2
+feature game.parry:
+  conformsTo: [game.trained]
+  trainedBy: Warrior
+  bonus: game.trainingBonus
+```
+
+The explicit form is `propertyRefs: { trainedBy: Warrior, bonus: game.trainingBonus }`.
+Use it when a property name overlaps a built-in field. Declare each binding
+only once. An effect can adjust the bonus through a modifier. The Warrior
+reference stays fixed during play.
+
+## Protocol kind constraints
+
+Protocols can optionally restrict which concrete definition kinds may conform
+using `appliesTo`. Omit it when a contract spans multiple unrelated kinds.
+
+```yaml
+protocol Attack:
+  appliesTo: capability
+protocol MeleeAttack:
+  conformsTo: [Attack] # inherits appliesTo: capability
+protocol Named:
+  appliesTo: [feature, effect]
+```
+
+Child protocols intersect their parents' allowed kinds. An empty intersection,
+or excluding `progression` when defining `rank` or `capability` when defining
+`onUse`, fails compilation. When a protocol already constrains the kind, choice
+filters can omit `kind` and write just `conformsTo: Subclass`.
 
 ## Capabilities and resource operations
 

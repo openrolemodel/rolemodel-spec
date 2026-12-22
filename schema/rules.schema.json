@@ -96,9 +96,14 @@
       },
       "additionalProperties": false
     },
+    "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
+    "appliesToKind": {
+      "type": "string",
+      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"]
+    },
     "propertyRefs": {
       "type": "object",
-      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9.]*$" },
+      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_.]*$" },
       "additionalProperties": { "$ref": "#/$defs/identifier" }
     },
     "mechanic": {
@@ -145,13 +150,13 @@
           "required": ["kind", "operation", "phase", "priority", "value"],
           "properties": {
             "kind": { "const": "modify" },
-            "property": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9.]*$" },
+            "property": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]*$" },
             "definitionRef": { "$ref": "#/$defs/identifier" },
             "sourceProtocolRef": { "$ref": "#/$defs/identifier" },
             "protocolRef": { "$ref": "#/$defs/identifier" },
             "attached": { "type": "boolean" },
             "targetValueRef": { "$ref": "#/$defs/identifier" },
-            "whenProperty": { "type":"object", "required":["key","equals"], "properties":{"key":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9.]*$"},"equals":{"type":"string"}}, "additionalProperties":false },
+            "whenProperty": { "type":"object", "required":["key","equals"], "properties":{"key":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_.]*$"},"equals":{"type":"string"}}, "additionalProperties":false },
             "operation": { "enum": ["set", "add", "multiply", "minimum", "maximum", "append", "appendAll", "remove"] },
             "phase": { "enum": ["replace", "add", "multiply", "bounds", "collection"] },
             "priority": { "type": "integer" },
@@ -764,7 +769,6 @@
         "outcomes": { "$ref": "#/$defs/outcomes" },
         "adjustments": { "type":"array", "items": { "$ref":"#/$defs/adjustment" } },
         "contributions": { "$ref": "#/$defs/contributions" },
-        "requiredProperties": { "type": "array", "items": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9.]*$" }, "uniqueItems": true },
         "propertyRefs": { "$ref": "#/$defs/propertyRefs" },
         "on": { "type": "array", "items": { "$ref": "#/$defs/response" } },
         "watch": {
@@ -800,6 +804,16 @@
         "track": { "$ref": "#/$defs/track" },
         "version": { "type": "string", "minLength": 1 },
         "conformsTo": { "$ref": "#/$defs/refs" },
+        "appliesTo": {
+          "if": { "type": "array" },
+          "then": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/appliesToKind" },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "else": { "$ref": "#/$defs/appliesToKind" }
+        },
         "requiresRefs": { "$ref": "#/$defs/refs" },
         "extendsRef": { "$ref": "#/$defs/identifier" },
         "onAttach": { "$ref": "#/$defs/refs" },
@@ -814,19 +828,23 @@
         "automation": { "$ref": "#/$defs/automation" },
         "requirements": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "selectFromRef": { "$ref": "#/$defs/identifier" },
-        "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
+        "valueType": { "$ref": "#/$defs/valueType" },
         "constraints": { "type": "object", "additionalProperties": true },
         "default": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/valueLiteral" },
         "rank": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
-        "references": { "$ref": "#/$defs/referenceMap" },
         "properties": {
           "type": "object",
           "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
           "additionalProperties": {
             "type": "object",
-            "required": ["type", "conformsTo"],
+            "required": ["type"],
+            "oneOf": [
+              { "properties": { "type": { "const": "reference" }, "conformsTo": true }, "required": ["conformsTo"], "additionalProperties": false },
+              { "properties": { "type": { "const": "value" }, "valueType": true }, "required": ["valueType"], "additionalProperties": false }
+            ],
             "properties": {
-              "type": { "const": "reference" },
+              "type": { "enum": ["reference", "value"] },
+              "valueType": { "$ref": "#/$defs/valueType" },
               "conformsTo": { "$ref": "#/$defs/identifier" }
             },
             "additionalProperties": false

@@ -121,13 +121,20 @@ function locate(issue, rows, source) {
     }
   }
   if(issue.token) {
-    const matches=pool.filter(r=>r.value===issue.token || r.field===issue.token);
-    if(matches.length) return matches[0].value===issue.token ? matches[0].range : matches[0].key;
-    const formula=pool.find(r=>typeof r.value==="string" && r.value.startsWith("=") && r.value.includes(issue.token));
-    if(formula?.range) {
-      const [start,end]=formula.range;
-      const offset=source.slice(start,end).indexOf(issue.token);
-      if(offset>=0) return [start+offset,start+offset+issue.token.length];
+    const tokens = new Set([issue.token]);
+    for (const row of rows) if (row.path.at(-2) === "aliases" && row.value === issue.token) tokens.add(row.field);
+    const nonAlias = pool.filter((r) => r.path.at(-2) !== "aliases");
+    const search = nonAlias.length ? nonAlias : pool;
+    const matches = search.filter((r) => tokens.has(r.value) || tokens.has(r.field));
+    if (matches.length) return tokens.has(matches[0].value) ? matches[0].range : matches[0].key;
+    const formula = search.find(
+      (r) => typeof r.value === "string" && r.value.startsWith("=") && [...tokens].some((t) => r.value.includes(t)),
+    );
+    if (formula?.range) {
+      const text = source.slice(formula.range[0], formula.range[1]);
+      const hit = [...tokens].find((t) => text.includes(t));
+      const offset = hit ? text.indexOf(hit) : -1;
+      if (offset >= 0) return [formula.range[0] + offset, formula.range[0] + offset + hit.length];
     }
   }
   const row=pool.find(r=>r.path.join(".")===parts.join(".")) ??

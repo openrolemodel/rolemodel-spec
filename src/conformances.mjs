@@ -1,4 +1,4 @@
-import { protocolsOf } from "./progressions.mjs";
+import { allowedKinds, protocolsOf, propertiesOf, valueBindings } from "./protocols.mjs";
 
 // One table per subject. Entries are keyed by the definition being extended,
 // so a protocol on one capability never makes its peers match a selector.
@@ -15,7 +15,11 @@ export function resolveConformances({ defs, active, previous, sources, requests,
     const target = d.extendsRef ?? id;
     if (!active.has(target)) continue;
     for (const protocolRef of d.conformsTo ?? [])
-      add(target, { protocolRef, owner: id, propertyRefs: d.extendsRef ? d.propertyRefs : undefined });
+      add(target, {
+        protocolRef,
+        owner: id,
+        propertyRefs: d.extendsRef ? valueBindings(d, defs) : undefined,
+      });
   }
   for (const row of requests) {
     if (row.sourceProtocolRef && !sources.some((id) => matches(id, row.sourceProtocolRef))) continue;
@@ -29,23 +33,49 @@ export function resolveConformances({ defs, active, previous, sources, requests,
     candidates.get(id).push(row);
   }
   for (const [id, rows] of candidates) {
-    const base = defs[id].propertyRefs ?? {};
+    const base = valueBindings(defs[id], defs) ?? {};
+    const declared = propertiesOf(defs[id], defs);
     const bindings = new Map();
     const valid = [];
     for (const row of rows) {
-      const protocols = protocolsOf({ conformsTo: [row.protocolRef] }, defs);
+      const protocol = defs[row.protocolRef];
+      const allowed = allowedKinds(protocol, defs);
+      if (allowed && !allowed.has(defs[id].kind)) {
+        issue(
+          "conformance.kind",
+          id,
+          row.owner + " cannot confer " + row.protocolRef + " on " + defs[id].kind + " " + id,
+        );
+        continue;
+      }
+      const protocols = protocolsOf(protocol, defs);
+      protocols.add(row.protocolRef);
+      const fields = propertiesOf(protocol, defs);
       // A runtime grant cannot retroactively change discovery or supply static rank bindings.
       if (
-        [...protocols].some((p) => defs[p].rank || defs[p].properties) &&
+        ([...protocols].some((p) => defs[p].rank) ||
+          [...fields.values()].some((spec) => spec.type === "reference")) &&
         !protocolsOf(defs[id], defs).has(row.protocolRef)
       ) {
         issue("conformance.static", id, row.protocolRef + " requires a declaration on " + id);
         continue;
       }
       if (![...protocols].every(eligible)) continue;
-      const missing = [...protocols]
-        .flatMap((p) => defs[p].requiredProperties ?? [])
-        .filter((key) => !Object.hasOwn(base, key) && !Object.hasOwn(row.propertyRefs ?? {}, key));
+      const missing = [];
+      const invalid = [];
+      for (const key of Object.keys(row.propertyRefs ?? {})) {
+        if (declared.get(key)?.type === "reference") invalid.push(key + " is a fixed reference");
+      }
+      for (const [key, spec] of fields) {
+        if (spec.type !== "value") continue;
+        const ref = row.propertyRefs?.[key] ?? base[key];
+        if (!ref) missing.push(key);
+        else if (defs[ref]?.valueType !== spec.valueType) invalid.push(key + " requires " + spec.valueType);
+      }
+      if (invalid.length) {
+        issue("conformance.type", id, row.owner + ": " + invalid.join(", "));
+        continue;
+      }
       if (missing.length) {
         issue(
           "conformance.missing",

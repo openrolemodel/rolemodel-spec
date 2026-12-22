@@ -17,6 +17,7 @@ type nimble.monster:
 
 protocol nimble.protocol.spendsMonsterAttack:
   name: Uses the monster’s attack
+  appliesTo: capability
   onUse:
     costs:
       nimble.monster.attack.current: { kind: literal, value: 1 }

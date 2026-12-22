@@ -690,7 +690,8 @@
         "sourceRef": "nimble.book.core",
         "automation": {
           "coverage": "complete"
-        }
+        },
+        "appliesTo": "progression"
       },
       "nimble.protocol.subclass": {
         "id": "nimble.protocol.subclass",
@@ -700,6 +701,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "progression",
         "properties": {
           "subclassOf": {
             "type": "reference",
@@ -2157,7 +2159,6 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "progression",
                     "conformsTo": "nimble.protocol.subclass",
                     "where": {
                       "subclassOf": "nimble.hero.berserker"
@@ -2177,7 +2178,7 @@
                 "conformsTo": [
                   "nimble.protocol.subclass"
                 ],
-                "references": {
+                "propertyRefs": {
                   "subclassOf": "nimble.hero.berserker"
                 },
                 "milestones": []
@@ -3181,6 +3182,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "capability",
         "onUse": {
           "costs": {
             "nimble.monster.attack.current": {
@@ -3577,6 +3579,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "capability",
         "onUse": {
           "costs": {
             "rolemodel.context.owner.nimble.actions.current": {
@@ -3594,9 +3597,13 @@
         "automation": {
           "coverage": "complete"
         },
-        "requiredProperties": [
-          "actionCost"
-        ],
+        "appliesTo": "capability",
+        "properties": {
+          "actionCost": {
+            "type": "value",
+            "valueType": "integer"
+          }
+        },
         "onUse": {
           "costs": {
             "rolemodel.context.owner.nimble.actions.current": {
@@ -3614,6 +3621,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "capability",
         "onUse": {
           "availability": {
             "kind": "operator",
@@ -3640,6 +3648,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "capability",
         "onUse": {
           "availability": {
             "kind": "operator",
@@ -4058,10 +4067,17 @@
         "automation": {
           "coverage": "complete"
         },
-        "requiredProperties": [
-          "dc",
-          "check"
-        ]
+        "appliesTo": "capability",
+        "properties": {
+          "dc": {
+            "type": "value",
+            "valueType": "integer"
+          },
+          "check": {
+            "type": "value",
+            "valueType": "list"
+          }
+        }
       },
       "nimble.event.hide": {
         "id": "nimble.event.hide",
@@ -9601,7 +9617,10 @@
         "sourceRef": "nimble.book.core",
         "automation": {
           "coverage": "complete"
-        }
+        },
+        "conformsTo": [
+          "nimble.protocol.attack"
+        ]
       },
       "nimble.protocol.attack": {
         "id": "nimble.protocol.attack",
@@ -9611,10 +9630,17 @@
         "automation": {
           "coverage": "complete"
         },
-        "requiredProperties": [
-          "actionCost",
-          "distance"
-        ]
+        "appliesTo": "capability",
+        "properties": {
+          "actionCost": {
+            "type": "value",
+            "valueType": "integer"
+          },
+          "distance": {
+            "type": "value",
+            "valueType": "integer"
+          }
+        }
       },
       "nimble.protocol.dealsDamage": {
         "id": "nimble.protocol.dealsDamage",
@@ -9624,9 +9650,13 @@
         "automation": {
           "coverage": "complete"
         },
-        "requiredProperties": [
-          "damage"
-        ]
+        "appliesTo": "capability",
+        "properties": {
+          "damage": {
+            "type": "value",
+            "valueType": "list"
+          }
+        }
       },
       "nimble.plan.advantage": {
         "id": "nimble.plan.advantage",
@@ -9892,6 +9922,7 @@
         "automation": {
           "coverage": "complete"
         },
+        "appliesTo": "capability",
         "contributions": [
           {
             "id": "fixed",
@@ -10101,7 +10132,6 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
           "nimble.protocol.unarmed",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
@@ -10177,7 +10207,6 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
           "nimble.protocol.unarmed",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
@@ -10387,9 +10416,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -10624,9 +10652,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -10915,9 +10942,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -11152,9 +11178,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -11571,9 +11596,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -11822,9 +11846,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -12476,9 +12499,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -12727,9 +12749,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -13253,9 +13274,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -13490,9 +13510,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -13782,9 +13801,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -14019,9 +14037,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],
@@ -14311,9 +14328,8 @@
           }
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
         ],
@@ -14548,9 +14564,8 @@
           "trigger": "An adjacent enemy willingly moves away."
         },
         "conformsTo": [
-          "nimble.protocol.attack",
-          "nimble.protocol.dealsDamage",
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
         ],

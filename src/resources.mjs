@@ -1,3 +1,4 @@
+import { valueBindings } from "./protocols.mjs";
 // A property points at an ordinary value. Expand selectors before applying
 // the usual phase ordering, stacking rules and calculation traces.
 export function expandProperties(rows, active, defs, sources, { conformances, properties }) {
@@ -18,14 +19,13 @@ export function expandProperties(rows, active, defs, sources, { conformances, pr
     for (const id of targets) {
       if (!active.has(id)) continue;
       const d = defs[id];
+      const bindings = properties[id] ?? valueBindings(d, defs);
       const key =
-        row.property === "maximum" && d.resource
-          ? d.resource.maximumValueRef
-          : (properties[id] ?? d.propertyRefs)?.[row.property];
+        row.property === "maximum" && d.resource ? d.resource.maximumValueRef : bindings?.[row.property];
       if (key && !refs.has(key)) {
         let condition = row.condition;
         if (row.whenProperty) {
-          const propertyRef = (properties[id] ?? d.propertyRefs)?.[row.whenProperty.key];
+          const propertyRef = bindings?.[row.whenProperty.key];
           if (!propertyRef) continue;
           const matches = {
             kind: "operator",

@@ -325,7 +325,8 @@ export function compileSystem(books) {
       "protocol",
       name,
       {
-        ...(id === "priced" && { requiredProperties: ["actionCost"] }),
+        ...(["either", "priced"].includes(id) && { appliesTo: "capability" }),
+        ...(id === "priced" && { properties: { actionCost: { type: "value", valueType: "integer" } } }),
         ...(id === "reaction"
           ? { conformsTo: ["nimble.protocol.offTurn"] }
           : ["action", "twoActions"].includes(id)
@@ -339,14 +340,14 @@ export function compileSystem(books) {
     "nimble.protocol.onTurn",
     "protocol",
     "On turn",
-    { onUse: { availability: active, reason: "Only on your turn" } },
+    { appliesTo: "capability", onUse: { availability: active, reason: "Only on your turn" } },
     core,
   );
   define(
     "nimble.protocol.offTurn",
     "protocol",
     "Off turn",
-    { onUse: { availability: op("not", active), reason: "Only outside your turn" } },
+    { appliesTo: "capability", onUse: { availability: op("not", active), reason: "Only outside your turn" } },
     core,
   );
   define(
@@ -997,7 +998,6 @@ export function compileSystem(books) {
         const choice = { minimum: 1, maximum: 1, optionFilter: { kind: "option", category } };
         if (key === "path")
           choice.optionFilter = {
-            kind: "progression",
             conformsTo: aliases.Subclass,
             where: { subclassOf: id },
           };
@@ -1017,7 +1017,7 @@ export function compileSystem(books) {
           if (key === "path") {
             const path = books.subclasses.find((s) => s.name === name && s.className === hero.name);
             option.conformsTo = [aliases.Subclass];
-            option.references = { subclassOf: id };
+            option.propertyRefs = { subclassOf: id };
             option.milestones = path.levels.map((r) => ({
               level: r.level,
               grantRefs: features(optionId + ".level" + r.level, r.abilities),
