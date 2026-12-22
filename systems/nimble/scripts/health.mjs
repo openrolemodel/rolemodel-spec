@@ -1,17 +1,4 @@
-export function defineHealth({
-  define,
-  definitions,
-  system,
-  core,
-  value,
-  pool,
-  grant,
-  ref,
-  lit,
-  op,
-  rest,
-  derive,
-}) {
+export function defineHealth({ define, definitions, core, value, pool, grant, ref, lit, op, rest, derive }) {
   const hp = "nimble.hp",
     temp = "nimble.temporary",
     wounds = "nimble.wounds";
@@ -45,27 +32,23 @@ export function defineHealth({
   };
   const positive = (expr) => op("greaterThan", expr, lit(0));
   const belowMax = (id) => op("lessThan", current(id), ref(id + ".maximum"));
-  const dead = op("not", belowMax(wounds)),
-    alive = belowMax(wounds);
+  const alive = belowMax(wounds);
   const dying = op("and", alive, op("equal", current(hp), lit(0)));
-  for (const [id, name, condition, text] of [
+  for (const [id, name, text] of [
     [
       "nimble.dying",
       "Dying",
-      dying,
       "Regain HP to end Dying. Further damage causes Wounds. Check the STR save requirement when attacking or casting.",
     ],
-    ["nimble.dead", "Dead", dead, "You have reached your Wound limit. Resolve revival at the table."],
+    ["nimble.dead", "Dead", "You have reached your Wound limit. Resolve revival at the table."],
   ]) {
     define(id, "feature", name, { mechanicTypeRef: "nimble.condition", rulesText: text }, core);
-    system.mechanics.push(grant(id, condition));
   }
   value("nimble.hitDie.faces", "Hit die size");
   value("nimble.strSave", "STR save advantage");
   value("nimble.dying.ignoreSave", "Ignore Dying save", { hidden: true }, { default: 0 });
   const failed = "nimble.event.failedDyingSave";
   define(failed, "event", "Failed Dying save", { presentation: { hidden: true } }, core);
-  system.on.push({ eventRef: failed, resourceRef: wounds, amount: lit(1) });
   definitions["nimble.dying"].contributions = [
     {
       id: "save",
@@ -90,7 +73,6 @@ export function defineHealth({
   value(temp + ".current", "Temporary HP");
   const buffer = pool(temp, "Temporary HP", "empty", [rest]);
   delete buffer.resource.maximumValueRef;
-  system.mechanics.push(grant(temp));
   action(
     temp,
     "temporary",
@@ -154,7 +136,6 @@ export function defineHealth({
   );
   const zero = "nimble.event.zeroHP";
   define(zero, "event", "Dropped to zero HP", { watch: { resourceRef: hp, change: "empty" } }, core);
-  system.on.push({ eventRef: zero, resourceRef: wounds, amount: lit(1) });
   damage.adjustments = [
     {
       actionRef: damage.id,

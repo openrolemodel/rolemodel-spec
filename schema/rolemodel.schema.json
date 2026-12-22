@@ -8,6 +8,7 @@
     "$schema": { "const": "urn:rolemodel:schema:character:0.2.0" },
     "rolemodelVersion": { "const": "0.2.0" },
     "document": { "$ref": "#/$defs/document" },
+    "aliases": { "$ref": "urn:rolemodel:schema:rules:0.2.0#/$defs/aliases" },
     "character": { "$ref": "#/$defs/character" },
     "rules": { "$ref": "urn:rolemodel:schema:rules:0.2.0" },
     "resolved": {

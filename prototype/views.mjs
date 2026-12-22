@@ -469,6 +469,8 @@ export function sheetView(doc, model, result, live) {
       d.presentation?.prominent
     )
       continue;
+    const used = result.capacityUsage?.[d.id];
+    const usage = used === undefined ? "" : (used === null ? "?" : used) + " / ";
     const group = d.presentation?.group ?? "Values";
     if (!groups.has(group)) groups.set(group, []);
     groups
@@ -476,7 +478,7 @@ export function sheetView(doc, model, result, live) {
       .push(
         explainable(
           d,
-          `<span>${esc(d.name)}</span><b>${format(values[d.id])}</b>`,
+          `<span>${esc(d.name)}${usage ? " used" : ""}</span><b>${usage}${format(values[d.id])}</b>`,
           "value",
           d.id,
           "row skill",
@@ -565,7 +567,7 @@ export function sheetView(doc, model, result, live) {
  ${panels.main}
  ${[...groups].map(([group, rows]) => box(`<h3>${esc(group)}</h3><div class="skills">${rows.join("")}</div>`)).join("")}
  ${details.length ? box("<h3>Features &amp; choices</h3>" + details.map(featureDetails).join("")) : ""}</section>
- <div><aside>${scene(defs[primary(doc)]?.presentation?.icon)}<div class="info"><div class="actions">${button("edit", "Edit character", "primary")}${button("export", "Export JSON", "pill")}</div></div></aside>
+ <div><aside>${scene(defs[primary(doc)]?.presentation?.icon)}<div class="info"><div class="actions">${button("edit", "Edit character", "primary")}${button("export", "Export JSON", "pill")}${button("export-yaml", "Export YAML", "pill")}</div></div></aside>
  ${panels.sidebar}
  ${[...instances].map(([group, rows]) => box(`<h3>${esc(group)}</h3>` + rows.join(""))).join("")}
  ${notes.length ? box('<h3>Notes</h3><p class="wrap">' + esc(notes.join("\n")) + "</p>") : ""}</div></div>`;

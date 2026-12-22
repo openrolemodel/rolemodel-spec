@@ -1,3 +1,4 @@
+import { protocolsOf, rankSources, matches } from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
 import { typed } from "./expressions.mjs";
 
@@ -59,6 +60,8 @@ export function flattenDefinitions(rootDefinitions) {
         issues.push({
           code: "definition.duplicateId",
           message: `${definition.id} occurs more than once in the definition tree`,
+          owner: definition.id,
+          token: definition.id,
         });
         continue;
       }
@@ -95,7 +98,7 @@ export function semanticValidate(document) {
   const recordedValues = new Set();
   const contextPrefix = "rolemodel.context.";
 
-  const error = (code, message) => errors.push({ code, message });
+  const error = (code, message, details) => errors.push({ code, message, ...details });
 
   errors.push(...indexed.issues);
 
@@ -139,11 +142,11 @@ export function semanticValidate(document) {
   function requireDefinition(ref, location, expectedKind) {
     const definition = definitions[ref];
     if (!definition) {
-      error("reference.missing", `${location} references missing definition ${ref}`);
+      error("reference.missing", `${location} references missing definition ${ref}`, {owner:location.split(" ")[0],token:ref,expectedKind});
       return undefined;
     }
     if (expectedKind && definition.kind !== expectedKind) {
-      error("reference.kind", `${location} requires ${expectedKind}, but ${ref} is ${definition.kind}`);
+      error("reference.kind", `${location} requires ${expectedKind}, but ${ref} is ${definition.kind}`, {owner:location.split(" ")[0],token:ref,expectedKind});
     }
     return definition;
   }
@@ -160,6 +163,80 @@ export function semanticValidate(document) {
     if (ref.startsWith(contextPrefix) || recordedValues.has(ref)) return;
     requireDefinition(ref, location, "value");
   }
+
+  const rankGraph = new Map();
+  function declarations(d) {
+    const fields = new Map();
+    const protocols = protocolsOf(d, definitions);
+    if (d?.kind === "protocol") protocols.add(d.id);
+    for (const id of protocols) {
+      for (const [key, spec] of Object.entries(definitions[id]?.properties ?? {})) {
+        if (fields.has(key) && fields.get(key) !== spec.conformsTo)
+          error("property.conflict", d.id + " inherits incompatible declarations for " + key);
+        fields.set(key, spec.conformsTo);
+      }
+    }
+    return fields;
+  }
+  function checkReference(id, key, ref, fields) {
+    const required = fields.get(key);
+    if (!required)
+      return error("property.unknown", id + " has no protocol declaring " + key, { owner: id, token: key });
+    const target = requireDefinition(ref, id + " " + key);
+    if (target && !protocolsOf(target, definitions).has(required))
+      error(
+        "property.conformance",
+        id + "." + key + " requires " + required + ", but " + ref + " does not conform",
+        { owner: id, token: ref },
+      );
+  }
+  for (const d of Object.values(definitions)) {
+    const { id, kind } = d;
+    if (d.properties && kind !== "protocol")
+      error("property.owner", id + " must be a protocol to declare properties");
+    for (const spec of Object.values(d.properties ?? {})) requireDefinition(spec.conformsTo, id, "protocol");
+    const fields = declarations(d);
+    if (kind !== "protocol")
+      for (const key of fields.keys()) {
+        if (!Object.hasOwn(d.references ?? {}, key))
+          error(
+            "property.missing",
+            id + " must supply " + key + " referencing a definition conforming to " + fields.get(key),
+            { owner: id },
+          );
+      }
+    for (const [key, ref] of Object.entries(d.references ?? {})) checkReference(id, key, ref, fields);
+    const filter = d.choice?.optionFilter;
+    if (filter?.conformsTo) requireDefinition(filter.conformsTo, id, "protocol");
+    for (const [key, ref] of Object.entries(filter?.where ?? {}))
+      checkReference(id, key, ref, declarations(definitions[filter.conformsTo]));
+    const sources = rankSources(d, definitions);
+    if (!sources.length) continue;
+    if (kind !== "protocol" && kind !== "progression")
+      error("rank.kind", id + " requires a progression for its rank");
+    if (d.progressionRef || d.track)
+      error("rank.source", id + " already derives its rank and cannot also use a track or progressionRef");
+    if (sources.length > 1 && kind !== "protocol")
+      error("rank.conflict", id + " inherits multiple ranks. Define rank explicitly.");
+    const edges = new Set();
+    for (const ref of expressionReferences(sources[0].rank)) {
+      if (ref === "owner.level") continue;
+      if (!ref.endsWith(".rank") || definitions[ref]) {
+        requireValue(ref.replace(/^owner\./, ""), id);
+        continue;
+      }
+      const key = ref.slice(0, -5);
+      if (!fields.has(key))
+        error("rank.property", id + " has no declared reference property " + key, { owner: id, token: key });
+      const parent = d.references?.[key];
+      if (parent) {
+        requireDefinition(parent, id + " " + key, "progression");
+        edges.add(parent);
+      }
+    }
+    rankGraph.set(id, edges);
+  }
+  for (const cycle of findCycles(rankGraph)) error("rank.cycle", "Rank cycle: " + cycle.join(" -> "));
 
   const system = requireDefinition(document.document.systemRef, "document.systemRef", "system");
   const types = new Map();
@@ -299,6 +376,8 @@ export function semanticValidate(document) {
     if (index < advancement.attainedLevel && step.level !== index + 1)
       error("advancement.nonContiguous", "Missing attained level " + (index + 1));
     requireDefinition(step.progressionRef, `advancement step ${step.level}`, "progression");
+    if (rankGraph.has(step.progressionRef))
+      error("rank.derived", step.progressionRef + " derives its rank. Choose a directly levelled progression instead.");
     const track = definitions[step.progressionRef]?.track;
     for (const [id, value] of Object.entries(step.inputs ?? {})) {
       const input = track?.inputs?.find((x) => x.id === id);
@@ -354,11 +433,14 @@ export function semanticValidate(document) {
       error(
         "selection.cardinality",
         `${selection.choiceRef} selects ${selection.optionRefs.length}; expected ${minimum} to ${maximum}`,
+        { token: selection.choiceRef },
       );
     }
     for (const optionRef of selection.optionRefs) {
       const option = requireDefinition(optionRef, `selection ${selection.choiceRef}`);
       if (!option) continue;
+      if (!matches(option, {conformsTo: optionFilter.conformsTo, where: optionFilter.where}, definitions))
+        error("selection.protocol", optionRef + " does not satisfy the protocol or property filter for " + selection.choiceRef);
       if (optionFilter.kind && option.kind !== optionFilter.kind) {
         error("selection.optionKind", `${optionRef} does not match kind ${optionFilter.kind}`);
       }
@@ -391,7 +473,10 @@ export function semanticValidate(document) {
     if (target && replacement) overrideGraph.set(override.targetRef, new Set([override.replacementRef]));
   }
   for (const target of overrideTargets) {
-    if (definitions[target]?.replaces) error("override.chain", "Replacement chains are forbidden");
+    if (definitions[target]?.replaces)
+      error("override.chain", `Replacement chains are forbidden (${target} both replaces and is replaced)`, {
+        token: target,
+      });
   }
   for (const cycle of findCycles(overrideGraph)) {
     error("override.cycle", `override cycle: ${cycle.join(" -> ")}`);
@@ -771,7 +856,12 @@ export function semanticValidate(document) {
         error("resource.modifier", owner + " must change a stored quantity through a transition");
       if (mechanic.targetValueRef) requireValue(mechanic.targetValueRef, `${owner} modifier target`);
       if (!phaseOperation[mechanic.phase]?.has(mechanic.operation)) {
-        error("modifier.phaseOperation", `${owner} uses ${mechanic.operation} in ${mechanic.phase}`);
+        error("modifier.phaseOperation", `${owner} uses ${mechanic.operation} in ${mechanic.phase}`, {
+          owner,
+          token: mechanic.operation,
+          phase: mechanic.phase,
+          allowed: [...(phaseOperation[mechanic.phase] ?? [])],
+        });
       }
       if (Boolean(mechanic.stackingKey) !== Boolean(mechanic.stacking)) {
         error("modifier.stackingContract", `${owner} must provide stackingKey and stacking together`);

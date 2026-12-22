@@ -161,3 +161,14 @@ test("Formula traces follow the evaluated branch and omit unselected inputs", as
     [2, 4],
   );
 });
+
+test("Supplement aliases survive composition and conflicting bindings require a choice", () => {
+  const actor = instantiate(goblin, "camp.sentry");
+  actor.aliases = { Attack: "example.attack" };
+  const pack = { ...homebrew, aliases: { Training: "camp.training" } };
+  assert.deepEqual(compose(actor, pack).aliases, { Attack: "example.attack", Training: "camp.training" });
+  assert.throws(
+    () => compose(actor, { ...pack, aliases: { Attack: "camp.training" } }),
+    /Conflicting alias Attack/,
+  );
+});

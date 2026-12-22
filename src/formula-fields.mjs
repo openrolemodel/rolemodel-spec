@@ -1,0 +1,289 @@
+import { checkAmbiguity, visibleChildren } from "./definition-names.mjs";
+import documentSchema from "../schema/rolemodel.schema.json" with { type: "json" };
+import rules from "../schema/rules.schema.json" with { type: "json" };
+import expressions from "../schema/expression.schema.json" with { type: "json" };
+import { formatExpression, readFormula } from "./author-expression.mjs";
+import { CompilationError, issuesOf, suggestion } from "./diagnostics.mjs";
+import { equal } from "./library.mjs";
+import { ajv } from "./schema.mjs";
+
+const validAliases = ajv.getSchema(rules.$id + "#/$defs/aliases");
+
+// Keep local names separate: they are valid in formulas only, never in a resourceRef.
+function scope(aliases = new Map(), locals = new Map(), known = new Set(), explicit = aliases) {
+  const names = new Map();
+  for (const [name, id] of aliases) names.set(id, name);
+  const formulaNames = new Map();
+  for (const [name, id] of aliases) if (!locals.has(name)) formulaNames.set(id, name);
+  for (const [name, id] of locals) formulaNames.set(id, name);
+  return {
+    aliases,
+    known,
+    explicit,
+    expand: (name) => {
+      if (aliases.has(name)) return aliases.get(name);
+      checkAmbiguity(name, known);
+      return name;
+    },
+    shorten: (id) => names.get(id) ?? id,
+    resolve: (name) => {
+      if (locals.has(name)) return locals.get(name);
+      if (aliases.has(name)) return aliases.get(name);
+      if (!name.includes(".") && !name.includes("_")) {
+        checkAmbiguity(name, known);
+        const help =
+          suggestion(name, [...locals.keys(), ...aliases.keys()]) ??
+          "Declare this name in aliases or use a qualified ID.";
+        throw Object.assign(new Error("Unknown reference " + name), {
+          issue: { code: "reference.unknown", token: name, help },
+        });
+      }
+      return name;
+    },
+    nameOf: (id) => formulaNames.get(id) ?? id,
+  };
+}
+
+export function checkAliases(aliases) {
+  if (!validAliases(aliases)) {
+    const issue = validAliases.errors[0];
+    throw new Error("Invalid alias " + (issue.propertyName ?? issue.instancePath) + ": " + issue.message);
+  }
+}
+
+function childScope(parent, aliases) {
+  if (aliases === undefined) return parent;
+  checkAliases(aliases);
+  const bindings = new Map(parent.aliases);
+  for (const [name, id] of Object.entries(aliases)) {
+    bindings.delete(name);
+    bindings.set(name, id);
+  }
+  return scope(bindings, new Map(), parent.known, new Map([...parent.explicit, ...Object.entries(aliases)]));
+}
+
+function operationScope(parent, action, outputs) {
+  const locals = new Map();
+  if (outputs) {
+    for (const name of Object.keys(action?.outputs ?? {}))
+      locals.set("use.outputs." + name, "rolemodel.context.use.outputs." + name);
+  } else if (Array.isArray(action?.inputs)) {
+    for (const input of action.inputs) {
+      if (!input?.id) continue;
+      const id = "rolemodel.context.operation." + input.id;
+      locals.set(input.id, id);
+      if (input.type === "selection") locals.set(input.id + ".results", id + ".results");
+    }
+  }
+  return scope(parent.aliases, locals, parent.known, parent.explicit);
+}
+
+function compact(node, bindings) {
+  if (node.kind === "literal") {
+    const value = node.value;
+    if (typeof value === "string") return value.startsWith("=") ? "=" + value : value;
+    if (typeof value === "boolean" || Number.isFinite(value)) return value;
+    return node;
+  }
+  const text = formatExpression(node, 0, bindings.nameOf);
+  if (text) {
+    try {
+      if (equal(readFormula("=" + text, bindings.resolve), node)) return "=" + text;
+    } catch {
+      // Keep structured expressions for unsupported IDs or oversized formulas.
+    }
+  }
+  return node;
+}
+
+// Follow only the rule schemas' expression references. In particular, "value"
+// can mean a formula, an ordinary literal or extension data in different places.
+function transform(value, schema, encode, path, bindings, root, issues) {
+  if (!schema || typeof schema !== "object") return value;
+  if (schema.$ref === rules.$id || schema.$ref?.startsWith(rules.$id + "#")) {
+    root = rules;
+    schema = schema.$ref === rules.$id ? rules : { $ref: schema.$ref.slice(rules.$id.length) };
+  }
+  while (schema.$ref?.startsWith("#/"))
+    schema = schema.$ref
+      .slice(2)
+      .split("/")
+      .reduce((target, key) => target[key], root);
+  if (schema === rules.$defs.aliases) return value;
+  const reference = encode ? bindings.shorten : bindings.expand;
+  if (schema.$ref === expressions.$id + "#/$defs/identifier") return reference(value);
+  const ref = schema.$ref;
+  if (ref === expressions.$id || ref === expressions.$id + "#/$defs/expression") {
+    try {
+      return encode ? compact(value, bindings) : expandExpression(value, bindings);
+    } catch (error) {
+      if (encode) throw error;
+      for (const issue of issuesOf(error)) issues.push({ ...issue, path });
+      if (issues.length >= 10) throw new CompilationError(issues);
+      return value;
+    }
+  }
+  if (value === null || typeof value !== "object") return value;
+
+  if (Array.isArray(value))
+    return schema.items
+      ? value.map((item, i) =>
+          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues),
+        )
+      : value;
+  // Mechanics are discriminated by kind. A trigger can be text or a record.
+  if (schema.oneOf && !schema.properties)
+    schema = schema.oneOf.find(
+      (option) =>
+        option.type === "object" && (!option.properties.kind || option.properties.kind.const === value.kind),
+    );
+  if (!schema?.properties && typeof schema?.additionalProperties !== "object") return value;
+  if (!encode && schema === rules.$defs.milestone && Object.hasOwn(value, "grants")) {
+    const { grants, ...rest } = value;
+    if (rest.grantRefs) throw new Error("Specify grants only once at " + path);
+    value = { ...rest, grantRefs: grants };
+  }
+  let inner = bindings;
+  if (schema === rules.$defs.definition) {
+    if (!encode && value.kind === "choice" && value.selection) {
+      const { selection, ...rest } = value;
+      if (rest.choice) throw new Error("Specify selection only once at " + path);
+      value = { ...rest, choice: { minimum: 1, maximum: 1, optionFilter: selection } };
+    }
+    if (!encode && value.conformsTo?.length) {
+      value = { ...value };
+      for (const key of Object.keys(value)) {
+        if (Object.hasOwn(schema.properties, key)) continue;
+        if (Object.hasOwn(value.references ?? {}, key))
+          throw new Error("Repeated property " + path + "." + key);
+        value.references = { ...value.references, [key]: value[key] };
+        delete value[key];
+      }
+    }
+    if (value.definitions && typeof value.id === "string") {
+      const parent = bindings.expand(value.id);
+      const children = visibleChildren(
+        parent,
+        value.definitions,
+        new Map([...bindings.explicit, ...Object.entries(value.aliases ?? {})]),
+        bindings.known,
+      );
+      if (children.size) {
+        const names = new Map(bindings.aliases);
+        for (const [name, id] of children) {
+          names.delete(name);
+          names.set(name, id);
+        }
+        inner = scope(names, new Map(), bindings.known, bindings.explicit);
+      }
+    }
+    inner = childScope(inner, value.aliases);
+  }
+  const namedKeys = schema.propertyNames?.$ref === "#/$defs/identifier";
+  const entries = new Map();
+  for (const [key, item] of Object.entries(value)) {
+    const child =
+      schema.properties && Object.hasOwn(schema.properties, key)
+        ? schema.properties[key]
+        : schema.additionalProperties;
+    const definitionTable = schema.additionalProperties?.$ref === "#/$defs/definition";
+    const short = namedKeys ? reference(key) : key;
+    // A relative path is useful in a reference but cannot declare a child.
+    const shadowed = bindings.explicit.has(short) && bindings.explicit.get(short) !== key;
+    const field = encode && definitionTable && (short.includes(".") || shadowed) ? key : short;
+    if (entries.has(field)) throw new Error("Duplicate reference " + path + "." + field);
+    let nested = key === "id" ? bindings : inner;
+    if (schema === rules.$defs.definition && key === "rank") {
+      const locals = new Map([["owner.level", "owner.level"]]);
+      for (const [name, id] of inner.aliases) {
+        if (name !== "level") locals.set("owner." + name, "owner." + id);
+      }
+      nested = scope(inner.aliases, locals, inner.known, inner.explicit);
+    }
+    if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes"))
+      nested = operationScope(inner, value, false);
+    if (schema === rules.$defs.capability && key === "trigger")
+      nested = operationScope(inner, value.resourceAction, true);
+    const declaration =
+      definitionTable &&
+      !encode &&
+      /^[A-Z][A-Za-z0-9]*$/.test(key) &&
+      field !== key &&
+      item &&
+      !Array.isArray(item) &&
+      typeof item === "object" &&
+      !Object.hasOwn(item, "id");
+    const mapped =
+      schema === rules.$defs.capability && key === "activation"
+        ? reference(item)
+        : transform(
+            declaration ? { ...item, id: key } : item,
+            child,
+            encode,
+            path + "." + key,
+            nested,
+            root,
+            issues,
+          );
+    if (encode && definitionTable) mapped.id = field;
+    entries.set(field, mapped);
+  }
+  if (encode && schema === rules.$defs.definition && entries.has("references")) {
+    const refs = entries.get("references");
+    if (Object.keys(refs).every((key) => !Object.hasOwn(schema.properties, key))) {
+      entries.delete("references");
+      for (const [key, ref] of Object.entries(refs)) entries.set(key, ref);
+    }
+  }
+  return Object.fromEntries(entries);
+}
+
+// Explicit trees may themselves contain shorthand. Literal payloads and lookup
+// keys remain untouched, including strings beginning with '='.
+function expandExpression(value, bindings) {
+  const node = readFormula(value, bindings.resolve);
+  if (typeof value === "string") return node;
+  if (node?.kind === "reference") return { ...node, valueRef: bindings.resolve(node.valueRef) };
+  const expand = (child) => expandExpression(child, bindings);
+  if (node?.kind === "operator" && Array.isArray(node.args)) return { ...node, args: node.args.map(expand) };
+  if (node?.kind === "conditional")
+    return {
+      ...node,
+      condition: expand(node.condition),
+      whenTrue: expand(node.whenTrue),
+      whenFalse: expand(node.whenFalse),
+    };
+  if (node?.kind === "lookup" && node.cases && typeof node.cases === "object" && !Array.isArray(node.cases))
+    return {
+      ...node,
+      input: expand(node.input),
+      cases: Object.fromEntries(Object.entries(node.cases).map(([key, item]) => [key, expand(item)])),
+      ...(Object.hasOwn(node, "default") && { default: expand(node.default) }),
+    };
+  return node;
+}
+
+function convert(value, root, encode, path, aliases) {
+  const issues = [];
+  const known = new Set();
+  function collect(table) {
+    for (const [key, def] of Object.entries(table ?? {})) {
+      if (key.includes(".")) known.add(key);
+      if (def?.definitions) collect(def.definitions);
+    }
+  }
+  const table = (root === documentSchema ? value?.rules : value)?.definitions;
+  collect(table);
+  const systemRef = value?.document?.systemRef;
+  const system = root === documentSchema ? (table?.[systemRef] ?? table?.[aliases?.[systemRef]]) : undefined;
+  const base = childScope(scope(new Map(), new Map(), known), system?.aliases);
+  const result = transform(value, root, encode, path, childScope(base, aliases), root, issues);
+  if (issues.length) throw new CompilationError(issues);
+  return result;
+}
+
+export const expandRules = (value, aliases) => convert(value, rules, false, "rules", aliases);
+
+export function mapDocument(doc, encode) {
+  return convert(doc, documentSchema, encode, "document", doc?.aliases);
+}

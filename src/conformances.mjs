@@ -1,3 +1,5 @@
+import { protocolsOf } from "./progressions.mjs";
+
 // One table per subject. Entries are keyed by the definition being extended,
 // so a protocol on one capability never makes its peers match a selector.
 export function resolveConformances({ defs, active, previous, sources, requests, eligible, read, issue }) {
@@ -31,9 +33,15 @@ export function resolveConformances({ defs, active, previous, sources, requests,
     const bindings = new Map();
     const valid = [];
     for (const row of rows) {
-      const protocols = new Set([row.protocolRef]);
-      for (const protocol of protocols)
-        for (const parent of defs[protocol].conformsTo ?? []) protocols.add(parent);
+      const protocols = protocolsOf({ conformsTo: [row.protocolRef] }, defs);
+      // A runtime grant cannot retroactively change discovery or supply static rank bindings.
+      if (
+        [...protocols].some((p) => defs[p].rank || defs[p].properties) &&
+        !protocolsOf(defs[id], defs).has(row.protocolRef)
+      ) {
+        issue("conformance.static", id, row.protocolRef + " requires a declaration on " + id);
+        continue;
+      }
       if (![...protocols].every(eligible)) continue;
       const missing = [...protocols]
         .flatMap((p) => defs[p].requiredProperties ?? [])

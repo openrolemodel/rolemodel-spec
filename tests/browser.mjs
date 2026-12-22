@@ -1,12 +1,41 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { parseRolemodel } from "../src/documents.mjs";
 import { withPreview } from "./browser-helpers.mjs";
 await withPreview(null, async ({ page, click, field, screen, attribution, json }) => {
+  async function roundTripYaml(expected) {
+    const download = page.waitForEvent("download");
+    await click("Export YAML");
+    const file = await download;
+    assert.match(file.suggestedFilename(), /\.rolemodel\.yaml$/);
+    const buffer = await readFile(await file.path());
+    assert.deepEqual(
+      parseRolemodel(buffer.toString(), "yaml"),
+      parseRolemodel(JSON.stringify(expected), "json"),
+    );
+    if (expected.document.kind === "ruleset") {
+      await click("Remove");
+      await click("Remove system");
+      assert.equal(await page.locator(".system-card").count(), 0);
+    } else {
+      await click("Systems");
+    }
+    await page.locator("#import").setInputFiles({ name: "copy.yml", mimeType: "application/yaml", buffer });
+    if (expected.document.kind === "ruleset")
+      await page.getByRole("heading", { name: "Starfarers" }).waitFor();
+    else await page.getByText("Oxygen · 5 / 6").waitFor();
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+  }
   await screen("desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await screen("mobile");
   await page.locator("#import").setInputFiles("examples/invalid/unknown-core-field.json");
   await page.getByText("Could not open", { exact: false }).waitFor();
+  const diagnostic = page.getByRole("alert");
+  assert.match(await diagnostic.innerText(),/unknown-core-field.json:33:3/);
+  assert.match(await diagnostic.innerText(), /Unknown field "unexpected"/);
+  await click("Dismiss");
+  assert.equal(await diagnostic.innerText(),"");
   await page.setViewportSize({ width: 1140, height: 820 });
   assert.equal(await page.locator(".system-card").count(), 0);
   await page.locator("#import").setInputFiles("tests/fixtures/starfarers.rolemodel.json");
@@ -15,10 +44,11 @@ await withPreview(null, async ({ page, click, field, screen, attribution, json }
   await page.getByRole("heading", { name: "Starfarers" }).waitFor();
   await screen("selector");
   const exporting = page.waitForEvent("download");
-  await click("Export ruleset");
+  await click("Export JSON");
   const bundled = JSON.parse(await readFile(await (await exporting).path()));
   assert.equal(bundled.document.kind, "ruleset");
   assert.equal(bundled.character, undefined);
+  await roundTripYaml(bundled);
   await click("New character");
   await page.getByRole("heading", { name: "Join the crew" }).waitFor();
   assert.equal(await page.locator(".tile").count(), 0);
@@ -57,6 +87,7 @@ await withPreview(null, async ({ page, click, field, screen, attribution, json }
   assert.equal(crew.character.state.values["voyage.air"], 5);
   await screen("json");
   await click("Close");
+  await roundTripYaml(crew);
   await page.reload();
   await click("Remove");
   await click("Remove system");

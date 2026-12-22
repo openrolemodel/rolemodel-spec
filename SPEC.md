@@ -6,7 +6,7 @@ This document defines Rolemodel 0.2. The key words MUST, MUST NOT, SHOULD,
 SHOULD NOT, and MAY are normative requirements.
 
 Rolemodel is an open, system-independent model for tabletop RPG rules and
-instances. This draft defines a portable JSON encoding and a deterministic
+instances. This draft defines portable JSON and YAML encodings and a deterministic
 resolver. Distribution, authoring tools and presentation are separate concerns.
 A conforming portable file MUST be usable without a network connection, an
 authoring runtime or installed rule books.
@@ -20,7 +20,7 @@ to the host. See [the optional transport profile](PROTOCOL.md).
 
 A Rolemodel document conforms to version 0.2 when it:
 
-1. Is UTF-8 JSON and validates against `schema/rolemodel.schema.json`.
+1. Is UTF-8 JSON or Rolemodel YAML and validates against `schema/rolemodel.schema.json` after decoding.
 2. Passes the semantic rules in this specification.
 3. Uses only the core expression operators and mechanics defined here for
    values that claim standard resolver support.
@@ -30,6 +30,73 @@ A Rolemodel document conforms to version 0.2 when it:
 A conforming resolver MUST implement the resolution sequence in this document.
 It MAY decline to resolve a structurally valid document after returning a
 specific diagnostic.
+
+## Portable encodings
+
+JSON defines the common data model. A complete YAML file MUST contain one YAML
+1.2 document with string keys, unique mappings, finite numbers and no YAML alias nodes.
+The explicit JSON structure is always valid in YAML. The following shorthand
+forms MAY be mixed with explicit fields. Readers MUST expand them before
+schema validation, reference resolution and digest computation.
+
+- At the root, `character example.ada` supplies the `document` field with
+  `kind: character` and `id: example.ada`. The mapping holds the remaining
+  document metadata. The same rule applies to instance, template and ruleset.
+- In a root or nested definitions table, `kind qualified.id` supplies the
+  table key, kind and ID. In a capability declaration, fields from the
+  capability and resourceAction schemas may appear directly on the definition.
+  A direct inputs mapping expands to a list in declaration order, with each
+  key supplying the input ID. Conflicting or duplicate declarations MUST fail.
+
+Both JSON and YAML support the same [expression shorthand](#expression-nodes).
+Readers MUST expand shorthand before validating the common data model,
+resolving references or computing digests.
+
+Round trips MUST preserve all model values, array order, extension data and
+embedded sources. Formatting, comments and mapping order outside ordered input
+declarations have no model significance. Authoring modules are separate build
+inputs. They need a base document before they can be opened for play.
+
+## Scoped definition names
+
+A root declaration uses a qualified ID or explicit alias. A nested declaration
+may use a local name matching `[A-Z][A-Za-z0-9]*`. Append a dot and the name
+with its first letter lowercased to the enclosing ID. Under `example.hero`,
+`Wizard` therefore declares `example.hero.wizard`. The display name has no
+effect on identity. In JSON a local key can supply the ID of the nested
+record. In YAML the declaration key also supplies its kind.
+
+Readers MUST index all children before resolving their references. A direct
+child with a matching qualified ID also introduces the same local name.
+A descendant may be addressed through its visible parent, as in
+`Wizard.Focus`. Operation locals have priority in their formulas. Within
+each lexical scope, explicit aliases take precedence over child names.
+Then search enclosing definitions, document aliases and the embedded
+system's aliases. An exact qualified definition ID always takes priority
+over a relative path. A name with no visible binding MUST NOT be guessed
+from an unrelated definition with a similar ID.
+
+Writers should prefer a visible local or relative name when it resolves
+to the identical ID. Use a qualified ID if shortening would change the
+binding. A declaration cannot use a relative path to introduce an ID.
+
+## Identifier aliases
+
+A document or rule definition MAY declare an `aliases` map of case-sensitive
+short names to fully qualified IDs. Alias chains are invalid. A declaration
+uses the containing scope for its own ID and table key. Its aliases apply
+to its contents and nested declarations. A nearer definition shadows the
+same name in an outer definition or the document. In operation changes
+and outputs, input names and selection `.results` take priority in formulas.
+In trigger formulas `use.outputs.<name>` refers to a declared operation output.
+
+Readers MUST expand aliases in identifier fields, identifier-keyed maps,
+capability activation references and expression references before validating
+the expanded model. Literal strings, display text and extensions are data.
+Duplicate expanded keys and conflicting bindings merged into the same scope
+MUST fail. Alias declarations MUST survive serialization. Writers may choose
+any visible name that resolves to the original ID or use the full ID.
+The resolver receives fully qualified references.
 
 ## Document structure
 
@@ -194,9 +261,39 @@ projection, read `step.inputs` by that ID.
 
 These are additive modifiers at priority 10 owned by the progression. Missing
 inputs contribute nothing. An editor can leave them pending when planning.
-A definition with `progressionRef` uses the referenced track's accepted rank
-for its own milestones while active. This models a subclass selected by an
-option without spending a second advancement step.
+
+### Protocol properties and derived ranks
+
+A protocol can declare required reference properties in `properties`. Each
+entry specifies `type: reference` and the protocol its target must satisfy in
+`conformsTo`. Conforming definitions bind each name to a definition ID in
+`references`. JSON and YAML authors can also put the binding directly on the
+definition when its name is distinct from built-in fields. These are static
+references, separate from runtime value bindings in `propertyRefs`.
+Conformance includes inherited protocols. Missing, undeclared, conflicting
+or incorrectly typed references are compilation errors.
+
+A progression can declare a `rank` expression or inherit one from a protocol.
+An explicit expression overrides inherited defaults. Competing defaults
+require an explicit choice. In a rank formula, `owner.level` is the projected
+character level and `school.rank` reads the rank of the progression bound to
+the declared property `school`. An unearned progression has rank zero.
+Ordinary value references also work. Cycles between rank references are
+invalid. A result must be a non-negative safe integer. An unresolved rank
+produces a diagnostic and grants no milestones.
+
+A derived progression contributes its rank and reached milestones only
+while active. It cannot have a direct track or take an advancement step.
+Its rank appears in `progressionLevels` and the progression-level context
+alongside accepted direct ranks. A definition that simply forwards another
+track's rank via `progressionRef` cannot also declare or inherit a rank.
+
+A choice's `optionFilter` can match a declared protocol using `conformsTo`
+and require exact reference bindings using `where`. These constraints combine
+with kind, category and tag filters. Candidate discovery precedes activation,
+so runtime conformance grants cannot supply these static contracts.
+A choice with a single required pick can use `selection` as shorthand for
+the filter. See [the authoring example](AUTHORING.md#protocol-defined-progressions).
 
 ### Planned selections
 
@@ -265,6 +362,12 @@ A relationship's `relationship` contract MAY specify:
   specified by `unitsRef` on its source. Both values include modifiers.
   Unresolved or insufficient capacity blocks a new link. Report existing
   violations without removing links or preventing unlinking.
+
+The reference resolver exposes `capacityUsage` on each resolved subject.
+Entries are keyed by capacity value ID. They report the sum of incoming
+reservations, zero for unused capacity, or `null` for unresolved usage.
+Recompute usage from links on each resolution. Do not persist a second
+counter in character state.
 
 A capability MAY propose a single `relationshipChange` between the acting
 child and its owner. The following fragment can be granted by a protocol.
@@ -342,8 +445,9 @@ declaration. Core kinds are:
 - `capability`, `rollRule`, `rollPlan`, `selection`
 
 System concepts such as class, subclass, ancestry, feat, or playbook are
-represented by these core kinds plus a namespaced `category` and tags. A class
-is normally a progression. A subclass or ancestry is normally an option.
+represented by these core kinds, protocols, properties, categories and tags.
+A class and its subclasses can each be progressions. A simple alternative
+without its own rank can use an option.
 
 ### Character creation and presentation
 
@@ -392,9 +496,10 @@ subclass SHOULD contain its own subclass-specific definitions in the same way.
 Shared concepts such as ability scores or universal conditions SHOULD remain
 beneath the system definition or another shared parent.
 
-Nested IDs remain globally unique within the document. References always use
-the full ID, so moving a definition into or out of a parent does not change its
-identity. A resolver MUST recursively index the complete tree and reject an ID
+Expanded IDs remain globally unique within the document. Moving a local
+declaration changes its derived ID. Preserve the qualified ID explicitly
+when moving a definition without changing its identity. Containment alone
+never grants a capability, adds a conformance or activates a definition. A resolver MUST recursively index the complete tree and reject an ID
 that occurs more than once.
 
 Nesting does not grant or activate a definition. Milestones, choices, grants,
@@ -445,7 +550,22 @@ requires explicit system mechanics.
 
 ### Expression nodes
 
-Expressions are tagged JSON objects:
+Only fields defined as expressions by the schema interpret formula syntax.
+In both encodings, readers MUST apply the following rules in these fields,
+including expression children of structured nodes.
+
+- A string starting with `==` is a literal with one leading equals sign removed.
+- A string starting with a single `=` contains a [formula](AUTHORING.md#formulas).
+  For example, `"=dusk.will + 1"` adds one to a referenced value.
+  Invalid formulas MUST produce a diagnostic.
+- Other strings, numbers and booleans are literals.
+- An explicit expression object retains its node type. A literal node's
+  payload is always data, even if it begins with `=`.
+
+Ordinary data, IDs, reference fields, lookup keys and extension data retain
+their original meaning. Exporters SHOULD prefer shorthand when decoding it
+reproduces the same expression tree. Otherwise they MUST use the explicit
+structure. The expanded model uses these tagged objects:
 
 - `literal` contains a typed literal.
 - `reference` names a value definition.

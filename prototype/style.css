@@ -1276,3 +1276,16 @@ details[data-roll-breakdown][open] > summary > span {
 .equipment-item .actions {
   margin-bottom: 8px;
 }
+#message.diagnostic {
+  text-align: left;
+  white-space: pre;
+  overflow: auto;
+  max-height: 42vh;
+  font: 0.9rem/1.55 ui-monospace, monospace;
+}
+#message.diagnostic button {
+  float: right;
+  position: sticky;
+  top: 0;
+  right: 0;
+}

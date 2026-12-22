@@ -37,6 +37,34 @@ unchanged on advancement. Characters are stored in this browser on save.
 Export JSON for an independent copy. Importing an older revision prompts
 before replacing a saved character.
 
+### YAML rules
+
+[Spend Fury Dice](rules/spend-fury-dice.yaml) is authored in YAML. Both
+imports compile it with Rolemodel's authoring tools. The named per-die
+reduction keeps the calculation available for inspection and modification.
+The Berserker feature still controls who receives the capability.
+
+### Heroes and standard monsters
+
+The builder assigns [Hero](rules/hero.yaml) to each new player character.
+Hero grants its own actions, reactions, pools and conditions. The importer
+adds skill calculations, language choices and combat mechanics to that type.
+The system supplies creation settings, mechanic categories and common
+encounter events.
+
+[Standard Monster](rules/monster.yaml) follows the GM Guide, pp. 23–24.
+Use `nimble.monster` alongside the monster's own stat-block type.
+The default Speed is 6. A monster may spend its attack to move again, or
+spend either movement or attack to retry a save. Start turn refreshes both
+allowances. The target DC comes from the effect being resisted.
+
+Give a stat-block attack the activation `nimble.activation.monster` and
+`conformsTo: [nimble.protocol.spendsMonsterAttack]` to consume the same
+attack allowance. Each monster instance tracks its own uses. Hero reactions,
+wounds and equipment do not apply. The standard type supplies turn rules
+only. HP, armor, special actions and exceptions belong to the stat block.
+The player builder does not create monsters.
+
 ### Default hero actions and reactions
 
 The pack follows Core Rules v1.0, pp. 8–15 and 32–35. It keeps the first printing's
@@ -65,13 +93,35 @@ for movement while grappling and end-of-turn reaction resets.
 Spellcasting depends on access to specific spells, class features or items.
 The system does not grant a generic spell to every hero.
 
+### Inventory and equipment
+
+[Equipment rules](rules/equipment.yaml) separate what an owner can do from
+what an item supports. Hero implements both InventoryHolder and EquipmentUser.
+A chest can implement just InventoryHolder and define `nimble.inventory.slots`.
+A monster stat block can supply EquipmentUser and `nimble.hands` without
+granting an inventory. Its attacks still come from the stat block.
+
+| Item protocol | Relationship | Owner protocol | Capacity |
+| --- | --- | --- | --- |
+| Portable | `nimble.carriedBy` | InventoryHolder | Inventory slots |
+| Equippable | `nimble.equippedBy` | EquipmentUser | None |
+| Handheld (also Equippable) | `nimble.heldBy` | EquipmentUser | Hands |
+
+**Carry** counts an owned item against inventory slots. **Stop carrying**
+releases the slots and keeps the item on the sheet. Carrying does not
+activate equipment. **Equip** and **Unequip** control attachments independently.
+Starting equipment begins unequipped and uncounted. To track a weapon in both
+capacities, choose Carry and Equip. The pack counts each loose gear entry as
+one slot by default, and a two-handed weapon as two. The system can override
+`nimble.inventory.slotsRequired` independently of `nimble.handsRequired`.
+
 ### Weapon actions
 
-Starting weapons begin unequipped. Choose **Equip** in Equipment, then
-**Attack · Battleaxe** in Actions. Expand Damage to inspect the bonus.
-Close the dialog to cancel without spending an action. The two-hand limit uses the hero’s
-Hands value. Equippable grants Equip or Unequip according to the weapon’s
-`nimble.equippedBy` link. TwoHanded sets the required hands to two. Daggers and hand axes also grant Throw. Resolve weapon traits, armor and equipment swap costs at the table.
+Choose **Equip** in Equipment, then **Attack · Battleaxe** in Actions.
+Expand Damage to inspect the bonus. Close the dialog to cancel without
+spending an action. Handheld reserves one hand and TwoHanded increases
+that to two. Daggers and hand axes also grant Throw. Armor, weapon traits
+and equipment swap costs still need table rulings.
 
 **Equipment** shows ammunition on each item, even when unequipped.
 A confirmed shot uses one unit, including on a miss. Javelins start in
@@ -155,6 +205,13 @@ boons and other unmodelled choices in notes. Situational effects that depend on 
 characters still require manual adjudication.
 
 ## Advancement planning
+
+[Hero rules](rules/hero.yaml) declare the Class and Subclass protocols.
+A subclass is a progression whose rank follows its selected class. A
+homebrew module can join the Berserker path choice by declaring
+`conformsTo: [Subclass]` and `subclassOf: nimble.hero.berserker`.
+Give it a unique ID and its own milestones. The importer and builder
+discover candidates from the loaded definitions.
 
 For example, start as a level 3 Berserker. Choose **Plan a level**, set
 **Character level** to 5, select **Commander** and save. Leave the HP roll
@@ -256,3 +313,17 @@ Safe Rest proposes refilling HP, Hit Dice and mana and healing one Wound.
 The player confirms the proposal. The reference for these defaults is
 the local Core Rules, particularly character creation, Hit Dice, movement
 and resting.
+
+## Definition names
+
+`nimble.hero` contains the class progressions. Each progression contains its
+own choices, features and subclass options. For example, Mountainheart is
+`nimble.hero.berserker.mountainheart`. The Berserker's `Rage` and
+`SpendFuryDice` capabilities share `nimble.hero.berserker.furyDice`.
+Its current dice are stored at `nimble.hero.berserker.furyDice.current`.
+Standard monsters use `nimble.monster`. A definition's location gives it a
+name and scope. The existing grants and selections control activation.
+
+These IDs replace the older class, Hero, Monster and Fury IDs. Rebuild
+dependent homebrew against the new IDs before combining it with this pack.
+Older self-contained characters keep their original rules.

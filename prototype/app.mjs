@@ -11,7 +11,9 @@ import { calculation, rollInputs } from "./calculations.mjs";
 import { markdown } from "./markdown.mjs";
 import { icon } from "./art.mjs";
 import { resolve, applyProposal, instantiate } from "../src/resolver.mjs";
-import { validate } from "../src/library.mjs";
+import { mapDocument } from "../src/formula-fields.mjs";
+import { fileFormat, parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
+import { equal, validate } from "../src/library.mjs";
 import { typed } from "../src/expressions.mjs";
 import {
   start,
@@ -47,7 +49,11 @@ const library = () => {
     return {};
   }
 };
-const report = (msg = "") => ($("#message").textContent = msg);
+function report(msg="") {
+  const message=$("#message");
+  message.classList.remove("diagnostic");
+  message.textContent=msg;
+}
 let system,
   available = [],
   doc,
@@ -104,7 +110,7 @@ function show(next, level, save = true) {
     try {
       localStorage.setItem(storeKey, JSON.stringify({ ...library(), [doc.document.id]: doc }));
     } catch {
-      report("Browser storage unavailable or full. Export JSON to save your work.");
+      report("Browser storage unavailable or full. Export a file to save your work.");
     }
   render(true);
 }
@@ -123,6 +129,7 @@ function openCharacter(next, saveLocal = true) {
       kind: "ruleset",
       systemRef: next.document.systemRef,
     },
+    ...(next.aliases && { aliases: next.aliases }),
     rules: next.rules,
   };
 }
@@ -146,17 +153,18 @@ function modal(title, html, submit, action = "Save", cancel = false, method = nu
   };
   dialog.showModal();
 }
-function download(file) {
+function download(file, format = "json") {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(file, null, 2) + "\n"], { type: "application/json" }),
+    new Blob([stringifyRolemodel(file, format)], { type: "application/" + format }),
   );
-  link.download = file.document.id + ".rolemodel.json";
+  link.download = file.document.id + ".rolemodel." + format;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 function inspect() {
-  const data = { Character: doc, Inputs: doc.character, Rules: doc.rules, Projection: result };
+  const portable = mapDocument(doc, true);
+  const data = { Character: portable, Inputs: portable.character, Rules: portable.rules, Projection: result };
   modal(
     "View JSON",
     `<div class="actions">${Object.keys(data)
@@ -648,6 +656,8 @@ function click(b) {
         "Remove system",
       );
     }
+    case "rules-yaml":
+      return download(available[key].source, "yaml");
     case "rules":
       return download(available[key].source);
     case "json":
@@ -655,6 +665,8 @@ function click(b) {
     case "import":
       dialog.close();
       return $("#import").click();
+    case "export-yaml":
+      return download(doc, "yaml");
     case "export":
       return download(doc);
     case "edit":
@@ -844,11 +856,11 @@ $("#import").onchange = async (event) => {
   if (!file) return;
   try {
     report();
-    let next = validate(JSON.parse(await file.text()));
+    let next = parseRolemodel(await file.text(), fileFormat(file.name),file.name);
     if (next.document.kind === "ruleset") return loadSystem(next);
     if (next.document.kind === "template") next = instantiate(next, newId());
     const old = library()[next.document.id];
-    if (old && JSON.stringify(old) !== JSON.stringify(next))
+    if (old && !equal(old, next))
       return modal(
         "Open a different revision?",
         "<p>This will replace the local copy of this character.</p>",
@@ -857,7 +869,14 @@ $("#import").onchange = async (event) => {
       );
     openCharacter(next);
   } catch (err) {
-    report("Could not open this file. " + err.message);
+    report("Could not open this file.\n" + err.message);
+    const alert=$("#message");
+    alert.classList.add("diagnostic");
+    const close=document.createElement("button");
+    close.textContent="Dismiss";
+    close.onclick=()=>report();
+    alert.prepend(close);
+    alert.scrollTop=alert.scrollLeft=0;
   }
 };
 report(restoreSystems());

@@ -1,12 +1,13 @@
-import { validate } from "../src/library.mjs";
+import { fileFormat, parseRolemodel } from "../src/documents.mjs";
 import { build } from "esbuild";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 export async function serve(port = 4173, path = process.env.ROLEMODEL_SYSTEM) {
-  const contents = path ? await readFile(path, "utf8") : "null";
-  if (path && validate(JSON.parse(contents)).document.kind !== "ruleset")
+  const system = path ? parseRolemodel(await readFile(path, "utf8"), fileFormat(path)) : null;
+  const contents = JSON.stringify(system);
+  if (path && system.document.kind !== "ruleset")
     throw new Error("Expected a Rolemodel ruleset in " + path);
   const result = await build({
     entryPoints: [fileURLToPath(new URL("./app.mjs", import.meta.url))],

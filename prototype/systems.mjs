@@ -1,7 +1,7 @@
 import { icon, scene } from "./art.mjs";
 import { button, esc } from "./views.mjs";
 import { describe } from "./model.mjs";
-import { validate } from "../src/library.mjs";
+import { equal, validate } from "../src/library.mjs";
 
 const prefix = "rolemodel.systems.v2.";
 const imported = new Map();
@@ -50,7 +50,9 @@ export function forget(source) {
 export function sameSystem(a, b) {
   return (
     a === b ||
-    (a?.document.systemRef === b?.document.systemRef && JSON.stringify(a.rules) === JSON.stringify(b.rules))
+    (a?.document.systemRef === b?.document.systemRef &&
+      equal(a.aliases, b.aliases) &&
+      equal(a.rules, b.rules))
   );
 }
 
@@ -74,7 +76,8 @@ export function selector(list, characters) {
       <div class="row"><h2>${esc(system.name)}</h2><small>${esc(label)}</small></div>
       <p>${esc(system.presentation?.summary || steps || source.document.id)}</p>
       <div class="actions">${button("start", icon("plus", 18) + "New character", "primary", i)}
-      ${button("rules", "Export ruleset", "quiet", i)}
+      ${button("rules", "Export JSON", "quiet", i)}
+      ${button("rules-yaml", "Export YAML", "quiet", i)}
       ${removable ? button("forget", "Remove", "quiet", i) : ""}</div>
       <details><summary>System details</summary><p>${esc(source.document.id)}</p>
       ${Object.values(source.rules.sources)

@@ -1,3 +1,4 @@
+import { rankOf, rankSources } from "../src/progressions.mjs";
 import { matches, resolve } from "../src/resolver.mjs";
 import { primary, nextRank, setStep } from "./model.mjs";
 import { area, field, choice, select, options, features, esc, progressionLabel } from "./views.mjs";
@@ -11,7 +12,8 @@ export function progression(doc, model, modal) {
     select("track", title, options(tracks, defs), primary(doc)) +
       '<div id="paths"></div><div id="milestones"></div>',
   );
-  const attained = resolve(doc).progressionLevels;
+  const result = resolve(doc);
+  const attained = result.progressionLevels;
   function configure() {
     const ref = $('[name="track"]').value;
     const rows = defs[ref].milestones ?? [];
@@ -20,7 +22,11 @@ export function progression(doc, model, modal) {
       .map((id) => ({
         id,
         refs: model.ordered
-          .filter((o) => o.progressionRef === ref && matches(o, defs[id].choice.optionFilter))
+          .filter(
+            (o) =>
+              (o.progressionRef === ref || (o.kind === "progression" && rankSources(o, defs).length)) &&
+              matches(o, defs[id].choice.optionFilter, defs),
+          )
           .map((o) => o.id),
       }))
       .filter((p) => p.refs.length);
@@ -38,21 +44,45 @@ export function progression(doc, model, modal) {
       .join("");
     function show() {
       const selected = [...$("#paths").querySelectorAll("select")]
-        .map((el) => defs[el.value])
-        .filter(Boolean);
+        .filter((el) => el.value)
+        .map((el) => ({
+          definition: defs[el.value],
+          start: rows.find((row) => row.choiceRefs?.includes(el.name)).level,
+        }));
+      const previous = new Map();
+      const warnings = new Set();
       $("#milestones").innerHTML = rows
         .map((r) => {
           const extra = selected
-            .map((d) => ({
-              name: d.name,
-              refs: d.milestones?.find((m) => m.level === r.level)?.grantRefs ?? [],
-            }))
+            .filter(({ start }) => r.level >= start)
+            .map(({ definition: d }) => {
+              const before = previous.get(d.id) ?? 0;
+              try {
+                const rank = rankOf(
+                  d,
+                  defs,
+                  { ...attained, [ref]: r.level },
+                  r.level,
+                  (id) => result.values[id],
+                );
+                previous.set(d.id, rank);
+                const refs = (d.milestones ?? [])
+                  .filter((m) => m.level > before && m.level <= rank)
+                  .flatMap((m) => [...(m.grantRefs ?? []), ...(m.choiceRefs ?? [])]);
+                return { name: d.name, refs };
+              } catch (error) {
+                warnings.add(d.name + " · " + error.message);
+                return { name: d.name, refs: [] };
+              }
+            })
             .filter((x) => x.refs.length);
           const ids = [...(r.grantRefs ?? []), ...(r.choiceRefs ?? []), ...extra.flatMap((x) => x.refs)];
           return `<details><summary><strong>${r.level}</strong> ${esc(ids.map((k) => defs[k].name).join(" · "))}${attained[ref] === r.level ? " (current)" : ""}</summary>
        ${features(r.grantRefs, defs)}${extra.map((x) => `<b>${esc(x.name)}</b>${features(x.refs, defs)}`).join("")}</details>`;
         })
         .join("");
+      for (const warning of warnings)
+        $("#milestones").insertAdjacentHTML("afterbegin", `<p class="notice">${esc(warning)}</p>`);
     }
     $("#paths").onchange = show;
     show();

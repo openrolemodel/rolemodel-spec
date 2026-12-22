@@ -1,18 +1,35 @@
-import { semanticValidate } from "./semantic.mjs";
+import { CompilationError, schemaIssues, suggestion } from "./diagnostics.mjs";
+import { flattenDefinitions, semanticValidate } from "./semantic.mjs";
 import { validateSchema } from "./schema.mjs";
 
 export function validate(doc) {
-  if (!validateSchema(doc)) {
-    const err = validateSchema.errors[0];
-    throw new Error("Invalid Rolemodel document. " + err.instancePath + " " + err.message);
-  }
+  if (!validateSchema(doc)) throw new CompilationError(schemaIssues(validateSchema.errors));
   const errors = semanticValidate(doc).errors;
-  if (errors.length) throw new Error(errors[0].message);
+  if (errors.length) {
+    const { definitions } = flattenDefinitions(doc.rules.definitions);
+    const ids=Object.keys(definitions);
+    for (const issue of errors.slice(0,10)) {
+      if(issue.code==="reference.missing") {
+        const candidates=issue.expectedKind ? ids.filter(id=>definitions[id].kind===issue.expectedKind) : ids;
+        issue.help=suggestion(issue.token,candidates) ?? "Check the ID or include the missing definition in this file.";
+      }
+      if(issue.code.endsWith(".cycle")) issue.help="Remove one dependency in this chain to break the cycle.";
+      if(issue.code==="override.chain") issue.help="Have each replacement target an original definition directly.";
+      if(issue.code==="modifier.phaseOperation" && issue.allowed?.length) {
+        issue.help='Phase "'+issue.phase+'" only supports: '+issue.allowed.join(", ")+".";
+      }
+      if(issue.code==="definition.missingSource") {
+        issue.owner=issue.message.split(" ")[0];
+        issue.help="Add sourceRef here or declare it on a parent definition.";
+      }
+    }
+    throw new CompilationError(errors);
+  }
   return doc;
 }
 
 // Identical embedded dependencies may occur in multiple independently published packs.
-function equal(a, b) {
+export function equal(a, b) {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b))
     return false;
@@ -22,12 +39,19 @@ function equal(a, b) {
   );
 }
 
+export function mergeAliases(base = {}, additions = {}) {
+  for (const [name, id] of Object.entries(additions))
+    if (Object.hasOwn(base, name) && base[name] !== id) throw new Error("Conflicting alias " + name);
+  return { ...base, ...additions };
+}
+
 export function compose(doc, supplement, enable = []) {
   validate(supplement);
   if (supplement.document.kind !== "ruleset" || supplement.document.systemRef !== doc.document.systemRef) {
     throw new Error("Incompatible ruleset");
   }
   const next = structuredClone(doc);
+  if (supplement.aliases) next.aliases = mergeAliases(next.aliases, supplement.aliases);
   for (const group of ["definitions", "sources", "pins"]) {
     for (const [id, value] of Object.entries(supplement.rules[group] ?? {})) {
       const bucket = (next.rules[group] ??= {});

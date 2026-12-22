@@ -1,0 +1,68 @@
+# Core Rules pp. 8–15. The builder assigns this type to player characters.
+sourceRef: nimble.book.core
+aliases:
+  Class: nimble.protocol.class
+  Subclass: nimble.protocol.subclass
+
+protocol Class: {}
+protocol Subclass:
+  properties:
+    subclassOf: { type: reference, conformsTo: Class }
+  rank: =subclassOf.rank
+
+type nimble.hero:
+  name: Hero
+  conformsTo: [nimble.protocol.inventoryHolder, nimble.protocol.equipmentUser]
+  grants:
+    - nimble.actions
+    - nimble.attacks
+    - nimble.opportunity
+    - nimble.hp
+    - nimble.temporary
+    - nimble.hitDice
+    - nimble.wounds
+    - nimble.language.common
+
+    - nimble.action.move
+    - nimble.action.free
+    - nimble.action.assess
+    - nimble.action.hide
+    - nimble.action.hideFull
+    - nimble.action.grapple
+    - nimble.action.unarmed
+
+    - nimble.action.defend
+    - nimble.action.interpose
+    - nimble.action.help
+    - nimble.action.unarmedOpportunity
+
+    - definitionRef: nimble.dying
+      condition: =nimble.hp.current == 0 && nimble.wounds.current < nimble.wounds.maximum
+    - definitionRef: nimble.dead
+      condition: =nimble.wounds.current >= nimble.wounds.maximum
+  on:
+    - { eventRef: nimble.event.turnEnd, startRef: nimble.effect.offTurn }
+    - { eventRef: nimble.event.turn, endRef: nimble.effect.offTurn }
+    - { eventRef: nimble.event.encounter, endRef: nimble.effect.offTurn }
+    - { eventRef: nimble.event.safeRest, endRef: nimble.effect.offTurn }
+    - { eventRef: nimble.event.encounterEnd, endRef: nimble.effect.offTurn }
+    - { eventRef: nimble.event.hide, startRef: nimble.effect.hidden }
+    - eventRef: nimble.event.failedDyingSave
+      resourceRef: nimble.wounds
+      amount: { kind: literal, value: 1 }
+    - eventRef: nimble.event.zeroHP
+      resourceRef: nimble.wounds
+      amount: { kind: literal, value: 1 }
+  derive:
+    nimble.speed: 6
+    nimble.initiative: =nimble.stat.DEX
+    nimble.initiative.advantage: =nimble.initiative.advantages > 0
+    nimble.inventory.slots: =10 + nimble.stat.STR
+    nimble.hands: 2
+    nimble.heroWeaponAttacks: true
+    nimble.hitDice.maximum: =rolemodel.context.characterLevel
+    nimble.wounds.maximum: 6
+    nimble.opportunity.maximum: 1
+    nimble.armor.adjustment: 0
+    nimble.armor.base: =nimble.stat.DEX
+    nimble.armor.total: =max(0, nimble.armor.base + nimble.armor.adjustment)

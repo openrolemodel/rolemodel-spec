@@ -1,0 +1,284 @@
+# Authoring Rolemodel rules in YAML
+
+## Complete files
+
+[This standalone character](examples/yaml/ada.rolemodel.yaml) opens directly
+in the app. You can edit the name, build, state and rules in the same file.
+The header contains the document metadata. The character block holds the
+instance data. Here is an excerpt.
+
+```yaml
+character example.character.ada:
+  systemRef: example.system.core
+$schema: urn:rolemodel:schema:character:0.2.0
+rolemodelVersion: 0.2.0
+character:
+  identity:
+    displayName: Ada
+```
+
+Use `.yaml` or `.yml` for YAML and `.json` for JSON. The CLI accepts either
+as the base. Use `--format yaml` to write YAML. Output defaults to JSON.
+Omit the module arguments for a format conversion.
+
+```sh
+npm run --silent compile -- --format yaml examples/valid/spellcaster.rolemodel.json examples/yaml/channel.yaml > mage.rolemodel.yaml
+npm run --silent compile -- mage.rolemodel.yaml > mage.rolemodel.json
+```
+
+Complete documents accept qualified IDs and aliases. Mark a formula explicitly, for example
+`availability: =dusk.slots < dusk.capacity`. You can also write the full
+expression mapping. See [portable encodings](SPEC.md#portable-encodings).
+Conversion preserves data, including planned levels and current resources.
+Alias declarations survive conversion. Comments, whitespace and the choice of short name may change.
+
+In JavaScript, use `parseRolemodel(text, format)` and
+`stringifyRolemodel(document, format)` from [documents.mjs](src/documents.mjs)
+with `"json"` or `"yaml"`. Both paths apply the same validation.
+
+## Nested declarations
+
+A child declaration can use a short name. For example, this module works
+with the minimal example. The grant refers to a later declaration.
+
+```yaml
+type example.hero:
+  sourceRef: example.source.core
+  grants: [Wizard]
+  definitions:
+    type Wizard:
+      grants: [Focus]
+      definitions:
+        feature Focus:
+          name: Arcane Focus
+```
+
+Inside Wizard, `Focus` resolves to `example.hero.wizard.focus`. From Hero,
+use `Wizard.Focus`. Elsewhere use the full ID. These names also work inside
+formulas. An inner declaration can shadow an outer one. Use the full ID
+when you want the outer definition. Moving a local declaration changes its
+ID, while translating its display name leaves the ID intact.
+
+JSON modules use the same declaration keys. In complete JSON files, a nested
+entry such as `"Focus": {"kind":"feature", "name":"Arcane Focus",
+"automation":{"coverage":"complete"}}` derives its ID from the enclosing
+definition. A nested definition inherits source attribution. Rules must
+explicitly grant, equip or select it for it to affect play.
+
+## Aliases
+
+JSON and YAML files can define short names at the root or on an individual
+definition. For example, this excerpt from a JSON character binds two names
+and uses one as a character value key.
+
+```json
+{
+  "aliases": {
+    "Will": "dusk.will",
+    "Slots": "dusk.slots"
+  },
+  "character": {
+    "baseValues": { "Will": 2 }
+  }
+}
+```
+
+A definition can then use `"availability": "=Will > 0 && Slots > 0"`. Its own
+`aliases` block takes precedence inside that definition and its children.
+Sibling definitions keep their own bindings. You can always use the full ID.
+
+Input names in changes and outputs are automatic. For example, the Channel
+module exports `=min(amount, Will)` because it declares an input named
+`amount`. Selection inputs also expose `spend.results`. Trigger formulas
+refer to the operation's declared outputs as `use.outputs.damageReduction`.
+These local names take precedence in their formulas and do not affect
+fields such as `resourceRef`.
+
+Alias targets must be full IDs. A short name must start with a letter,
+contain only letters, digits or underscores and be distinct from a qualified
+ID or boolean keyword. For example, prefer `MaxHP` to `max_hp`, which already
+matches the qualified ID syntax. No display name or free text is substituted.
+
+## Rule modules
+
+A module supplies definitions for an existing Rolemodel document. The compiler
+resolves names and translates formulas into the typed JSON expressions in
+[the spec](SPEC.md). Only the compiled document is needed for play.
+
+## Compile a module
+
+Run `npm ci` in the Rolemodel checkout. From the repository root, run
+
+```sh
+npm run --silent compile -- examples/valid/spellcaster.rolemodel.json examples/yaml/channel.yaml > channel.rolemodel.json
+```
+
+Open the output in the SPA. The [example](examples/yaml/channel.yaml) adds
+Channel directly to the existing Mage type and retains its other abilities.
+Spend a slot with Flare first, then use Channel under Spell slots to restore it.
+Use a separate output path so shell redirection cannot overwrite the base.
+The CLI applies modules in argument order and validates after each one.
+A failed compilation reports an error on stderr and exits with a nonzero status.
+
+## Declarations and grants
+
+Each top-level key pairs a definition kind with a qualified ID or an alias.
+The module may also specify `sourceRef`, `activation` and `aliases`.
+Declare aliases explicitly so renaming a display label cannot change a binding.
+
+```yaml
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Mage: dusk.mage
+  Signal: dusk.signal
+
+type Mage:
+  grants: [Signal]
+
+capability Signal:
+  name: Signal
+  costs:
+    dusk.slots: 1
+  availability: =dusk.will > 0
+```
+
+Any source supporting mechanics can grant a capability directly. Put the
+grant on a system for a universal rule, a type for its instances, a feature
+for characters with that feature or an effect for its duration. Equipment
+is a type. To grant an operation on the item only when linked to its owner,
+use a conditional grant.
+
+```yaml
+equipment dusk.sword:
+  grants:
+    - definitionRef: dusk.parry
+      condition: =rolemodel.context.linked.dusk.boundTo
+```
+
+The relationship and capability must exist in the assembled document.
+Declaring a capability alone does not make it available.
+
+## Protocol-defined progressions
+
+A system can define a relationship and a default rank calculation once.
+This module assumes the base ruleset includes the source `game.book`.
+
+```yaml
+sourceRef: game.book
+aliases:
+  Class: game.class
+  Subclass: game.subclass
+  Warrior: game.warrior
+protocol Class: {}
+protocol Subclass:
+  properties:
+    subclassOf: { type: reference, conformsTo: Class }
+  rank: =subclassOf.rank
+progression Warrior:
+  conformsTo: [Class]
+  milestones:
+    - level: 3
+      choiceRefs: [game.path]
+choice game.path:
+  selection:
+    conformsTo: Subclass
+    where: { subclassOf: Warrior }
+```
+
+A separate module can add a candidate using the base aliases. The author
+can put the new progression in their own namespace.
+
+```yaml
+sourceRef: game.book
+progression addon.stormheart:
+  conformsTo: [Subclass]
+  subclassOf: Warrior
+  milestones:
+    - level: 3
+      grants: [addon.thunder]
+feature addon.thunder: {}
+```
+
+Once chosen, Stormheart gains Thunder at Warrior rank 3. Advancing
+another class leaves that rank unchanged. A progression can override
+the default with a formula like `rank: =floor(subclassOf.rank / 2)`.
+With that formula Thunder unlocks at Warrior rank 6. For a property whose
+name overlaps a built-in field, use `references: { subclassOf: Warrior }`
+with the appropriate property name.
+
+## Capabilities and resource operations
+
+A capability can set its own `activation` or use the module default.
+Write `trigger`, `availability`, `costs`, `gains`, `emits`, `roll` and
+`relationshipChange` directly on the declaration. The compiler collects
+`inputs`, `changes`, `stages`, `outputs` and `resourceRef` into a resource action.
+
+- Input keys become input IDs. For a selection, the label defaults to the
+  referenced resource's name. Set `name` to override it.
+- When the inputs and changes reference exactly one distinct resource, it
+  becomes the action's resource. Otherwise specify `resourceRef` explicitly.
+- In changes and outputs, input names bind to the operation's local values.
+  For a dice selection, `count(spend)` counts selected IDs and
+  `sum(spend.results)` sums their stored faces.
+- In a trigger value, `use.outputs.result` reads the invoked capability's
+  declared output named `result`. A module can alias
+  `rolemodel.context.operation.value` to a domain name for the incoming value.
+- `derive` maps value references to formulas. `propertyRefs` publishes values
+  on a capability. Naming a derived value lets other rules modify it.
+
+## Formulas
+
+Use a leading `=` in expression fields in JSON, YAML and rule modules.
+The following two forms have identical meaning.
+
+```json
+{ "availability": "=dusk.slots < dusk.capacity" }
+```
+
+```yaml
+availability: =dusk.slots < dusk.capacity
+```
+
+An unprefixed string such as `Slashing` is a literal. Write `==Slashing`
+for the literal `=Slashing`. Numbers and booleans can be written directly.
+Names, rules text and reference fields such as `resourceRef` stay unchanged.
+For a conditional, use `=if(dusk.will > 2, "Heavy", "Light")`.
+Only the selected branch is evaluated.
+
+Use numbers, booleans, references, parentheses, unary `-` and `!`, and the
+following operators in descending precedence.
+
+| Operators | Meaning |
+| --- | --- |
+| `* /` | Multiply and divide |
+| `+ -` | Add and subtract |
+| `< <= > >=` | Compare |
+| `== !=` | Equality and inequality |
+| `&&` | And |
+| `\|\|` | Or |
+
+Functions use the existing [expression operators](schema/expression.schema.json),
+including `count`, `sum`, `min`, `max`, `floor`, `ceil`, `contains` and `list`.
+For example, `=count(spend) * max(0, STR + DEX)` uses two aliases and one input.
+Use a simple alias for IDs containing hyphens to avoid subtraction. To
+compare against a string, preserve its double quotes inside the YAML scalar,
+as in `condition: '=mode == "active"'`. Formulas cannot execute scripts.
+
+## Composition and validation
+
+New definitions are added at the root. Existing definitions keep their
+location in the tree. A capability declaration replaces the capability body
+and its mechanics. Other declarations retain existing fields unless supplied,
+append grants and add derivations. Duplicate derivations and kind changes
+are errors. Conflicting document aliases are also errors.
+The module format describes definitions only. Document identity, sources,
+character state and pins come from the base.
+
+For a build script, `compileModule(base, yaml, options)` in
+[src/authoring.mjs](src/authoring.mjs) returns a validated copy. Pass
+`aliases`, `activation` and `sourceRef` as options to supply bindings outside
+the module. Pack builders can use `compileSource(source, { definitions, aliases })`
+to obtain both `definitions` and `aliases` before all dependencies exist.
+`compileDefinitions` returns only the definition map. Validate the
+assembled document with `validate` from [src/library.mjs](src/library.mjs).

@@ -4,7 +4,7 @@ import expression from "../schema/expression.schema.json" with { type: "json" };
 import rules from "../schema/rules.schema.json" with { type: "json" };
 import document from "../schema/rolemodel.schema.json" with { type: "json" };
 
-export const ajv = new Ajv2020({ allErrors: true, strict: true, ownProperties: true });
+export const ajv = new Ajv2020({ allErrors: true, verbose: true, strict: true, ownProperties: true });
 addFormats(ajv);
 ajv.addSchema(expression);
 ajv.addSchema(rules);

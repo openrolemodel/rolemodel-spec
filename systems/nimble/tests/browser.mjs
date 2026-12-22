@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { rolemodel, ruleset, sample as samplePath } from "../rolemodel.mjs";
+const { decodeDocument } = await rolemodel("src/documents.mjs");
 const { withPreview } = await rolemodel("tests/browser-helpers.mjs");
 await withPreview(ruleset, async ({ page, url, click, field, screen, attribution, json, serve }) => {
   assert.match(await attribution(), /Nimble rules pack is an independent product/);
@@ -32,7 +33,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("Inputs");
   assert.equal((await json()).identity.displayName, "River Storm");
   await click("Rules");
-  assert((await json()).definitions["nimble.class.berserker"].track);
+  assert((await json()).definitions["nimble.hero"].definitions.Berserker.track);
   await click("Projection");
   assert.equal((await json()).level, 1);
   await click("Close");
@@ -108,13 +109,26 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   );
   await click("Cancel");
   await page.getByText("Actions · 3 / 3", { exact: true }).waitFor();
+  const handsUsed = page.getByRole("button", { name: "Explain Hands", exact: true });
+  const slotsUsed = page.getByRole("button", { name: "Explain Inventory slots", exact: true });
+  await click("Carry Battleaxe");
+  assert.match(await slotsUsed.innerText(), /2 \/ 12/);
+  assert.match(await handsUsed.innerText(), /0 \/ 2/);
+  assert.equal(await page.getByRole("button", { name: "Attack · Battleaxe" }).count(), 0);
   await click("Equip Battleaxe");
+  assert.match(await handsUsed.innerText(), /2 \/ 2/);
+  assert.match(await slotsUsed.innerText(), /2 \/ 12/);
+  await click("Stop carrying Battleaxe");
+  assert.match(await slotsUsed.innerText(), /0 \/ 12/);
+  assert.match(await handsUsed.innerText(), /2 \/ 2/);
   await click("View JSON");
-  const equipped = await json();
+  const portable = await json();
+  assert.equal(portable.aliases.STR, "nimble.stat.STR");
+  const equipped = decodeDocument(portable);
   const weapon = Object.values(equipped.character.build.instances).find(
     (item) => item.definitionRef === "nimble.weapon.battleaxe",
   );
-  assert.equal(weapon.links["nimble.equippedBy"], equipped.document.id);
+  assert.equal(weapon.links["nimble.heldBy"], equipped.document.id);
   await click("Close");
   await click("Attack · Battleaxe");
   const damage = page.locator("dialog summary").filter({ hasText: "Damage ·" });
@@ -316,7 +330,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   assert.equal(await page.locator("#milestones details").count(), 20);
   if (!sample) {
     await field("track").selectOption({ label: "Mage" });
-    await field("nimble.class.mage.level3.path.choose").selectOption({ label: "Chaos" });
+    await field("nimble.hero.mage.level3.path.choose").selectOption({ label: "Chaos" });
     await page.locator("#milestones summary").nth(2).click();
     await page.locator("#milestones details[open]").getByText("Chaos", { exact: true }).waitFor();
   }
@@ -374,8 +388,8 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   assert.equal(file.character.build.advancement.attainedLevel, 3);
   assert.equal(file.character.identity.notes, "Common");
   assert.equal(file.character.state.values["nimble.hp.current"], 19);
-  assert.equal(file.character.state.values["nimble.fury.current"].length, 1);
-  assert.equal(file.character.state.values["nimble.fury.current"][0].result, held);
+  assert.equal(file.character.state.values["nimble.hero.berserker.furyDice.current"].length, 1);
+  assert.equal(file.character.state.values["nimble.hero.berserker.furyDice.current"][0].result, held);
   await page.reload();
   await click("My characters");
   await click("River Storm · Level 3");
@@ -495,7 +509,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
       await field("name").fill("Nara abroad");
       await click("Save changes");
       await click("Level up");
-      await field("nimble.class.mage.level3.path.choose").selectOption({ label: "Chaos" });
+      await field("nimble.hero.mage.level3.path.choose").selectOption({ label: "Chaos" });
       await field("nimble.hp").fill("4");
       await click("Confirm level up");
       await page.getByText("Mage 3 · Chaos", { exact: false }).waitFor();
@@ -510,7 +524,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await page.setViewportSize({ width: 1140, height: 820 });
   if (sample) await click("Systems");
   const exporting = page.waitForEvent("download");
-  await click("Export ruleset");
+  await click("Export JSON");
   const bundled = JSON.parse(await readFile(await (await exporting).path()));
   assert.equal(bundled.document.kind, "ruleset");
   assert.equal(bundled.character, undefined);
@@ -528,7 +542,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
     (i) => i.definitionRef === weapon.definitionRef,
   );
   javelins.definitionRef = "nimble.weapon.javelins";
-  javelins.links["nimble.equippedBy"] = stack.document.id;
+  javelins.links["nimble.heldBy"] = stack.document.id;
   await page.locator("#import").setInputFiles({
     name: "javelins.json",
     mimeType: "application/json",
@@ -564,7 +578,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
     (i) => i.definitionRef === weapon.definitionRef,
   );
   blade.definitionRef = "nimble.weapon.rapier";
-  blade.links["nimble.equippedBy"] = rapier.document.id;
+  blade.links["nimble.heldBy"] = rapier.document.id;
   await page.locator("#import").setInputFiles({
     name: "rapier.json",
     mimeType: "application/json",
@@ -600,9 +614,10 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   // Import a separate homebrew character with a choice of two unequal scores.
   equipped.document.id = "hero.flexible";
   equipped.character.identity.displayName = "Flexible";
-  weapon.links["nimble.equippedBy"] = equipped.document.id;
+  weapon.links["nimble.heldBy"] = equipped.document.id;
   equipped.character.baseValues["nimble.stat.DEX"] = -1;
-  equipped.rules.definitions["nimble.type.hero"].mechanics = [
+  equipped.rules.definitions["nimble.hero"].mechanics = [
+    ...equipped.rules.definitions["nimble.hero"].mechanics,
     {
       kind: "modify",
       attached: true,
@@ -654,7 +669,9 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("Close");
 
   // A target-dependent option is offered only after the roll. Cancel leaves the turn untouched.
-  equipped.rules.definitions["nimble.type.hero"].contributions = [
+  const heroContributions = equipped.rules.definitions["nimble.hero"].contributions;
+  equipped.rules.definitions["nimble.hero"].contributions = [
+    ...heroContributions,
     {
       id: "test",
       name: "Choose face",
@@ -666,7 +683,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
     },
   ];
   equipped.document.id = "hero.optin";
-  weapon.links["nimble.equippedBy"] = equipped.document.id;
+  weapon.links["nimble.heldBy"] = equipped.document.id;
   await page.locator("#import").setInputFiles({
     name: "optin.json",
     mimeType: "application/json",
@@ -693,12 +710,12 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await page.evaluate(() => {
     Math.random = window.originalRandom;
   });
-  delete equipped.rules.definitions["nimble.type.hero"].contributions;
+  equipped.rules.definitions["nimble.hero"].contributions = heroContributions;
 
   // An independently rollable property keeps its control.
   delete equipped.rules.definitions["nimble.weapon.battleaxe.attack"].capability.roll;
   equipped.document.id = "hero.standalone";
-  weapon.links["nimble.equippedBy"] = equipped.document.id;
+  weapon.links["nimble.heldBy"] = equipped.document.id;
   await page.locator("#import").setInputFiles({
     name: "standalone.json",
     mimeType: "application/json",
@@ -707,5 +724,33 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   await click("Attack · Battleaxe");
   await click("Roll Damage");
   assert.match(await page.locator("dialog [role=status]").innerText(), /Slashing \[\d+\] \+ 2 = \d+/);
+  await click("Cancel");
+  const monster = JSON.parse(await readFile(ruleset));
+  monster.document = { ...monster.document, kind: "character", id: "test.monster" };
+  monster.character = {
+    identity: { displayName: "Monster turn" },
+    baseValues: {},
+    state: { values: {} },
+    build: { typeRefs: ["nimble.monster"], origins: [], instances: {} },
+  };
+  await page.locator("#import").setInputFiles({
+    name: "monster.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(monster)),
+  });
+  await page.getByRole("heading", { name: "Monster actions", exact: true }).waitFor();
+  for (const name of ["Grapple", "Unarmed Strike", "Defend", "Hide", "Help"])
+    assert.equal(await page.getByRole("button", { name, exact: true }).count(), 0);
+  await click("Move");
+  await click("Apply");
+  assert(await page.getByRole("button", { name: "Move", exact: true }).isDisabled());
+  await click("Retry save instead of attacking");
+  await page.getByLabel("Rolling method", { exact: true }).selectOption("digital");
+  await click("Roll 1d20");
+  await click("Apply");
+  assert(await page.getByRole("button", { name: "Move instead of attacking", exact: true }).isDisabled());
+  await click("Start turn");
+  await click("Apply");
+  assert(await page.getByRole("button", { name: "Move", exact: true }).isEnabled());
 });
 console.log("Nimble browser checks passed.");

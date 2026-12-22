@@ -1,0 +1,328 @@
+import { checkAmbiguity, childId, visibleChildren } from "./definition-names.mjs";
+import expressionSchema from "../schema/expression.schema.json" with { type: "json" };
+import schema from "../schema/rules.schema.json" with { type: "json" };
+import { CompilationError, issuesOf, suggestion, withSource } from "./diagnostics.mjs";
+import { parseDocument } from "yaml";
+import { checkAliases, expandRules } from "./formula-fields.mjs";
+import { readFormula } from "./author-expression.mjs";
+import { flattenDefinitions } from "./semantic.mjs";
+import { mergeAliases, validate } from "./library.mjs";
+
+const kinds = new Set([...schema.$defs.definition.properties.kind.enum, "equipment"]);
+const qualified = new RegExp(expressionSchema.$defs.identifier.pattern);
+const local = /^[A-Za-z][A-Za-z0-9_]*$/;
+const operation = "rolemodel.context.operation.";
+function mapping(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Expected a mapping for " + label);
+  return value;
+}
+function mapValues(object, fn) {
+  return Object.fromEntries(Object.entries(mapping(object, "fields")).map(([k, v]) => [k, fn(v, k)]));
+}
+function label(key) {
+  return key
+    .split(".")
+    .at(-1)
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/^./, (s) => s.toUpperCase());
+}
+
+// Parse one YAML module. Source builders can assemble multiple modules before validating
+// the complete document, so references to later definitions are legal.
+export function compileDefinitions(source, options = {}) {
+  return compileSource(source, options).definitions;
+}
+
+export function compileSource(source, options = {}) {
+  return withSource(source, options.file, () => readSource(source, options));
+}
+
+function readSource(source, options) {
+  const doc = parseDocument(source, { stringKeys: true, prettyErrors: false });
+  const problem = doc.errors[0] ?? doc.warnings[0];
+  if (problem) throw problem;
+  const { aliases = {}, activation, sourceRef, ...rows } = mapping(doc.toJS({ maxAliasCount: 0 }), "module");
+  const declared = mergeAliases(options.aliases, mapping(aliases, "aliases"));
+  checkAliases(declared);
+  function globalRef(name) {
+    if (typeof name !== "string") throw new Error("Expected a reference");
+    if (Object.hasOwn(declared, name)) return declared[name];
+    if (Object.hasOwn(options.systemAliases ?? {}, name)) return options.systemAliases[name];
+    if (qualified.test(name)) return name;
+    checkAmbiguity(name, [...Object.keys(definitions), ...Object.keys(result)]);
+    throw Object.assign(new Error("Unknown reference " + name), {
+      issue: {
+        code: "reference.unknown",
+        token: name,
+        help:
+          suggestion(name, [...Object.keys(declared), ...Object.keys(definitions)]) ??
+          "Declare this name in aliases or use a fully qualified ID.",
+      },
+    });
+  }
+  const result = {};
+  const definitions = options.definitions ?? {};
+  const declarations = [];
+  const tree = {};
+  // Register the complete tree before reading a single grant or formula.
+  function register(group, table, parent) {
+    for (const [key, fields] of Object.entries(mapping(group, "definitions"))) {
+      const match = /^(\w+)\s+(\S+)$/.exec(key);
+      if (!match || !kinds.has(match[1])) throw new Error("Invalid declaration " + key);
+      const [, kind, name] = match;
+      const id = parent && /^[A-Z][A-Za-z0-9]*$/.test(name) ? childId(parent, name) : globalRef(name);
+      if (Object.hasOwn(result, id)) throw new Error("Duplicate declaration " + id);
+      const { definitions: children, ...body } = mapping(fields, key);
+      const stub = {
+        id,
+        kind: kind === "equipment" ? "type" : kind,
+        name: body.name ?? definitions[id]?.name ?? label(name),
+      };
+      result[id] = table[id] = stub;
+      declarations.push({ key, body, id, parent });
+      if (children !== undefined) register(children, (stub.definitions = {}), id);
+    }
+  }
+  register(rows, tree);
+  if (!declarations.length) throw new Error("Expected at least one declaration");
+  const scope = { ...definitions, ...result };
+  const known = new Set(Object.keys(scope));
+  const lexical = new Map();
+  const issues = [];
+  for (const { key, body, id, parent } of declarations) {
+    try {
+      const { kind, name } = result[id];
+      const base = definitions[id];
+      if (body.aliases !== undefined) checkAliases(body.aliases);
+      const children = { ...base?.definitions, ...result[id].definitions };
+      const names = {
+        ...options.scopes?.get(id),
+        ...lexical.get(parent),
+        ...Object.fromEntries(visibleChildren(id, children, new Map(), known)),
+        ...base?.aliases,
+        ...body.aliases,
+      };
+      lexical.set(id, names);
+      const ref = (name) => (Object.hasOwn(names, name) ? names[name] : globalRef(name));
+      for (const field of ["id", "kind", "__proto__", "definitions", "capability", "mechanics"])
+        if (Object.hasOwn(body, field)) throw new Error("Reserved declaration field " + field);
+      if (base && base.kind !== kind) throw new Error("Cannot change kind of " + id);
+      const {
+        grants = [],
+        derive = {},
+        propertyRefs,
+        conformsTo,
+        sourceRef: origin = base ? base.sourceRef : (sourceRef ?? options.sourceRef),
+        ...fields
+      } = body;
+      const formula = (value) => readFormula(value, ref);
+      const mechanics = [...(kind === "capability" ? [] : (base?.mechanics ?? []))];
+      if (!Array.isArray(grants)) throw new Error("Expected a grants list");
+      for (const grant of grants) {
+        const row = typeof grant === "string" ? { definitionRef: grant } : mapping(grant, "grant");
+        const entry = { ...row, kind: "grant", definitionRef: ref(row.definitionRef) };
+        if (row.condition !== undefined) entry.condition = formula(row.condition);
+        if (
+          !mechanics.some(
+            (m) =>
+              m.kind === "grant" &&
+              m.definitionRef === entry.definitionRef &&
+              JSON.stringify(m.condition) === JSON.stringify(entry.condition),
+          )
+        )
+          mechanics.push(entry);
+      }
+      for (const [target, value] of Object.entries(mapping(derive, "derive"))) {
+        const valueRef = ref(target);
+        if (mechanics.some((m) => m.kind === "derive" && m.valueRef === valueRef))
+          throw new Error("Duplicate derivation " + target);
+        mechanics.push({ kind: "derive", valueRef, expression: formula(value) });
+      }
+      const definition = {
+        id,
+        kind,
+        name,
+        ...(origin && { sourceRef: ref(origin) }),
+        automation: { coverage: fields.rulesText ? "partial" : "complete" },
+      };
+      let capability;
+      if (kind === "capability") {
+        const { cap, metadata } = compileCapability(
+          fields,
+          ref,
+          scope,
+          activation ?? options.activation ?? base?.capability?.activation,
+        );
+        Object.assign(definition, metadata);
+        capability = cap;
+      } else {
+        Object.assign(definition, base, fields, { name }, origin && { sourceRef: ref(origin) });
+      }
+      if (propertyRefs)
+        definition.propertyRefs = { ...definition.propertyRefs, ...mapValues(propertyRefs, ref) };
+      if (conformsTo) definition.conformsTo = conformsTo.map(ref);
+      if (mechanics.length) definition.mechanics = mechanics;
+      if (capability) definition.capability = capability;
+      if (base?.aliases) definition.aliases = { ...base.aliases, ...body.aliases };
+      if (definition.definitions) definition.definitions = { ...definition.definitions };
+      result[id] = definition;
+    } catch (error) {
+      for (const issue of issuesOf(error)) issues.push({ ...issue, declaration: key, owner: id, path: key });
+      if (issues.length >= 10) break;
+    }
+  }
+  if (issues.length) throw new CompilationError(issues);
+  const compiled = {};
+  for (const { id, parent } of declarations) {
+    const table = parent ? (result[parent].definitions ??= {}) : compiled;
+    table[id] = result[id];
+  }
+  return {
+    aliases: declared,
+    definitions: expandRules({ definitions: compiled }, { ...options.systemAliases, ...declared })
+      .definitions,
+  };
+}
+
+function compileCapability(fields, ref, scope, defaultMode) {
+  const formula = (value) => readFormula(value, ref);
+  const {
+    activation: mode = defaultMode,
+    trigger,
+    inputs,
+    changes,
+    outputs,
+    stages,
+    resourceRef,
+    costs,
+    gains,
+    availability,
+    emits,
+    roll,
+    relationshipChange,
+    ...metadata
+  } = fields;
+  if (!mode) throw new Error("Specify activation");
+  const cap = { activation: ref(mode) };
+  if (availability !== undefined) cap.availability = formula(availability);
+  for (const [field, map] of Object.entries({ costs, gains })) {
+    if (map === undefined) continue;
+    cap[field] = {};
+    for (const [key, value] of Object.entries(mapping(map, field))) {
+      const target = ref(key);
+      if (Object.hasOwn(cap[field], target)) throw new Error("Duplicate " + field + " target " + target);
+      cap[field][target] = formula(value);
+    }
+  }
+  if (emits) cap.emits = emits.map(ref);
+  if (roll) cap.roll = { ...roll, ...(roll.ruleRef && { ruleRef: ref(roll.ruleRef) }) };
+  if (relationshipChange)
+    cap.relationshipChange = {
+      ...relationshipChange,
+      relationshipRef: ref(relationshipChange.relationshipRef),
+    };
+  if (typeof trigger === "string") cap.trigger = trigger;
+  else if (trigger !== undefined) {
+    const resolve = (name) => {
+      if (name.startsWith("use.outputs.")) {
+        if (!Object.hasOwn(outputs ?? {}, name.slice("use.outputs.".length)))
+          throw new Error("Unknown output " + name);
+        return "rolemodel.context." + name;
+      }
+      return ref(name);
+    };
+    cap.trigger = {
+      ...trigger,
+      actionRef: ref(trigger.actionRef),
+      value: readFormula(trigger.value, resolve),
+    };
+    if (trigger.condition !== undefined) cap.trigger.condition = formula(trigger.condition);
+  }
+  if ([inputs, changes, outputs, stages, resourceRef].some((x) => x !== undefined)) {
+    cap.resourceAction = resourceAction({ inputs, changes, outputs, stages, resourceRef }, ref, scope);
+  }
+  return { cap, metadata };
+}
+
+function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRef }, ref, defs) {
+  const fields = Object.entries(mapping(inputs, "inputs")).map(([id, field]) => {
+    mapping(field, id);
+    if (!local.test(id)) throw new Error("Invalid input ID " + id);
+    if (Object.hasOwn(field, "id")) throw new Error("Input ID is set by its key");
+    const pool = field.resourceRef && ref(field.resourceRef);
+    const input = { id, type: field.type, name: field.name ?? defs[pool]?.name ?? label(id), ...field };
+    if (pool) input.resourceRef = pool;
+    if (field.facesRef) input.facesRef = ref(field.facesRef);
+    if (field.initial !== undefined) input.initial = readFormula(field.initial, ref);
+    return input;
+  });
+  const formula = (value) =>
+    readFormula(value, (name) => {
+      if (Object.hasOwn(inputs, name)) return operation + name;
+      if (name.endsWith(".results") && inputs[name.slice(0, -8)]?.type === "selection")
+        return operation + name;
+      return ref(name);
+    });
+  const rows = changes.map((row) => {
+    const change = { ...mapping(row, "change"), resourceRef: ref(row.resourceRef) };
+    for (const key of ["value", "condition"]) if (row[key] !== undefined) change[key] = formula(row[key]);
+    return change;
+  });
+  const pools = new Set([...fields, ...rows].map((r) => r.resourceRef).filter(Boolean));
+  if (!resourceRef && pools.size !== 1) throw new Error("Specify resourceRef when the resource is ambiguous");
+  return {
+    resourceRef: resourceRef ? ref(resourceRef) : [...pools][0],
+    ...(fields.length && { inputs: fields }),
+    ...(stages && { stages }),
+    changes: rows,
+    ...(outputs && { outputs: mapValues(outputs, formula) }),
+  };
+}
+
+export function compileModule(base, source, options = {}) {
+  return withSource(source, options.file, () => applyModule(base, source, options));
+}
+
+function applyModule(base, source, options) {
+  const output = structuredClone(base);
+  const root = output.rules.definitions;
+  const { definitions } = flattenDefinitions(root);
+  const scopes = new Map();
+  const known = new Set(Object.keys(definitions));
+  function index(group, parent) {
+    for (const def of Object.values(group)) {
+      const names = {
+        ...parent,
+        ...Object.fromEntries(visibleChildren(def.id, def.definitions, new Map(), known)),
+        ...def.aliases,
+      };
+      scopes.set(def.id, names);
+      if (def.definitions) index(def.definitions, names);
+    }
+  }
+  index(root, {});
+  const { definitions: compiled, aliases } = readSource(source, {
+    ...options,
+    aliases: mergeAliases(base.aliases, options.aliases),
+    systemAliases: definitions[base.document.systemRef]?.aliases,
+    definitions,
+    scopes,
+  });
+  if (Object.keys(aliases).length) output.aliases = aliases;
+  // Keep nested declarations in their original scope and preserve inherited sources.
+  function apply(group) {
+    for (const [id, original] of Object.entries(group)) {
+      if (Object.hasOwn(compiled, id)) {
+        group[id] = compiled[id];
+        if (original.definitions)
+          group[id].definitions = { ...original.definitions, ...group[id].definitions };
+        delete compiled[id];
+      }
+      if (group[id].definitions) apply(group[id].definitions);
+    }
+  }
+  apply(root);
+  Object.assign(root, compiled);
+  return validate(output);
+}

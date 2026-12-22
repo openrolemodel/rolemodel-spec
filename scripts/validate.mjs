@@ -1,3 +1,4 @@
+import { parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
 import { inspectPlan } from "../src/advancement.mjs";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -127,6 +128,9 @@ export async function validateExamples(directory, { core = false } = {}) {
         console.warn("Stale cache:", relativePath);
       }
     }
+    const yaml = stringifyRolemodel(document, "yaml");
+    const restored = parseRolemodel(yaml, "yaml");
+    assert.deepEqual(parseRolemodel(stringifyRolemodel(restored, "json"), "json"), document, relativePath);
     validCount += 1;
   }
 

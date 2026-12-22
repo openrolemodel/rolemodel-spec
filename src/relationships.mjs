@@ -11,20 +11,30 @@ export function attachedTo(instance, target, defs) {
 export function resolveRelationships(doc, root, defs) {
   const instances = doc.character.build.instances;
   const actors = { ...root.instances, [root.subject]: root };
-  const usage = new Map();
+  // Derived from links on each resolution. No separate counter can drift from the links.
+  const capacities = Object.values(defs).flatMap((d) => d.relationship?.capacityRef ?? []);
+  for (const actor of Object.values(actors)) {
+    actor.capacityUsage = Object.fromEntries(
+      capacities.filter((id) => Object.hasOwn(actor.values, id)).map((id) => [id, 0]),
+    );
+  }
   function reservation(source, target, contract) {
     const { capacityRef, unitsRef } = contract;
     if (!capacityRef) return;
     const units = unitsRef ? source.values[unitsRef] : 1;
     const limit = target.values[capacityRef];
-    const key = target.subject + ":" + capacityRef;
-    return { key, units, limit, used: usage.get(key) ?? 0, name: defs[capacityRef].name };
+    return { units, limit, used: target.capacityUsage[capacityRef], name: defs[capacityRef].name };
   }
   function problem(target, contract, slot) {
     const ref = contract.targetProtocolRef;
     if (ref && !target.protocols.includes(ref)) return "Requires " + defs[ref].name;
     if (!slot) return;
-    if (!Number.isSafeInteger(slot.units) || slot.units < 0 || !Number.isSafeInteger(slot.limit))
+    if (
+      !Number.isSafeInteger(slot.used) ||
+      !Number.isSafeInteger(slot.units) ||
+      slot.units < 0 ||
+      !Number.isSafeInteger(slot.limit)
+    )
       return "Unresolved capacity for " + slot.name;
     if (slot.used + slot.units > slot.limit) return "Insufficient " + slot.name;
   }
@@ -33,7 +43,16 @@ export function resolveRelationships(doc, root, defs) {
       const target = actors[targetId],
         contract = defs[ref].relationship;
       const slot = reservation(actors[id], target, contract);
-      if (slot) usage.set(slot.key, slot.units >= 0 ? slot.used + slot.units : Infinity);
+      if (slot) {
+        const key = contract.capacityRef;
+        target.capacityUsage[key] =
+          Number.isSafeInteger(slot.units) &&
+          slot.units >= 0 &&
+          Number.isSafeInteger(slot.used) &&
+          Number.isSafeInteger(slot.used + slot.units)
+            ? slot.used + slot.units
+            : null;
+      }
       const message = problem(target, contract, slot);
       if (message)
         root.diagnostics.push({ code: "relationship.invalid", id, subject: id, message, severity: "error" });

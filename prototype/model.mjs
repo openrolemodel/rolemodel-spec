@@ -1,3 +1,4 @@
+import { rankSources } from "../src/progressions.mjs";
 import { recordResources } from "../src/resources.mjs";
 import { flattenDefinitions } from "../src/semantic.mjs";
 import { resolve } from "../src/resolver.mjs";
@@ -25,7 +26,7 @@ export function describe(doc) {
     (id) => !auto.has(id) || Object.hasOwn(doc.character?.baseValues ?? {}, id),
   );
   const steps = structuredClone(creation.steps ?? []);
-  const defaultTrack = ofKind("progression");
+  const defaultTrack = ofKind("progression").filter((id) => !rankSources(defs[id], defs).length);
   if (!steps.length) {
     const fields = [];
     if (defaultTrack.length && (!doc.character || doc.character.build.advancement?.steps.length))
@@ -43,6 +44,7 @@ export function describe(doc) {
     field.refs ??= { progression: defaultTrack, values, types: roots, instances }[field.kind] ?? [];
   }
   const progression = fields.find((f) => f.kind === "progression");
+  if (progression) progression.refs = progression.refs.filter((id) => !rankSources(defs[id], defs).length);
   const tracks = progression?.refs ?? defaultTrack;
   const limit = tracks.reduce(
     (n, id) => (defs[id].milestones ?? []).reduce((n, r) => Math.max(n, r.level), n),
@@ -71,6 +73,7 @@ export function start(system, id = newId()) {
         advancement: { attainedLevel: 0, steps: [], selections: [] },
       },
     },
+    ...(system.aliases && { aliases: structuredClone(system.aliases) }),
     rules: structuredClone(system.rules),
   };
   for (const f of fields) {

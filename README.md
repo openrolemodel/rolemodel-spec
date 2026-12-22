@@ -1,7 +1,7 @@
 # rolemodel-spec
 
 Rolemodel describes tabletop RPG rules, player characters and other instances
-as portable JSON. A player can open a file, recalculate it and use it offline.
+as portable JSON or YAML. A player can open a file, recalculate it and use it offline.
 A rule author can publish an independent type, protocol or homebrew extension.
 Rolemodel 0.2 composes rules with definition grants, protocol conformances,
 derived values and modifiers. Open [the throwing example](examples/valid/throwing.rolemodel.json)
@@ -44,15 +44,15 @@ profile use an inferred editor. Saved characters live in the current browser.
 
 - **Systems** returns to the selector. **Resume builder** returns to an
   unfinished draft. Starting another character replaces the draft.
-- **Export ruleset** saves the system independently. **Remove** forgets a
+- **Export JSON** and **Export YAML** on a system card save the system independently. **Remove** forgets a
   browser import. Saved characters retain their embedded rules.
-- **Open file** also accepts a character, an instance or a template. Opening
+- **Open file** accepts JSON or YAML for a character, instance, template or ruleset. Opening
   a template creates a fresh instance. A character with a creation profile
   can supply the system for **New character**.
 - **View JSON** shows the full working character, just its instance inputs,
   the rules, or the current resolver projection. Use **Copy JSON** to copy the
   selected view. Drafts may be incomplete until the wizard finishes.
-- **Export JSON** includes the embedded rules and alternative choices for
+- **Export JSON** and **Export YAML** on a character include the embedded rules and alternative choices for
   offline editing. A full export includes the local catalogue, so
   check its contents before sharing. Browser storage is limited.
 
@@ -60,6 +60,34 @@ The [authoring fields](SPEC.md#character-creation-and-presentation) supply
 labels, grouping, controls and their bindings. The SPA supplies layout,
 navigation, optional artwork and accessible controls. It runs no scripts
 from a ruleset. To try a change, edit an exported ruleset and reopen it.
+
+## JSON and YAML
+
+Open [Ada in YAML](examples/yaml/ada.rolemodel.yaml) or [the same character in JSON](examples/valid/minimal.rolemodel.json).
+Both files work offline. JSON and YAML use the same [formulas](AUTHORING.md#formulas)
+in calculation fields, for example `"=dusk.will + 1"`. Start a literal with
+`==` to preserve an initial equals sign in those fields.
+
+Declare [aliases](AUTHORING.md#aliases) in either format to use short names in
+references and formulas. The editor retains these declarations on export.
+
+Convert a complete document in either direction with the same command.
+
+```sh
+npm run --silent compile -- --format yaml examples/valid/minimal.rolemodel.json > ada.rolemodel.yaml
+npm run --silent compile -- --format json ada.rolemodel.yaml > ada.rolemodel.json
+```
+
+## Author rules in YAML
+
+Write [YAML declarations and formulas](AUTHORING.md) and compile them into
+portable JSON. This example grants a new capability directly to a mage.
+
+```sh
+npm run --silent compile -- examples/valid/spellcaster.rolemodel.json examples/yaml/channel.yaml > channel.rolemodel.json
+```
+
+Open the resulting file in the SPA. The player needs only that JSON file.
 
 ## Model and implementation
 

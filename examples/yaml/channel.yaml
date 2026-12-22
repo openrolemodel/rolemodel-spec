@@ -1,0 +1,23 @@
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Mage: dusk.mage
+  Channel: dusk.channel
+  Magic: dusk.magic
+  Will: dusk.will
+
+type Mage:
+  grants: [Channel]
+
+capability Channel:
+  name: Channel
+  availability: =dusk.slots < dusk.capacity
+  inputs:
+    amount:
+      name: Slots to restore
+      type: integer
+      minimum: 1
+  changes:
+    - operation: add
+      resourceRef: Magic
+      value: =min(amount, Will)

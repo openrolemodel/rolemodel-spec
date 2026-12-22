@@ -2,7 +2,6 @@
 export function defineHeroicActions({
   define,
   core,
-  system,
   value,
   pool,
   grant,
@@ -19,7 +18,7 @@ export function defineHeroicActions({
 }) {
   function action(id, name, trigger, body = {}, mode = "action") {
     const { capability, ...fields } = body;
-    const cap = define(
+    return define(
       "nimble.action." + id,
       "capability",
       name,
@@ -29,8 +28,6 @@ export function defineHeroicActions({
       },
       core,
     );
-    system.mechanics.push(grant(cap.id));
-    return cap;
   }
   const choose = (condition, whenTrue, whenFalse) => ({
     kind: "conditional",
@@ -73,13 +70,6 @@ export function defineHeroicActions({
   value("nimble.armor.base", "Base Armor");
   value("nimble.armor.total", "Armor");
   value("nimble.armor.extraCost", "Extra actions to Defend", undefined, { default: 0 });
-  system.mechanics.push(
-    derive("nimble.armor.base", ref("nimble.stat.DEX")),
-    derive(
-      "nimble.armor.total",
-      op("max", lit(0), op("add", ref("nimble.armor.base"), ref("nimble.armor.adjustment"))),
-    ),
-  );
   action(
     "defend",
     "Defend",
@@ -226,7 +216,6 @@ export function defineHeroicActions({
     },
     core,
   );
-  system.on.push({ eventRef: hideEvent, startRef: hiddenEffect });
   const hidden =
     "Your first attack while hidden has advantage, then reveals you unless it kills the target and no other enemy can see you.";
   check(

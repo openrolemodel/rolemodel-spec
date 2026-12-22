@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
+import { rolemodel } from "../rolemodel.mjs";
 import { defineHeroicActions } from "./heroic.mjs";
 import { defineHealth } from "./health.mjs";
 import { defineWeapons } from "./weapons.mjs";
 import { ancestryTraits, backgroundTraits, classTraits, languages } from "./traits.mjs";
+const { compileSource } = await rolemodel("src/authoring.mjs");
+const ruleSource = (name) => readFileSync(new URL("../rules/" + name + ".yaml", import.meta.url), "utf8");
+const spendFury = ruleSource("spend-fury-dice");
+
 // Convert the source books into a standalone Rolemodel ruleset.
 export const stats = { STR: "Strength", DEX: "Dexterity", INT: "Intelligence", WIL: "Will" };
 export const arrays = { Standard: [2, 2, 0, -1], Balanced: [2, 1, 1, 0], "Min–max": [3, 1, -1, -1] };
@@ -27,8 +33,8 @@ const casting = {
   Songweaver: ["INT", 3],
   Stormshifter: ["WIL", 3],
 };
-export const fury = "nimble.fury.current",
-  rage = "nimble.action.rage",
+export const fury = "nimble.hero.berserker.furyDice.current",
+  rage = "nimble.hero.berserker.rage",
   turn = "nimble.event.turn";
 export const statId = (s) => "nimble.stat." + s;
 export const skillId = (s) => "nimble.skill." + s;
@@ -141,6 +147,7 @@ export function levelOptions(books, hero, level) {
 
 const activations = {
   action: "Actions",
+  monster: "Monster actions",
   twoActions: "Two-action abilities",
   reaction: "Reactions",
   freeAction: "Free actions",
@@ -210,11 +217,19 @@ export function compileSystem(books) {
   const core = "nimble.book.core",
     heroes = "nimble.book.heroes";
   const definitions = {};
+  const aliases = Object.fromEntries(Object.keys(stats).map((s) => [s, statId(s)]));
+  function addModule(source) {
+    const compiled = compileSource(source, { definitions, aliases });
+    Object.assign(definitions, compiled.definitions);
+    Object.assign(aliases, compiled.aliases);
+  }
   function define(id, kind, name, body = {}, sourceRef = heroes) {
     const automation = body.rulesText ? { coverage: "partial" } : { coverage: "complete" };
     return (definitions[id] = { id, kind, name, sourceRef, automation, ...body });
   }
-  const system = define(systemRef, "system", "Nimble", { mechanics: [], mechanicTypes }, core);
+  const system = define(systemRef, "system", "Nimble", { mechanicTypes }, core);
+  for (const name of ["equipment", "hero", "monster"]) addModule(ruleSource(name));
+  const heroType = definitions["nimble.hero"];
   for (const [key, name, shortName] of [
     ["turn", "Start turn", "Turn"],
     ["turnEnd", "End turn", "End turn"],
@@ -281,10 +296,6 @@ export function compileSystem(books) {
   const off = "nimble.effect.offTurn";
   value("nimble.offTurn", "Off turn", { hidden: true }, { default: 0 });
   define(off, "effect", "Off turn", { mechanics: [bonus("nimble.offTurn", lit(1))] }, core);
-  system.on.push(
-    { eventRef: endTurn, startRef: off },
-    ...[turn, ...resets.slice(1)].map((eventRef) => ({ eventRef, endRef: off })),
-  );
   value("nimble.actions.current", "Actions");
   value("nimble.actions.maximum", "Maximum actions");
   value("nimble.actions.dying", "Actions while dying", { hidden: true }, { default: 1 });
@@ -292,9 +303,7 @@ export function compileSystem(books) {
   value("nimble.attacks.current", "Attacks this turn");
   const counter = pool("nimble.attacks", "Attacks this turn", "empty", [turn, ...resets], "hidden");
   delete counter.resource.maximumValueRef;
-  system.mechanics.push(
-    grant("nimble.actions"),
-    grant(counter.id),
+  heroType.mechanics.push(
     derive("nimble.actions.maximum", {
       kind: "conditional",
       condition: op("equal", ref(hp), lit(0)),
@@ -353,7 +362,6 @@ export function compileSystem(books) {
   defineHeroicActions({
     define,
     core,
-    system,
     value,
     pool,
     grant,
@@ -436,12 +444,10 @@ export function compileSystem(books) {
     },
     core,
   );
-  system.mechanics.push(grant("nimble.action.grapple"));
   const opportunity = "nimble.opportunity";
   value(opportunity + ".current", "Opportunity Attack uses");
   value(opportunity + ".maximum", "Maximum Opportunity Attacks");
   pool(opportunity, "Opportunity Attack uses", "maximum", resets, "inline");
-  system.mechanics.push(grant(opportunity), derive(opportunity + ".maximum", lit(1)));
   const targets = {
     hp: maxHp,
     speed: "nimble.speed",
@@ -452,23 +458,15 @@ export function compileSystem(books) {
     wounds: "nimble.wounds.maximum",
   };
   const vitals = { group: "Adventuring" };
-  for (const [key, name, base] of [
-    [targets.speed, "Speed", lit(6)],
-    [targets.initiative, "Initiative", ref(statId("DEX"))],
-    [targets.armor, "Armor modifier", lit(0)],
-    ["nimble.inventory.slots", "Inventory slots", op("add", lit(10), ref(statId("STR")))],
-  ]) {
-    value(key, name, vitals);
-    system.mechanics.push(derive(key, base));
-  }
+  value(targets.speed, "Speed", vitals);
+  value(targets.initiative, "Initiative", vitals);
+  value(targets.armor, "Armor modifier", vitals);
+  value("nimble.inventory.slots", "Inventory slots", vitals);
   value(targets.initiativeAdvantage, "Initiative advantages", { hidden: true }, { default: 0 });
   value("nimble.initiative.advantage", "Advantage on Initiative", vitals, { valueType: "boolean" });
-  system.mechanics.push(
-    derive("nimble.initiative.advantage", op("greaterThan", ref(targets.initiativeAdvantage), lit(0))),
-  );
-  for (const [key, name, maximum, initial] of [
-    ["hitDice", "Hit Dice", ref("rolemodel.context.characterLevel"), "maximum"],
-    ["wounds", "Wounds", lit(6), "empty"],
+  for (const [key, name, initial] of [
+    ["hitDice", "Hit Dice", "maximum"],
+    ["wounds", "Wounds", "empty"],
   ]) {
     const resourceRef = "nimble." + key;
     const currentValueRef = resourceRef + ".current";
@@ -477,7 +475,6 @@ export function compileSystem(books) {
     value(maximumValueRef, "Maximum " + name);
     const resource = pool(resourceRef, name, initial, [rest]);
     if (key === "wounds") resource.on[0].amount = lit(-1);
-    system.mechanics.push(derive(maximumValueRef, maximum), grant(resourceRef));
   }
 
   const languageId = (name) => "nimble.language." + slug(name);
@@ -492,10 +489,7 @@ export function compileSystem(books) {
       { mechanicTypeRef: "nimble.language", presentation: { summary: "You speak " + name + "." } },
       core,
     );
-    if (name === "Common") {
-      system.mechanics.push(grant(id));
-      continue;
-    }
+    if (name === "Common") continue;
     // Keep independent grants distinct from player choices to avoid circular eligibility.
     value(id + ".grants", name + " grants", { hidden: true }, { default: 0 });
     define(
@@ -528,7 +522,7 @@ export function compileSystem(books) {
       },
       core,
     );
-    system.mechanics.push(grant(choiceRef));
+    heroType.mechanics.push(grant(choiceRef));
   }
   function applyTrait(feature, trait, ancestry = false) {
     const { language, use, save, takeWound, ...adjustments } = trait;
@@ -627,10 +621,8 @@ export function compileSystem(books) {
     });
     origins.push({ kind: "origin", slot: "nimble." + slot, label, refs });
   }
-  const inventory = define("nimble.protocol.inventory", "protocol", "Inventory holder", {}, core);
-  define("nimble.type.hero", "type", "Hero", { conformsTo: [inventory.id] }, core);
   system.creation = {
-    typeRefs: ["nimble.type.hero"],
+    typeRefs: ["nimble.hero"],
     attribution: packAttribution,
     progressionHelp:
       "Check with your GM before combining classes. Use notes for choices that require manual rulings.",
@@ -677,17 +669,16 @@ export function compileSystem(books) {
   for (const [i, [skill, stat]] of Object.entries(skills).entries()) {
     value(trainingRefs[i], skill, { hidden: true, summary: stat });
     value(skillId(skill), skill, { group: "Skills", order: i }, { constraints: { maximum: 12 } });
-    system.mechanics.push(derive(skillId(skill), op("add", ref(statId(stat)), ref(trainingRefs[i]))));
+    heroType.mechanics.push(derive(skillId(skill), op("add", ref(statId(stat)), ref(trainingRefs[i]))));
   }
   value(hp, "Hit points");
   value(maxHp, "Maximum HP");
   pool("nimble.hp", "Hit points", "maximum", [rest]).presentation = { shortName: "HP", order: -1 };
-  system.mechanics.push(grant("nimble.hp"));
-  defineHealth({ define, definitions, system, core, value, pool, grant, ref, lit, op, rest, derive });
+  defineHealth({ define, definitions, core, value, pool, grant, ref, lit, op, rest, derive });
   const weapons = defineWeapons({
     define,
     core,
-    system,
+    heroType,
     stats,
     statId,
     slug,
@@ -700,16 +691,20 @@ export function compileSystem(books) {
     value,
   });
   for (const hero of books.classes) {
-    const id = "nimble.class." + slug(hero.name);
+    const id = "nimble.hero." + slug(hero.name);
     pins[id] = "1.0";
     const equipment = hero.startingGear.flatMap((name, i) => {
       if (name === "2 Daggers") return [weapons.get("Dagger"), weapons.get("Dagger")];
       return (
         weapons.get(name) ??
-        define(id + ".item" + i, "type", name, { mechanicTypeRef: "nimble.equipment" }).id
+        define(id + ".item" + i, "type", name, {
+          mechanicTypeRef: "nimble.equipment",
+          conformsTo: ["nimble.protocol.portable"],
+        }).id
       );
     });
     const progression = define(id, "progression", hero.name, {
+      conformsTo: [aliases.Class],
       version: "1.0",
       milestones: [],
       presentation: {
@@ -742,23 +737,11 @@ export function compileSystem(books) {
         ],
       },
     });
-    const furyInput = {
-      id: "spend",
-      type: "selection",
-      name: "Fury Dice",
-      resourceRef: "nimble.fury",
-      minimum: 1,
-    };
-    const furyReduction = op(
-      "multiply",
-      op("count", ref("rolemodel.context.operation.spend")),
-      op("max", lit(0), ref("nimble.fury.reduction")),
-    );
     let rageMechanics;
     if (hero.name === "Berserker") {
       value(fury, "Held Fury Dice", { hidden: true }, { valueType: "list" });
-      const faces = "nimble.fury.faces",
-        minimum = "nimble.fury.minimum";
+      const faces = "nimble.hero.berserker.furyDice.faces",
+        minimum = "nimble.hero.berserker.furyDice.minimum";
       value(faces, "Fury die size");
       value(minimum, "Minimum Fury result");
       const startRage = "nimble.event.rage",
@@ -773,28 +756,28 @@ export function compileSystem(books) {
         on: [
           {
             eventRef: turn,
-            resourceRef: "nimble.fury",
+            resourceRef: "nimble.hero.berserker.furyDice",
             amount: lit(1),
             condition: op("greaterThanOrEqual", rank, lit(2)),
           },
           { eventRef: endRage, endRef: raging },
-          { eventRef: endRage, resourceRef: "nimble.fury" },
+          { eventRef: endRage, resourceRef: "nimble.hero.berserker.furyDice" },
           { eventRef: "nimble.event.encounterEnd", emitRef: endRage },
           { eventRef: rest, emitRef: endRage },
           { eventRef: zero, condition: op("lessThan", rank, lit(18)), emitRef: endRage },
         ],
       });
-      value("nimble.fury.maximum", "Maximum Fury Dice");
-      value("nimble.fury.gain", "Rage gain");
+      value("nimble.hero.berserker.furyDice.maximum", "Maximum Fury Dice");
+      value("nimble.hero.berserker.furyDice.gain", "Rage gain");
 
-      pool("nimble.fury", "Fury Dice", "empty", [], "primary", heroes).resource.dice = {
+      pool("nimble.hero.berserker.furyDice", "Fury Dice", "empty", [], "primary", heroes).resource.dice = {
         facesRef: faces,
         minimumRef: minimum,
       };
       define(rage, "capability", "Rage", {
         capability: {
           activation: "nimble.activation.action",
-          gains: { [fury]: ref("nimble.fury.gain") },
+          gains: { [fury]: ref("nimble.hero.berserker.furyDice.gain") },
           emits: [startRage],
         },
       });
@@ -802,8 +785,11 @@ export function compileSystem(books) {
       rageMechanics = [
         { ...bonus("nimble.dying.ignoreSave", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
         { ...bonus("nimble.actions.dying", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
-        derive("nimble.fury.maximum", op("max", lit(0), ...hero.keyStats.map((s) => ref(statId(s))))),
-        derive("nimble.fury.gain", lit(1)),
+        derive(
+          "nimble.hero.berserker.furyDice.maximum",
+          op("max", lit(0), ...hero.keyStats.map((s) => ref(statId(s)))),
+        ),
+        derive("nimble.hero.berserker.furyDice.gain", lit(1)),
         derive(faces, lit(4)),
         derive(minimum, lit(1)),
         ...[true, false].map((attached) => ({
@@ -818,35 +804,13 @@ export function compileSystem(books) {
           value: ref(fury),
         })),
         grant(rage),
-        grant("nimble.fury"),
+        grant("nimble.hero.berserker.furyDice"),
       ];
-      value("nimble.fury.reduction", "Damage reduction per die");
-      define("nimble.action.spendDie", "capability", "Spend Fury Dice", {
-        presentation: {
-          placement: "group",
-          summary: "When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage.",
-        },
-        propertyRefs: { reduction: "nimble.fury.reduction" },
-        mechanics: [derive("nimble.fury.reduction", op("add", ref(statId("STR")), ref(statId("DEX"))))],
-        capability: {
-          activation: "nimble.activation.triggered",
-          trigger: {
-            actionRef: "nimble.action.damage",
-            stage: "reduction",
-            value: op(
-              "subtract",
-              ref("rolemodel.context.operation.value"),
-              ref("rolemodel.context.use.outputs.damageReduction"),
-            ),
-          },
-          resourceAction: {
-            resourceRef: "nimble.fury",
-            inputs: [furyInput],
-            changes: [{ operation: "remove", resourceRef: "nimble.fury", inputId: "spend" }],
-            outputs: { damageReduction: furyReduction },
-          },
-        },
-      });
+      const spend = compileSource(spendFury, { definitions, aliases });
+      Object.assign(definitions, spend.definitions);
+      const { Reduction, incomingDamage, TakeDamage } = spend.aliases;
+      aliases.TakeDamage = TakeDamage;
+      progression.aliases = { Reduction, incomingDamage };
     }
     function annotate(feature) {
       if (feature.name === "Stormborn")
@@ -897,7 +861,7 @@ export function compileSystem(books) {
         return;
       }
       if (rageMechanics && feature.name === "That all you got?!") {
-        feature.mechanics = [grant("nimble.action.spendDie")];
+        feature.mechanics = [grant("nimble.hero.berserker.spendFuryDice")];
         return;
       }
       if (feature.name === "Survey the Battlefield")
@@ -1016,12 +980,13 @@ export function compileSystem(books) {
         );
       }
       if (hero.name === "Berserker") {
-        if ([6, 9, 13, 17].includes(level)) row.mechanics.push(bonus("nimble.fury.faces", lit(2)));
-        if (level === 20) row.mechanics.push(bonus("nimble.fury.minimum", lit(5)));
+        if ([6, 9, 13, 17].includes(level))
+          row.mechanics.push(bonus("nimble.hero.berserker.furyDice.faces", lit(2)));
+        if (level === 20) row.mechanics.push(bonus("nimble.hero.berserker.furyDice.minimum", lit(5)));
       }
       if (level === 5 && hero.name === "Berserker") {
         const upgrade = row.grantRefs.map((k) => definitions[k]).find((f) => f.name === "Rage (2)");
-        ((upgrade ?? row).mechanics ??= []).push(bonus("nimble.fury.gain", lit(1)));
+        ((upgrade ?? row).mechanics ??= []).push(bonus("nimble.hero.berserker.furyDice.gain", lit(1)));
       }
 
       for (const { key, title, items } of levelOptions(books, hero, level)) {
@@ -1030,22 +995,29 @@ export function compileSystem(books) {
           ? id + "." + key.slice(0, -1)
           : prefix + "." + key.replace("stat2", "stat");
         const choice = { minimum: 1, maximum: 1, optionFilter: { kind: "option", category } };
+        if (key === "path")
+          choice.optionFilter = {
+            kind: "progression",
+            conformsTo: aliases.Subclass,
+            where: { subclassOf: id },
+          };
         if (key.startsWith("ability") || level === 20) choice.distinctGroup = category;
         define(choiceRef, "choice", title, { choice });
         row.choiceRefs.push(choiceRef);
         items.forEach((name, i) => {
-          const optionId = category + ".option" + i;
+          const optionId = key === "path" ? id + "." + slug(name) : category + ".option" + i;
           if (definitions[optionId]) return;
           const detail = hero.abilityLists.flatMap((x) => x.items).find((x) => x.name === name);
-          const option = define(optionId, "option", name, {
-            category,
+          const option = define(optionId, key === "path" ? "progression" : "option", name, {
+            ...(key === "path" ? {} : { category }),
             mechanics: key.startsWith("stat") ? [bonus(statId(name), lit(1))] : [],
             ...(detail ? { rulesText: detail.description } : {}),
           });
           if (detail) annotate(option);
           if (key === "path") {
             const path = books.subclasses.find((s) => s.name === name && s.className === hero.name);
-            option.progressionRef = id;
+            option.conformsTo = [aliases.Subclass];
+            option.references = { subclassOf: id };
             option.milestones = path.levels.map((r) => ({
               level: r.level,
               grantRefs: features(optionId + ".level" + r.level, r.abilities),
@@ -1070,17 +1042,37 @@ export function compileSystem(books) {
       if (mode === "either") d.capability.costs[d.id + ".reaction.current"] = ref("nimble.offTurn");
     }
   }
+  // Build against the flat index, then store each definition under its closest
+  // declared ancestor. Containment does not grant or activate anything.
+  const root = {};
+  for (const [id, def] of Object.entries(definitions)) {
+    let parent;
+    if (id.startsWith("nimble.hero.") || id.startsWith("nimble.monster.")) {
+      let prefix = id;
+      while (prefix.includes(".")) {
+        prefix = prefix.slice(0, prefix.lastIndexOf("."));
+        if (definitions[prefix]) {
+          parent = definitions[prefix];
+          break;
+        }
+      }
+    }
+    if (parent) (parent.definitions ??= {})[id] = def;
+    else root[id] = def;
+  }
   return JSON.parse(
     JSON.stringify({
       $schema: "urn:rolemodel:schema:character:0.2.0",
       rolemodelVersion: "0.2.0",
+      aliases,
       document: { id: "nimble.library.v1", kind: "ruleset", systemRef },
       rules: {
         sources: {
           [core]: source(core, "Nimble Core Rules"),
           [heroes]: source(heroes, "Nimble Heroes Book"),
+          "nimble.book.gmg": source("nimble.book.gmg", "Nimble Game Master’s Guide"),
         },
-        definitions,
+        definitions: root,
         pins,
       },
     }),

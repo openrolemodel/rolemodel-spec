@@ -16,7 +16,7 @@ const weapons = [
 export function defineWeapons({
   define,
   core,
-  system,
+  heroType,
   stats,
   statId,
   slug,
@@ -30,36 +30,13 @@ export function defineWeapons({
 }) {
   const protocol = (name) => "nimble.protocol." + name[0].toLowerCase() + name.slice(1);
   const rules = (id, kind, name, body) => define(id, kind, name, body, core);
-  rules("nimble.hands", "value", "Hands", { valueType: "integer", presentation: { hidden: true } });
-  system.mechanics.push(derive("nimble.hands", lit(2)));
-  const equippedBy = "nimble.equippedBy",
-    units = "nimble.handsRequired";
-  rules(units, "value", "Hands required", { valueType: "integer", presentation: { hidden: true } });
-  rules(equippedBy, "relationship", "Equipped by", {
-    relationship: {
-      attachment: true,
-      targetProtocolRef: "nimble.protocol.inventory",
-      capacityRef: "nimble.hands",
-      unitsRef: units,
-    },
-  });
-  const equipped = ref("rolemodel.context.linked." + equippedBy);
-  const controls = [
-    ["Equip", "link", op("not", equipped)],
-    ["Unequip", "unlink", equipped],
-  ].map(([name, operation, condition]) => {
-    const id = "nimble.action." + slug(name);
-    rules(id, "capability", name, {
-      presentation: { placement: "source" },
-      capability: {
-        activation: "nimble.activation.action",
-        relationshipChange: { operation, relationshipRef: equippedBy },
-      },
-    });
-    return grant(id, condition);
-  });
+  const units = "nimble.handsRequired";
+  const equipped = op(
+    "and",
+    ref("rolemodel.context.linked.nimble.heldBy"),
+    ref("rolemodel.context.owner.nimble.heroWeaponAttacks"),
+  );
   for (const [name, body] of Object.entries({
-    Equippable: { mechanics: [derive(units, lit(1)), ...controls] },
     Weapon: {},
     MeleeWeapon: { conformsTo: [protocol("Weapon")] },
     RangedWeapon: { conformsTo: [protocol("Weapon")] },
@@ -132,7 +109,7 @@ export function defineWeapons({
       { id: "hit", name: "Hit", emits: [hit] },
     ],
   });
-  system.contributions = ["Attack", "SkillCheck"].map((kind) => ({
+  heroType.contributions = ["Attack", "SkillCheck"].map((kind) => ({
     id: kind === "Attack" ? "help" : "helpCheck",
     name: "Help from an ally",
     description: "An ally used Help for this roll.",
@@ -172,7 +149,7 @@ export function defineWeapons({
   value(unarmed + ".cost", "Action cost", undefined, { default: 1 });
   value(unarmed + ".damage", "Hit roll", undefined, { valueType: "list" });
   value(unarmed + ".onHit", "Base damage on hit");
-  system.mechanics.push(
+  heroType.mechanics.push(
     derive(
       unarmed + ".onHit",
       op("add", lit(1), {
@@ -222,7 +199,6 @@ export function defineWeapons({
         derive(adjustment, reaction ? lit(-1) : op("subtract", lit(0), ref("nimble.attacks.current"))),
       ],
     });
-    system.mechanics.push(grant(id));
   }
   // Starting supplies for loose ammunition are pack defaults, editable on the item.
   const supplies = new Map([
@@ -264,7 +240,7 @@ export function defineWeapons({
   const items = new Map();
   for (const [name, faces, stat, label, hands, range, thrown, traits = [], count = 1] of weapons) {
     const id = "nimble.weapon." + slug(name);
-    const tags = ["Equippable", range ? "RangedWeapon" : "MeleeWeapon", ...traits];
+    const tags = ["Portable", "Handheld", range ? "RangedWeapon" : "MeleeWeapon", ...traits];
     if (hands === 2) tags.push("TwoHanded");
     if (thrown) tags.push("Thrown");
     const summary = [hands === 2 ? "Two-handed" : "One-handed", ...traits, thrown && "Thrown " + thrown]
@@ -273,9 +249,9 @@ export function defineWeapons({
     const item = rules(id, "type", name, {
       mechanicTypeRef: "nimble.equipment",
       conformsTo: tags.map(protocol),
-      propertyRefs: { handsRequired: units },
+      propertyRefs: { handsRequired: units, slotsRequired: "nimble.inventory.slotsRequired" },
       presentation: { summary },
-      mechanics: [],
+      mechanics: [derive("nimble.inventory.slotsRequired", lit(hands === 2 ? 2 : 1))],
       automation: {
         coverage: "partial",
         unsupported: ["Resolve weapon traits and armor at the table."],

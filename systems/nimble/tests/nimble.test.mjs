@@ -3,14 +3,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../scripts/nimble-catalog.mjs";
 import { compileSystem, maxHp, skillId } from "../scripts/nimble.mjs";
+const { start, describe, chooseTrack, setStep, initializeState, nextRank, inventory } =
+  await rolemodel("prototype/model.mjs");
+
 const { validateSchema } = await rolemodel("src/schema.mjs");
 const { semanticValidate } = await rolemodel("src/semantic.mjs");
-const { start, describe, chooseTrack, setStep, initializeState, nextRank } =
-  await rolemodel("prototype/model.mjs");
 const { resolve, matches } = await rolemodel("src/resolver.mjs");
-
 const { proposeUse, proposeChange, proposeEvent } = await rolemodel("src/events.mjs");
 const { applyProposal } = await rolemodel("src/resolver.mjs");
+const { roll, rollable } = await rolemodel("prototype/rolls.mjs");
+const { startOperation } = await rolemodel("src/operations.mjs");
+const { resourceForm, proposeOverride } = await rolemodel("src/resource-actions.mjs");
 const books = catalog();
 const system = compileSystem(books);
 const model = describe(system);
@@ -43,7 +46,9 @@ function add(doc, level, name = "Berserker", hp, skill, path, notes) {
       .flatMap((x) => x.optionRefs);
     const pick = model.ordered.find(
       (o) =>
-        matches(o, optionFilter) && !used.includes(o.id) && (!o.progressionRef || !path || path === o.name),
+        matches(o, optionFilter, defs) &&
+        !used.includes(o.id) &&
+        (o.kind !== "progression" || !path || path === o.name),
     );
     step.selections.push({ choiceRef: id, optionRefs: [pick.id] });
   }
@@ -93,7 +98,7 @@ if (!books.sample)
     add(first, 2, "Berserker", 8, "Lore");
     add(first, 3, "Berserker", 9, "Lore", "Mountainheart");
     add(first, 5, "Commander", undefined, undefined, undefined, "Old plan");
-    const id = "nimble.class.commander";
+    const id = "nimble.hero.commander";
     const doc = JSON.parse(JSON.stringify(first));
     assert(validateSchema(doc));
     assert.deepEqual(semanticValidate(doc).errors, []);
@@ -104,6 +109,7 @@ if (!books.sample)
     assert.equal(resolve(doc).progressionLevels[id], 0);
     const preview = resolve(doc, { level: 5 });
     assert.equal(preview.progressionLevels[id], 1);
+    assert.equal(preview.progressionLevels["nimble.hero.berserker.mountainheart"], 3);
     assert.equal(preview.values[maxHp], 37);
     assert(preview.active.includes(id + ".level1.feature0"));
     assert.deepEqual(preview.gaps, [[4, 4]]);
@@ -138,11 +144,11 @@ if (!books.sample)
     add(doc, 5, "Mage", undefined, undefined, "Chaos");
     assert(validateSchema(doc));
     assert.deepEqual(semanticValidate(doc).errors, []);
-    const choice = "nimble.class.mage.level3.path.choose";
+    const choice = "nimble.hero.mage.level3.path.choose";
     assert.equal(resolve(doc, { level: 3 }).selectionStatuses[choice], "future");
     assert.equal(resolve(doc, { level: 5 }).selectionStatuses[choice], "active");
-    assert.equal(resolve(doc, { level: 5 }).progressionLevels["nimble.class.mage"], 3);
-    assert.equal(resolve(doc, { level: 5 }).progressionLevels["nimble.class.berserker"], 1);
+    assert.equal(resolve(doc, { level: 5 }).progressionLevels["nimble.hero.mage"], 3);
+    assert.equal(resolve(doc, { level: 5 }).progressionLevels["nimble.hero.berserker"], 1);
   });
 
 if (!books.sample)
@@ -154,11 +160,11 @@ if (!books.sample)
     assert(validateSchema(doc));
     assert.deepEqual(semanticValidate(doc).errors, []);
     const first = resolve(doc, { level: 3 });
-    assert.equal(first.resources["nimble.class.mage.mana.current"].maximum, 9);
-    assert(!first.resources["nimble.class.shepherd.mana.current"]);
+    assert.equal(first.resources["nimble.hero.mage.mana.current"].maximum, 9);
+    assert(!first.resources["nimble.hero.shepherd.mana.current"]);
     const later = resolve(doc, { level: 4 });
-    assert.equal(later.resources["nimble.class.mage.mana.current"].maximum, 10);
-    assert.equal(later.resources["nimble.class.shepherd.mana.current"].maximum, 10);
+    assert.equal(later.resources["nimble.hero.mage.mana.current"].maximum, 10);
+    assert.equal(later.resources["nimble.hero.shepherd.mana.current"].maximum, 10);
     assert.deepEqual(
       later.diagnostics.filter((x) => x.severity === "error"),
       [],
@@ -184,7 +190,7 @@ test("Rank conflicts keep each choice and only grant the accepted step's inputs"
 test("Rage is granted by its feature and tracks uses independently of Fury Dice", async () => {
   const doc = create("hero.rage");
   const before = resolve(doc);
-  const key = "nimble.action.rage";
+  const key = "nimble.hero.berserker.rage";
   const [source] = before.grantedBy[key];
   assert.equal(defs[source].kind, "feature");
   assert.equal(defs[source].name, "Rage");
@@ -326,7 +332,7 @@ if (!books.sample) {
   test("A later Vanguard feature replenishes the original reserve independently of the round cost", () => {
     const doc = create("hero.command", "Commander");
     for (let level = 2; level <= 11; level++) add(doc, level, "Commander", 4, "Lore", "Vanguard");
-    const id = "nimble.class.commander.order.strike";
+    const id = "nimble.hero.commander.order.strike";
     const reserve = id + ".reserve.current";
     assert(!resolve(doc, { level: 10 }).events.includes("nimble.event.initiative"));
     doc.character.build.advancement.attainedLevel = 11;
@@ -346,9 +352,6 @@ if (!books.sample) {
   });
 }
 
-const { inventory } = await rolemodel("prototype/model.mjs");
-const { roll, rollable } = await rolemodel("prototype/rolls.mjs");
-
 test("Weapon actions follow the attached instance, owner and preview", () => {
   let doc = create("hero.weapon");
   const axe = inventory(doc, model, resolve(doc)).find((row) => row.name === "Battleaxe").id;
@@ -362,7 +365,7 @@ test("Weapon actions follow the attached instance, owner and preview", () => {
     return applyProposal(doc, actor, proposeUse(doc, actor, id));
   };
   const actors = resolve(doc).instances;
-  assert.deepEqual(Object.keys(actors[axe].capabilities), [equip]);
+  assert.deepEqual(Object.keys(actors[axe].capabilities), ["nimble.action.carry", equip]);
   const mundane = Object.keys(actors).find((id) => id !== axe && id !== dagger);
   assert.throws(() => use(mundane, equip), /Unavailable/);
   const pending = proposeUse(doc, actors[dagger], equip);
@@ -387,7 +390,7 @@ test("Weapon actions follow the attached instance, owner and preview", () => {
   const preview = resolve(doc, { level: 0 }).instances[axe];
   assert.throws(() => applyProposal(doc, preview, { changes: {} }), /projected/);
   doc = use(axe, unequip);
-  assert.deepEqual(Object.keys(resolve(doc).instances[axe].capabilities), [equip]);
+  assert.deepEqual(Object.keys(resolve(doc).instances[axe].capabilities), ["nimble.action.carry", equip]);
   doc = use(dagger, equip);
   assert.equal(
     resolve(doc).instances[dagger].capabilities["nimble.weapon.dagger.throw"].properties.distance.value,
@@ -399,7 +402,8 @@ test("Source selectors and local enchantments compose without leaking between co
   const doc = create("hero.dual");
   const root = doc.document.id;
   const d = doc.rules.definitions;
-  d["nimble.type.hero"].mechanics = [
+  d["nimble.hero"].mechanics = [
+    ...d["nimble.hero"].mechanics,
     {
       kind: "modify",
       protocolRef: "nimble.protocol.attack",
@@ -434,10 +438,10 @@ test("Source selectors and local enchantments compose without leaking between co
   doc.character.build.instances = {
     "item.first": {
       definitionRef: "nimble.weapon.handaxe",
-      links: { "nimble.equippedBy": root },
+      links: { "nimble.heldBy": root },
       typeRefs: ["demo.enchantment"],
     },
-    "item.second": { definitionRef: "nimble.weapon.handaxe", links: { "nimble.equippedBy": root } },
+    "item.second": { definitionRef: "nimble.weapon.handaxe", links: { "nimble.heldBy": root } },
   };
   assert(validateSchema(doc), JSON.stringify(validateSchema.errors?.slice(0, 2)));
   assert.deepEqual(semanticValidate(doc).errors, []);
@@ -463,7 +467,7 @@ test("Attack stat is selected per use from the active rules and drives damage", 
     (k) => doc.character.build.instances[k].definitionRef === "nimble.weapon.battleaxe",
   );
   const item = doc.character.build.instances[axe];
-  item.links = { "nimble.equippedBy": doc.document.id };
+  item.links = { "nimble.heldBy": doc.document.id };
   doc.character.baseValues["nimble.stat.STR"] = 3;
   doc.character.baseValues["nimble.stat.DEX"] = -1;
   const attack = "nimble.weapon.battleaxe.attack";
@@ -520,13 +524,14 @@ test("Attack stat is selected per use from the active rules and drives damage", 
 
 test("Held rolls survive attacks and export, follow the selected stat, and spend independently", () => {
   let doc = create("hero.held");
-  const key = "nimble.fury.current",
+  const key = "nimble.hero.berserker.furyDice.current",
     attack = "nimble.weapon.battleaxe.attack";
   const axe = Object.keys(doc.character.build.instances).find(
     (k) => doc.character.build.instances[k].definitionRef === "nimble.weapon.battleaxe",
   );
-  doc.character.build.instances[axe].links = { "nimble.equippedBy": doc.document.id };
-  doc.rules.definitions["nimble.type.hero"].mechanics = [
+  doc.character.build.instances[axe].links = { "nimble.heldBy": doc.document.id };
+  doc.rules.definitions["nimble.hero"].mechanics = [
+    ...doc.rules.definitions["nimble.hero"].mechanics,
     {
       kind: "modify",
       attached: true,
@@ -547,7 +552,7 @@ test("Held rolls survive attacks and export, follow the selected stat, and spend
     const before = resolve(doc);
     doc = applyProposal(doc, before, proposeEvent(doc, before, id, decide));
   };
-  const rage = "nimble.action.rage",
+  const rage = "nimble.hero.berserker.rage",
     turn = "nimble.event.turn";
   assert.throws(() => use(rage, () => [{ id: "roll.bad", result: 5 }]), /Invalid die/);
   use(rage, () => [{ id: "roll.one", result: 3 }]);
@@ -574,13 +579,16 @@ test("Held rolls survive attacks and export, follow the selected stat, and spend
   const dex = resolve(doc, { subject: axe, context: { [attackStat.inputRef]: "DEX" } });
   assert.equal(dex.capabilities[attack].properties.damage.value.length, 1);
   assert.deepEqual(proposeUse(doc, actor, attack).changes, {});
-  const spend = health(doc, "spendDie");
+  const spend = resourceForm(doc, resolve(doc), "nimble.hero.berserker.spendFuryDice");
   for (const selection of [[], ["roll.one"], ["roll.two", "roll.two"]])
     assert.throws(() => spend.preview({ spend: selection }), /Choose Fury Dice/);
   const both = spend.preview({ spend: ["roll.two", "roll.three"] });
-  assert.equal(both.outputs.damageReduction, 2 * resolve(doc).values["nimble.fury.reduction"]);
+  assert.equal(
+    both.outputs.damageReduction,
+    2 * resolve(doc).values["nimble.hero.berserker.furyDice.reduction"],
+  );
   assert.deepEqual(both.after.values[key], []);
-  assert.equal(both.after.capabilities["nimble.action.spendDie"].available, false);
+  assert.equal(both.after.capabilities["nimble.hero.berserker.spendFuryDice"].available, false);
   assert.equal(held().length, 2);
   doc = applyProposal(doc, resolve(doc), spend.preview({ spend: ["roll.three"] }).proposal);
   assert.deepEqual(
@@ -600,7 +608,7 @@ test("Raging grants a turn die at level two and hitting zero clears the pool", (
   doc = applyProposal(
     doc,
     before,
-    proposeUse(doc, before, "nimble.action.rage", () => [{ id: "die.first", result: 1 }]),
+    proposeUse(doc, before, "nimble.hero.berserker.rage", () => [{ id: "die.first", result: 1 }]),
   );
   before = resolve(doc);
   doc = applyProposal(
@@ -610,11 +618,11 @@ test("Raging grants a turn die at level two and hitting zero clears the pool", (
   );
   before = resolve(doc);
   assert.deepEqual(
-    before.resources["nimble.fury.current"].dice.map((d) => d.result),
+    before.resources["nimble.hero.berserker.furyDice.current"].dice.map((d) => d.result),
     [1, 4],
   );
   doc = applyProposal(doc, before, proposeChange(doc, before, { changes: { "nimble.hp.current": 0 } }));
-  assert.deepEqual(resolve(doc).resources["nimble.fury.current"].dice, []);
+  assert.deepEqual(resolve(doc).resources["nimble.hero.berserker.furyDice.current"].dice, []);
 });
 
 test("Grapple uses a per-attempt stat and relative size, spending an action even if the target saves", () => {
@@ -654,7 +662,7 @@ test("Rushed attacks span methods and weapons. Reactions share actions but have 
   for (const name of ["dagger", "handaxe"])
     doc.character.build.instances["item." + name] = {
       definitionRef: "nimble.weapon." + name,
-      links: { "nimble.equippedBy": doc.document.id },
+      links: { "nimble.heldBy": doc.document.id },
     };
   const actions = "nimble.actions.current",
     count = "nimble.attacks.current";
@@ -710,13 +718,12 @@ test("Rushed attacks span methods and weapons. Reactions share actions but have 
   assert.deepEqual(semanticValidate(doc).errors, []);
 });
 
-const { startOperation } = await rolemodel("src/operations.mjs");
 function fighting(name = "Berserker", weapon = "battleaxe") {
   const doc = create("hero.fight", name);
   const subject = "weapon.test";
   doc.character.build.instances[subject] = {
     definitionRef: "nimble.weapon." + weapon,
-    links: { "nimble.equippedBy": doc.document.id },
+    links: { "nimble.heldBy": doc.document.id },
   };
   const actor = resolve(doc, { subject });
   const op = startOperation(doc, actor, "nimble.weapon." + weapon + ".attack");
@@ -729,7 +736,7 @@ test("Attack resolution uses the kept die, preserves held dice and spends even o
   doc = applyProposal(
     doc,
     root,
-    proposeUse(doc, root, "nimble.action.rage", () => [{ id: "held.four", result: 4 }]),
+    proposeUse(doc, root, "nimble.hero.berserker.rage", () => [{ id: "held.four", result: 4 }]),
   );
   actor = resolve(doc, { subject: actor.subject });
   const id = "nimble.weapon.battleaxe.attack";
@@ -765,7 +772,7 @@ test("Attack resolution uses the kept die, preserves held dice and spends even o
   const next = resolve(applyProposal(doc, actor, pending));
   assert.equal(next.values["nimble.actions.current"], 1);
   assert.equal(next.values["nimble.attacks.current"], 1);
-  assert.equal(next.resources["nimble.fury.current"].dice[0].result, 4);
+  assert.equal(next.resources["nimble.hero.berserker.furyDice.current"].dice[0].result, 4);
   const rushed = next.instances[actor.subject];
   const again = startOperation(applyProposal(doc, actor, pending), rushed, id);
   const samples = [0.95, 0];
@@ -795,14 +802,13 @@ if (!books.sample) {
     assert.equal(changed.parts.at(-1).total, 4);
     const next = resolve(applyProposal(doc, actor, changed.preview().propose()));
     for (const i of [0, 1])
-      assert.equal(next.values["nimble.class.thecheat.level1.feature" + i + ".uses.current"], 0);
+      assert.equal(next.values["nimble.hero.thecheat.level1.feature" + i + ".uses.current"], 0);
     assert.equal(next.values["nimble.actions.current"], 2);
   });
 }
 
-const { resourceForm, proposeOverride } = await rolemodel("src/resource-actions.mjs");
 const woundsKey = "nimble.wounds.current",
-  furyKey = "nimble.fury.current",
+  furyKey = "nimble.hero.berserker.furyDice.current",
   tempKey = "nimble.temporary.current";
 const health = (doc, action = "damage") => resourceForm(doc, resolve(doc), "nimble.action." + action);
 const incoming = (amount, critical = false) => ({ components: [{ amount, type: "Slashing" }], critical });
@@ -816,7 +822,7 @@ function ragingHero() {
   return applyProposal(
     doc,
     actor,
-    proposeUse(doc, actor, "nimble.action.rage", () => [{ id: "die.test", result: 4 }]),
+    proposeUse(doc, actor, "nimble.hero.berserker.rage", () => [{ id: "die.test", result: 4 }]),
   );
 }
 
@@ -831,7 +837,7 @@ test("One mixed hit can be mitigated before HP loss, Wounds and Rage consequence
   assert.equal(plain.after.values[woundsKey], 1);
   assert.equal(plain.after.values[furyKey].length, 0);
   assert(!plain.after.active.includes("nimble.effect.raging"));
-  const key = form.contributions.find((c) => c.useRef === "nimble.action.spendDie").key;
+  const key = form.contributions.find((c) => c.useRef === "nimble.hero.berserker.spendFuryDice").key;
   const defended = form.preview(hit, { [key]: { spend: ["die.test"] } });
   assert.equal(defended.after.values["nimble.hp.current"], 2);
   assert.equal(defended.after.values[woundsKey], 0);
@@ -1002,7 +1008,7 @@ test("A situational change stacks with Help for this attack only", () => {
 });
 
 test("Take Damage invokes the granted resource action once and commits its costs with the hit", () => {
-  const id = "nimble.action.spendDie";
+  const id = "nimble.hero.berserker.spendFuryDice";
   const doc = modifyState(
     ragingHero(),
     furyKey,
@@ -1011,7 +1017,7 @@ test("Take Damage invokes the granted resource action once and commits its costs
   const form = health(doc),
     trigger = form.contributions.find((c) => c.useRef === id);
   const values = { spend: ["die.d4", "die.d2"] };
-  const standalone = health(doc, "spendDie").preview(values);
+  const standalone = resourceForm(doc, resolve(doc), "nimble.hero.berserker.spendFuryDice").preview(values);
   const hit = incoming(8);
   hit.components.push({ type: "Fire", amount: 4 });
   const combined = form.preview(hit, { [trigger.key]: values });
@@ -1030,8 +1036,8 @@ test("Take Damage invokes the granted resource action once and commits its costs
 
 test("A read-only selection can reuse the selected face in both entry points without spending it", () => {
   const doc = ragingHero(),
-    id = "nimble.action.spendDie";
-  const d = doc.rules.definitions[id];
+    id = "nimble.hero.berserker.spendFuryDice";
+  const d = describe(doc).defs[id];
   d.name = "Borrow a face";
   const action = d.capability.resourceAction;
   action.changes = [];
@@ -1043,7 +1049,7 @@ test("A read-only selection can reuse the selected face in both entry points wit
   assert(validateSchema(doc));
   assert.deepEqual(semanticValidate(doc).errors, []);
   const values = { spend: ["die.test"] };
-  const standalone = health(doc, "spendDie").preview(values);
+  const standalone = resourceForm(doc, resolve(doc), "nimble.hero.berserker.spendFuryDice").preview(values);
   assert.equal(standalone.outputs.damageReduction, 4);
   assert.equal(standalone.after.values[furyKey].length, 1);
   const form = health(doc),
@@ -1182,7 +1188,7 @@ test("Unarmed strikes check a d4, deal fixed base damage and share opportunity u
   const raging = applyProposal(
     doc,
     hero,
-    proposeUse(doc, hero, "nimble.action.rage", () => [{ id: "die.four", result: 4 }]),
+    proposeUse(doc, hero, "nimble.hero.berserker.rage", () => [{ id: "die.four", result: 4 }]),
   );
   assert.equal(
     rollAction(raging, resolve(raging), "unarmed", 3, 4).result.total,
@@ -1199,4 +1205,335 @@ test("Unarmed strikes check a d4, deal fixed base damage and share opportunity u
   );
   assert.equal(next.values["nimble.attacks.current"], 0);
   assert.equal(next.values["nimble.actions.current"], 2);
+});
+
+test("Inline YAML selection and formula work both standalone and inside Take Damage", async () => {
+  const { compileModule } = await rolemodel("src/authoring.mjs");
+  const source = `
+capability SpendFuryDice:
+  name: Spend Fury Dice
+
+  trigger:
+    actionRef: TakeDamage
+    stage: reduction
+    value: =incomingDamage - use.outputs.damageReduction
+
+  inputs:
+    spend:
+      type: selection
+      resourceRef: FuryDice
+      minimum: 1
+
+  changes:
+    - operation: remove
+      resourceRef: FuryDice
+      inputId: spend
+
+  outputs:
+    damageReduction: =count(spend) * max(0, STR + DEX)
+`;
+  const doc = compileModule(ragingHero(), source, {
+    activation: "nimble.activation.triggered",
+    aliases: {
+      SpendFuryDice: "nimble.hero.berserker.spendFuryDice",
+      TakeDamage: "nimble.action.damage",
+      incomingDamage: "rolemodel.context.operation.value",
+      FuryDice: "nimble.hero.berserker.furyDice",
+      STR: "nimble.stat.STR",
+      DEX: "nimble.stat.DEX",
+    },
+  });
+  const actor = resolve(doc);
+  const expected = Math.max(0, actor.values["nimble.stat.STR"] + actor.values["nimble.stat.DEX"]);
+  const fields = { spend: ["die.test"] };
+  const spend = resourceForm(doc, resolve(doc), "nimble.hero.berserker.spendFuryDice");
+  assert.equal(spend.inputs[0].name, "Fury Dice");
+  assert.equal(spend.preview(fields).outputs.damageReduction, expected);
+  const damage = health(doc);
+  const trigger = damage.contributions.find((c) => c.useRef === "nimble.hero.berserker.spendFuryDice");
+  const result = damage.preview(incoming(8), { [trigger.key]: fields });
+  assert.equal(result.total, 8 - expected);
+  assert.equal(result.after.values[furyKey].length, 0);
+  assert.equal(actor.values[furyKey].length, 1);
+});
+
+test("Hero grants belong to the type, not the system or standard monsters", () => {
+  const doc = create("hero.grants");
+  for (const stat of ["STR", "DEX", "INT", "WIL"]) assert.equal(doc.aliases[stat], "nimble.stat." + stat);
+  const hero = resolve(doc);
+  for (const key of [
+    "grapple",
+    "hide",
+    "assess",
+    "move",
+    "unarmed",
+    "help",
+    "defend",
+    "interpose",
+    "unarmedOpportunity",
+  ]) {
+    assert.deepEqual(hero.grantedBy["nimble.action." + key], ["nimble.hero"]);
+  }
+  assert(!hero.capabilities["nimble.monster.move"]);
+  doc.character = {
+    identity: { displayName: "Scout" },
+    baseValues: {},
+    state: { values: {} },
+    build: { typeRefs: [], origins: [], instances: {} },
+  };
+  assert.deepEqual(resolve(doc).capabilities, {});
+  doc.character.build.typeRefs.push("nimble.monster");
+  assert(validateSchema(doc));
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  const monster = resolve(doc);
+  assert.deepEqual(monster.diagnostics, []);
+  assert.deepEqual(
+    Object.keys(monster.capabilities).sort(),
+    ["move", "moveAgain", "retryAttack", "retryMove"].map((k) => "nimble.monster." + k),
+  );
+  assert.deepEqual(Object.keys(monster.resources).sort(), [
+    "nimble.monster.attack.current",
+    "nimble.monster.movement.current",
+  ]);
+  assert.equal(monster.capabilities["nimble.monster.move"].properties.distance.value, 6);
+  assert(!monster.active.includes("nimble.language.common"));
+  assert(!monster.events.includes("nimble.event.safeRest"));
+  const moved = applyProposal(doc, monster, proposeUse(doc, monster, "nimble.monster.move"));
+  const before = resolve(moved);
+  assert(!before.capabilities["nimble.monster.retryMove"].available);
+  const roll = startOperation(moved, before, "nimble.monster.retryAttack");
+  assert.equal(roll.preview().firstGroup.faces, 20);
+  const done = roll
+    .advance({}, () => 0.5)
+    .advance()
+    .advance();
+  assert.equal(done.total, 11);
+  const spent = applyProposal(moved, before, done.preview().propose());
+  assert(!resolve(spent).capabilities["nimble.monster.moveAgain"].available);
+  const next = resolve(eventFor(spent, "turn"));
+  assert(next.capabilities["nimble.monster.move"].available);
+  assert(next.capabilities["nimble.monster.moveAgain"].available);
+});
+
+test("Stat-block attacks and movement alternatives share only their own monster's allowance", async () => {
+  const { compileModule } = await rolemodel("src/authoring.mjs");
+  let doc = compileModule(
+    create("hero.host"),
+    `
+sourceRef: nimble.book.gmg
+type test.scout:
+  grants: [test.stab]
+capability test.stab:
+  activation: nimble.activation.monster
+  conformsTo: [nimble.protocol.spendsMonsterAttack]
+`,
+  );
+  for (const key of ["test.first", "test.second"])
+    doc.character.build.instances[key] = { definitionRef: "test.scout", typeRefs: ["nimble.monster"] };
+  assert(validateSchema(doc));
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  function use(subject, key) {
+    const actor = resolve(doc, { subject });
+    doc = applyProposal(doc, actor, proposeUse(doc, actor, key));
+  }
+  use("test.first", "test.stab");
+  assert.throws(() => use("test.first", "nimble.monster.moveAgain"), /Unavailable/);
+  use("test.first", "nimble.monster.move");
+  use("test.second", "nimble.monster.move");
+  use("test.second", "nimble.monster.moveAgain");
+  assert.throws(() => use("test.second", "test.stab"), /Unavailable/);
+  const root = resolve(doc);
+  assert.equal(root.values["nimble.actions.current"], 3);
+  assert.equal(root.values["nimble.attacks.current"], 0);
+  assert(!root.capabilities["test.stab"]);
+});
+
+test("A chest can carry a weapon without activating it and a monster can wield without carrying", async () => {
+  const { compileModule } = await rolemodel("src/authoring.mjs");
+  let doc = compileModule(
+    create("test.owner"),
+    `
+sourceRef: nimble.book.core
+type test.chest:
+  conformsTo: [nimble.protocol.inventoryHolder]
+  derive:
+    nimble.inventory.slots: 2
+type test.warrior:
+  conformsTo: [nimble.protocol.equipmentUser]
+  derive:
+    nimble.hands: 2
+`,
+  );
+  doc.character = {
+    identity: { displayName: "Chest" },
+    state: { values: {} },
+    baseValues: {},
+    build: {
+      origins: [],
+      typeRefs: ["test.chest"],
+      instances: {
+        "test.axe": { definitionRef: "nimble.weapon.battleaxe" },
+        "test.dagger": { definitionRef: "nimble.weapon.dagger" },
+      },
+    },
+  };
+  const use = (key, id) => {
+    const item = resolve(doc, { subject: "test." + key });
+    doc = applyProposal(doc, item, proposeUse(doc, item, "nimble.action." + id));
+  };
+  const axe = () => resolve(doc).instances["test.axe"];
+  assert.deepEqual(axe().capabilities["nimble.action.equip"].reasons, ["Requires Equipment user"]);
+  use("axe", "carry");
+  assert.equal(axe().context["rolemodel.context.attached"], false);
+  assert.equal(resolve(doc).capacityUsage["nimble.inventory.slots"], 2);
+  assert(!axe().capabilities["nimble.weapon.battleaxe.attack"]);
+  assert.throws(() => use("dagger", "carry"), /Unavailable/);
+  use("axe", "stopCarrying");
+  assert.equal(resolve(doc).capacityUsage["nimble.inventory.slots"], 0);
+  doc.character.build.typeRefs = ["nimble.monster", "test.warrior"];
+  assert.deepEqual(axe().capabilities["nimble.action.carry"].reasons, ["Requires Inventory holder"]);
+  use("axe", "equip");
+  assert(axe().context["rolemodel.context.attached"]);
+  assert.equal(resolve(doc).capacityUsage["nimble.hands"], 2);
+  assert.throws(() => use("dagger", "equip"), /Unavailable/);
+  assert(!axe().capabilities["nimble.weapon.battleaxe.attack"]);
+  assert(!axe().capabilities["nimble.weapon.battleaxe.opportunityattack"]);
+  assert.deepEqual(
+    axe().diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert(validateSchema(doc));
+  assert.deepEqual(semanticValidate(doc).errors, []);
+});
+
+test("Hands-free gear attaches at full capacity or without hands, independent of storage", async () => {
+  const { compileModule } = await rolemodel("src/authoring.mjs");
+  let doc = compileModule(
+    create("test.wearer"),
+    `
+sourceRef: nimble.book.core
+type test.wearer:
+  conformsTo: [nimble.protocol.equipmentUser]
+equipment test.ring:
+  conformsTo: [nimble.protocol.equippable, nimble.protocol.portable]
+  onAttach: [test.glow]
+feature test.glow: {}
+`,
+  );
+  const build = doc.character.build;
+  build.instances = {
+    "test.item": { definitionRef: "test.ring" },
+    "test.axe": { definitionRef: "nimble.weapon.battleaxe" },
+  };
+  const use = (key, id) => {
+    const item = resolve(doc, { subject: "test." + key });
+    doc = applyProposal(doc, item, proposeUse(doc, item, "nimble.action." + id));
+  };
+  use("axe", "carry");
+  use("axe", "equip");
+  use("item", "carry");
+  assert(!resolve(doc).active.includes("test.glow"));
+  use("item", "equipHandsFree");
+  assert(resolve(doc).active.includes("test.glow"));
+  assert.deepEqual(resolve(doc).capacityUsage, { "nimble.hands": 2, "nimble.inventory.slots": 3 });
+  use("item", "unequipHandsFree");
+  use("axe", "unequip");
+  assert(!resolve(doc).active.includes("test.glow"));
+  assert.deepEqual(resolve(doc).capacityUsage, { "nimble.hands": 0, "nimble.inventory.slots": 3 });
+  doc.character = {
+    identity: { displayName: "Wearer" },
+    state: { values: {} },
+    baseValues: {},
+    build: {
+      origins: [],
+      typeRefs: ["test.wearer"],
+      instances: { "test.item": { definitionRef: "test.ring" } },
+    },
+  };
+  use("item", "equipHandsFree");
+  assert(resolve(doc).active.includes("test.glow"));
+  assert.deepEqual(resolve(doc).capacityUsage, {});
+  assert.deepEqual(resolve(doc).diagnostics, []);
+});
+
+test("Portable YAML preserves the whole ruleset and a character with a stored Fury die", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await rolemodel("src/documents.mjs");
+  for (const doc of [system, ragingHero()]) {
+    const original = JSON.parse(JSON.stringify(doc));
+    const yaml = stringifyRolemodel(original, "yaml");
+    assert.deepEqual(parseRolemodel(yaml, "yaml"), original);
+  }
+});
+
+test("Berserker owns its scoped Fury and subclass definitions", async () => {
+  const hero = system.rules.definitions["nimble.hero"];
+  const berserker = hero.definitions["nimble.hero.berserker"];
+  const dice = berserker.definitions["nimble.hero.berserker.furyDice"];
+  assert.equal(dice.definitions["nimble.hero.berserker.furyDice.current"].valueType, "list");
+  const mountain = berserker.definitions["nimble.hero.berserker.mountainheart"];
+  assert.equal(mountain.kind, "progression");
+  assert.equal(mountain.references.subclassOf, berserker.id);
+  assert.equal(mountain.progressionRef, undefined);
+  assert(!model.tracks.includes(mountain.id));
+  assert.equal(system.aliases.FuryDice, undefined);
+  const { stringifyRolemodel } = await rolemodel("src/documents.mjs");
+  const yaml = stringifyRolemodel(system, "yaml");
+  for (const name of [
+    "progression Berserker",
+    "resource FuryDice",
+    "capability SpendFuryDice",
+    "progression Mountainheart",
+  ])
+    assert(yaml.includes(name + ":"));
+  assert(yaml.includes("resourceRef: FuryDice"));
+});
+
+test("A separate homebrew progression joins the class choice and derives its rank", async () => {
+  const { compileModule } = await rolemodel("src/authoring.mjs");
+  const { parseRolemodel, stringifyRolemodel } = await rolemodel("src/documents.mjs");
+  const source = `
+sourceRef: nimble.book.core
+aliases:
+  Berserker: nimble.hero.berserker
+  Stormheart: homebrew.stormheart
+  Thunder: homebrew.thunder
+progression Stormheart:
+  conformsTo: [Subclass]
+  subclassOf: Berserker
+  rank: =floor(subclassOf.rank / 2)
+  milestones:
+    - level: 2
+      grants: [Thunder]
+feature Thunder: {}
+`;
+  const base = create("hero.storm");
+  for (let n = 2; n <= 4; n++) add(base, n, "Berserker", 5, "Might", "Mountainheart");
+  const doc = compileModule(base, source);
+  const storm = "homebrew.stormheart";
+  const pick = doc.character.build.advancement.steps[2].selections.find((s) =>
+    s.optionRefs.includes("nimble.hero.berserker.mountainheart"),
+  );
+  pick.optionRefs = [storm];
+  assert(!describe(doc).tracks.includes(storm));
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  assert.equal(resolve(doc).progressionLevels[storm], undefined);
+  const third = resolve(doc, { level: 3 });
+  assert(third.decisions[pick.choiceRef].eligibleRefs.includes(storm));
+  assert.equal(third.progressionLevels[storm], 1);
+  assert(!third.active.includes("homebrew.thunder"));
+  for (const format of ["json", "yaml"]) {
+    const text = stringifyRolemodel(doc, format);
+    assert.match(text, /subclassOf["]?:\s*["]?Berserker/);
+    const fourth = resolve(parseRolemodel(text, format), { level: 4 });
+    assert.equal(fourth.progressionLevels[storm], 2);
+    assert(fourth.active.includes("homebrew.thunder"));
+  }
+  assert.throws(
+    () => compileModule(base, source.replace("subclassOf: Berserker", "subclassOf: Thunder")),
+    /requires nimble.protocol.class/,
+  );
+  assert.throws(
+    () => compileModule(base, source.replace("subclassOf: Berserker", "")),
+    /must supply subclassOf/,
+  );
 });

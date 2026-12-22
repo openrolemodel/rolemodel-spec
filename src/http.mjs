@@ -1,5 +1,5 @@
 // Optional transport. The resolver never requests a URL on its own.
-import { validate } from "./library.mjs";
+import { decodeDocument, stringifyRolemodel } from "./documents.mjs";
 
 export class RevisionConflict extends Error {}
 
@@ -16,12 +16,12 @@ export async function exchange(url, { document, etag, signal, request = fetch } 
     if (etag) headers["If-Match"] = etag;
     else headers["If-None-Match"] = "*";
     options.method = "PUT";
-    options.body = JSON.stringify(validate(document));
+    options.body = stringifyRolemodel(document, "json");
   }
   const response = await request(endpoint, options);
   if (response.status === 412)
     throw new RevisionConflict("Revision changed. Retrieve and reconcile before saving.");
   if (!response.ok) throw new Error("Rolemodel request failed (" + response.status + ")");
-  const doc = document ?? validate(await response.json());
+  const doc = document ?? decodeDocument(await response.json());
   return { document: doc, etag: response.headers.get("etag") };
 }

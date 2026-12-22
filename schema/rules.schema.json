@@ -6,6 +6,14 @@
     "identifier": {
       "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier"
     },
+    "aliases": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+        "not": { "anyOf": [{ "enum": ["true", "false"] }, { "$ref": "#/$defs/identifier" }] }
+      },
+      "additionalProperties": { "$ref": "#/$defs/identifier" }
+    },
     "extensions": {
       "type": "object",
       "propertyNames": {
@@ -179,6 +187,12 @@
       "minProperties": 2,
       "unevaluatedProperties": false
     },
+    "referenceMap": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+      "additionalProperties": { "$ref": "#/$defs/identifier" },
+      "minProperties": 1
+    },
     "choice": {
       "type": "object",
       "required": ["minimum", "maximum", "optionFilter"],
@@ -189,7 +203,9 @@
         "optionFilter": {
           "type": "object",
           "properties": {
-            "kind": { "enum": ["option", "feature", "capability", "type", "effect"] },
+            "kind": { "enum": ["option", "feature", "capability", "type", "effect", "progression"] },
+            "conformsTo": { "$ref": "#/$defs/identifier" },
+            "where": { "$ref": "#/$defs/referenceMap" },
             "category": { "$ref": "#/$defs/identifier" },
             "tagsAll": {
               "type": "array",
@@ -613,6 +629,7 @@
       "required": ["id", "kind", "name", "automation"],
       "properties": {
         "id": { "$ref": "#/$defs/identifier" },
+        "aliases": { "$ref": "#/$defs/aliases" },
         "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"] },
         "name": { "type": "string", "minLength": 1 },
         "category": { "$ref": "#/$defs/identifier" },
@@ -800,6 +817,21 @@
         "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
         "constraints": { "type": "object", "additionalProperties": true },
         "default": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/valueLiteral" },
+        "rank": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "references": { "$ref": "#/$defs/referenceMap" },
+        "properties": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["type", "conformsTo"],
+            "properties": {
+              "type": { "const": "reference" },
+              "conformsTo": { "$ref": "#/$defs/identifier" }
+            },
+            "additionalProperties": false
+          }
+        },
         "progressionRef": { "$ref": "#/$defs/identifier" },
         "milestones": {
           "type": "array",

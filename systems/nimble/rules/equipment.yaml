@@ -1,0 +1,116 @@
+sourceRef: nimble.book.core
+activation: nimble.activation.action
+aliases:
+  InventoryHolder: nimble.protocol.inventoryHolder
+  EquipmentUser: nimble.protocol.equipmentUser
+  Portable: nimble.protocol.portable
+  Equippable: nimble.protocol.equippable
+  Handheld: nimble.protocol.handheld
+  Carry: nimble.action.carry
+  StopCarrying: nimble.action.stopCarrying
+  Equip: nimble.action.equip
+  Unequip: nimble.action.unequip
+  EquipHandsFree: nimble.action.equipHandsFree
+  UnequipHandsFree: nimble.action.unequipHandsFree
+  carried: rolemodel.context.linked.nimble.carriedBy
+  held: rolemodel.context.linked.nimble.heldBy
+  equipped: rolemodel.context.linked.nimble.equippedBy
+
+# A container and a wearer can implement either contract independently.
+protocol InventoryHolder:
+  name: Inventory holder
+protocol EquipmentUser:
+  name: Equipment user
+
+relationship nimble.carriedBy:
+  name: Carried by
+  relationship:
+    targetProtocolRef: nimble.protocol.inventoryHolder
+    capacityRef: nimble.inventory.slots
+    unitsRef: nimble.inventory.slotsRequired
+
+relationship nimble.equippedBy:
+  name: Equipped by
+  relationship:
+    attachment: true
+    targetProtocolRef: nimble.protocol.equipmentUser
+
+relationship nimble.heldBy:
+  name: Held by
+  relationship:
+    attachment: true
+    targetProtocolRef: nimble.protocol.equipmentUser
+    capacityRef: nimble.hands
+    unitsRef: nimble.handsRequired
+
+value nimble.inventory.slotsRequired:
+  name: Inventory slots required
+  valueType: integer
+  default: 1
+  presentation: { hidden: true }
+value nimble.hands:
+  name: Hands
+  valueType: integer
+  presentation: { group: Adventuring }
+value nimble.handsRequired:
+  name: Hands required
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.isHandheld:
+  name: Held in hands
+  valueType: boolean
+  default: false
+  presentation: { hidden: true }
+value nimble.heroWeaponAttacks:
+  name: Uses Hero weapon attacks
+  valueType: boolean
+  default: false
+  presentation: { hidden: true }
+
+protocol Portable:
+  grants:
+    - { definitionRef: Carry, condition: "=!carried" }
+    - { definitionRef: StopCarrying, condition: =carried }
+
+protocol Equippable:
+  grants:
+    - definitionRef: EquipHandsFree
+      condition: "=!nimble.isHandheld && !equipped && !held"
+    - { definitionRef: UnequipHandsFree, condition: =equipped }
+
+protocol Handheld:
+  conformsTo: [Equippable]
+  derive:
+    nimble.isHandheld: true
+    nimble.handsRequired: 1
+  grants:
+    - definitionRef: Equip
+      condition: "=!held && !equipped"
+    - { definitionRef: Unequip, condition: =held }
+
+capability Carry:
+  name: Carry
+  presentation: { placement: source }
+  relationshipChange: { operation: link, relationshipRef: nimble.carriedBy }
+capability StopCarrying:
+  name: Stop carrying
+  presentation: { placement: source }
+  relationshipChange: { operation: unlink, relationshipRef: nimble.carriedBy }
+
+capability Equip:
+  name: Equip
+  presentation: { placement: source }
+  relationshipChange: { operation: link, relationshipRef: nimble.heldBy }
+capability Unequip:
+  name: Unequip
+  presentation: { placement: source }
+  relationshipChange: { operation: unlink, relationshipRef: nimble.heldBy }
+
+capability EquipHandsFree:
+  name: Equip
+  presentation: { placement: source }
+  relationshipChange: { operation: link, relationshipRef: nimble.equippedBy }
+capability UnequipHandsFree:
+  name: Unequip
+  presentation: { placement: source }
+  relationshipChange: { operation: unlink, relationshipRef: nimble.equippedBy }

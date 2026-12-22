@@ -1,0 +1,98 @@
+# GM Guide pp. 23–24. An ordinary monster's stat block supplies its attacks.
+sourceRef: nimble.book.gmg
+activation: nimble.activation.monster
+type nimble.monster:
+  name: Standard Monster
+  grants:
+    - nimble.monster.movement
+    - nimble.monster.attack
+    - nimble.monster.move
+    - nimble.monster.moveAgain
+    - nimble.monster.retryMove
+    - nimble.monster.retryAttack
+  derive:
+    nimble.speed: 6
+    nimble.monster.movement.maximum: 1
+    nimble.monster.attack.maximum: 1
+
+protocol nimble.protocol.spendsMonsterAttack:
+  name: Uses the monster’s attack
+  onUse:
+    costs:
+      nimble.monster.attack.current: { kind: literal, value: 1 }
+
+capability nimble.monster.move:
+  name: Move
+  propertyRefs: { distance: nimble.speed }
+  costs: { nimble.monster.movement.current: 1 }
+
+capability nimble.monster.moveAgain:
+  name: Move instead of attacking
+  propertyRefs: { distance: nimble.speed }
+  conformsTo: [nimble.protocol.spendsMonsterAttack]
+
+value nimble.monster.save:
+  name: Save
+  valueType: dice
+  default: { kind: dice, count: 1, faces: 20 }
+  presentation: { hidden: true }
+
+rollRule nimble.roll.monsterSave:
+  name: Monster save
+  planRef: nimble.plan.advantage
+  groups: [base]
+  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+  outcomes:
+    - { id: save, name: Save result }
+
+capability nimble.monster.retryMove:
+  name: Retry save instead of moving
+  costs: { nimble.monster.movement.current: 1 }
+  propertyRefs: { save: nimble.monster.save }
+  roll: { property: save, label: Retry save, ruleRef: nimble.roll.monsterSave }
+
+capability nimble.monster.retryAttack:
+  name: Retry save instead of attacking
+  conformsTo: [nimble.protocol.spendsMonsterAttack]
+  propertyRefs: { save: nimble.monster.save }
+  roll: { property: save, label: Retry save, ruleRef: nimble.roll.monsterSave }
+
+value nimble.monster.movement.current:
+  name: Movement
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.monster.movement.maximum:
+  name: Maximum movement
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.monster.movement:
+  name: Movement
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.monster.movement.current
+    maximumValueRef: nimble.monster.movement.maximum
+    initial: maximum
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.monster.movement }
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.monster.movement }
+
+value nimble.monster.attack.current:
+  name: Attack
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.monster.attack.maximum:
+  name: Maximum attack
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.monster.attack:
+  name: Attack
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.monster.attack.current
+    maximumValueRef: nimble.monster.attack.maximum
+    initial: maximum
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.monster.attack }
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.monster.attack }

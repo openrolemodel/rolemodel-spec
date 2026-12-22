@@ -1,3 +1,5 @@
+import { matches, rankOf, rankSources } from "./progressions.mjs";
+export { matches };
 import { availability } from "./capabilities.mjs";
 import { rollable } from "./rolls.mjs";
 import { attachedTo, resolveRelationships } from "./relationships.mjs";
@@ -23,15 +25,6 @@ export function instantiate(template, id) {
   doc.document = { ...doc.document, id, kind: "instance" };
   delete doc.resolved;
   return doc;
-}
-
-export function matches(option, filter) {
-  return (
-    !!option &&
-    (!filter.kind || filter.kind === option.kind) &&
-    (!filter.category || filter.category === option.category) &&
-    (filter.tagsAll ?? []).every((t) => option.tags?.includes(t))
-  );
 }
 
 function calculations(defs, inputs, context, mechanics, blocked, capacities, subject) {
@@ -272,8 +265,10 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
   const seen = new Set();
   const decisions = {};
   let grantedBy;
+  let derived = {};
   // Repeat activation against fully modified values. Do not depend on map order.
   for (;;) {
+    const ranks = {};
     const next = new Set(),
       contributions = [...perLevel],
       queue = [...seeds, ...effective.providers];
@@ -345,8 +340,17 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       if (d.kind === "protocol") queue.push(...(d.conformsTo ?? []));
       if (d.resource) contributions.push({ kind: "resource", resourceRef: id, ...d.resource });
       const rows = [...(d.mechanics ?? [])];
+      let rank = progressionLevels[d.progressionRef ?? id];
+      if (d.kind === "progression" && rankSources(d, defs).length) {
+        try {
+          ranks[id] = rank = rankOf(d, defs, progressionLevels, level, calc.read);
+        } catch (error) {
+          rank = undefined;
+          issue("rank.unresolved", id, error.message);
+        }
+      }
       for (const milestone of d.milestones ?? []) {
-        if (!(milestone.level <= progressionLevels[d.progressionRef ?? id])) continue;
+        if (!(milestone.level <= rank)) continue;
         for (const target of milestone.grantRefs ?? []) grant(target, id);
         queue.push(...(milestone.choiceRefs ?? []));
         rows.push(...(milestone.mechanics ?? []));
@@ -380,7 +384,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         const eligibleRefs = Object.values(defs)
           .filter(
             (o) =>
-              matches(o, optionFilter) &&
+              matches(o, optionFilter, defs) &&
               !taken.has(o.id) &&
               meetsRequirements(o.id) &&
               enabled(o.requirements, o.id, options.includes(o.id)),
@@ -428,7 +432,15 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         return enabled(defs[ref].requirements, ref);
       },
     });
-    const signature = JSON.stringify([[...next].sort(), effective.conformances, effective.properties]);
+    for (const id of Object.keys(derived)) {
+      delete progressionLevels[id];
+      delete variables["rolemodel.context.progressionLevel." + id];
+    }
+    derived = ranks;
+    for (const [id, rank] of Object.entries(ranks)) {
+      progressionLevels[id] = variables["rolemodel.context.progressionLevel." + id] = rank;
+    }
+    const signature = JSON.stringify([[...next].sort(), ranks, effective.conformances, effective.properties]);
     if (signature === lastSignature) break;
     lastSignature = signature;
     if (seen.has(signature) || seen.size > 3 * Object.keys(defs).length + 1)
