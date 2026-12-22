@@ -1519,6 +1519,376 @@
           "valueRef": "subclassOf.rank"
         }
       },
+      "nimble.stat.STR": {
+        "id": "nimble.stat.STR",
+        "kind": "value",
+        "name": "Strength",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "prominent": true,
+          "shortName": "STR",
+          "order": 0
+        }
+      },
+      "nimble.stat.DEX": {
+        "id": "nimble.stat.DEX",
+        "kind": "value",
+        "name": "Dexterity",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "prominent": true,
+          "shortName": "DEX",
+          "order": 1
+        }
+      },
+      "nimble.stat.INT": {
+        "id": "nimble.stat.INT",
+        "kind": "value",
+        "name": "Intelligence",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "prominent": true,
+          "shortName": "INT",
+          "order": 2
+        }
+      },
+      "nimble.stat.WIL": {
+        "id": "nimble.stat.WIL",
+        "kind": "value",
+        "name": "Will",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "prominent": true,
+          "shortName": "WIL",
+          "order": 3
+        }
+      },
+      "nimble.training.Might": {
+        "id": "nimble.training.Might",
+        "kind": "value",
+        "name": "Might",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "STR"
+        }
+      },
+      "nimble.skill.Might": {
+        "id": "nimble.skill.Might",
+        "kind": "value",
+        "name": "Might",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 0
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Finesse": {
+        "id": "nimble.training.Finesse",
+        "kind": "value",
+        "name": "Finesse",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "DEX"
+        }
+      },
+      "nimble.skill.Finesse": {
+        "id": "nimble.skill.Finesse",
+        "kind": "value",
+        "name": "Finesse",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 1
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Stealth": {
+        "id": "nimble.training.Stealth",
+        "kind": "value",
+        "name": "Stealth",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "DEX"
+        }
+      },
+      "nimble.skill.Stealth": {
+        "id": "nimble.skill.Stealth",
+        "kind": "value",
+        "name": "Stealth",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 2
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Arcana": {
+        "id": "nimble.training.Arcana",
+        "kind": "value",
+        "name": "Arcana",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "INT"
+        }
+      },
+      "nimble.skill.Arcana": {
+        "id": "nimble.skill.Arcana",
+        "kind": "value",
+        "name": "Arcana",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 3
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Examination": {
+        "id": "nimble.training.Examination",
+        "kind": "value",
+        "name": "Examination",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "INT"
+        }
+      },
+      "nimble.skill.Examination": {
+        "id": "nimble.skill.Examination",
+        "kind": "value",
+        "name": "Examination",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 4
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Lore": {
+        "id": "nimble.training.Lore",
+        "kind": "value",
+        "name": "Lore",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "INT"
+        }
+      },
+      "nimble.skill.Lore": {
+        "id": "nimble.skill.Lore",
+        "kind": "value",
+        "name": "Lore",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 5
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Influence": {
+        "id": "nimble.training.Influence",
+        "kind": "value",
+        "name": "Influence",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "WIL"
+        }
+      },
+      "nimble.skill.Influence": {
+        "id": "nimble.skill.Influence",
+        "kind": "value",
+        "name": "Influence",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 6
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Insight": {
+        "id": "nimble.training.Insight",
+        "kind": "value",
+        "name": "Insight",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "WIL"
+        }
+      },
+      "nimble.skill.Insight": {
+        "id": "nimble.skill.Insight",
+        "kind": "value",
+        "name": "Insight",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 7
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Naturecraft": {
+        "id": "nimble.training.Naturecraft",
+        "kind": "value",
+        "name": "Naturecraft",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "WIL"
+        }
+      },
+      "nimble.skill.Naturecraft": {
+        "id": "nimble.skill.Naturecraft",
+        "kind": "value",
+        "name": "Naturecraft",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 8
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
+      "nimble.training.Perception": {
+        "id": "nimble.training.Perception",
+        "kind": "value",
+        "name": "Perception",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "hidden": true,
+          "summary": "WIL"
+        }
+      },
+      "nimble.skill.Perception": {
+        "id": "nimble.skill.Perception",
+        "kind": "value",
+        "name": "Perception",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "presentation": {
+          "group": "Skills",
+          "order": 9
+        },
+        "constraints": {
+          "maximum": 12
+        }
+      },
       "nimble.hero": {
         "id": "nimble.hero",
         "kind": "type",
@@ -1899,95 +2269,6 @@
           },
           {
             "kind": "derive",
-            "valueRef": "nimble.unarmed.onHit",
-            "expression": {
-              "kind": "operator",
-              "operator": "add",
-              "args": [
-                {
-                  "kind": "literal",
-                  "value": 1
-                },
-                {
-                  "kind": "lookup",
-                  "input": {
-                    "kind": "reference",
-                    "valueRef": "nimble.unarmed.stat"
-                  },
-                  "cases": {
-                    "STR": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.STR"
-                    },
-                    "DEX": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.DEX"
-                    },
-                    "INT": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.INT"
-                    },
-                    "WIL": {
-                      "kind": "reference",
-                      "valueRef": "nimble.stat.WIL"
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          {
-            "kind": "derive",
-            "valueRef": "nimble.unarmed.damage",
-            "expression": {
-              "kind": "literal",
-              "value": [
-                {
-                  "kind": "dice",
-                  "count": 1,
-                  "faces": 4
-                }
-              ]
-            }
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.1"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.2"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.3"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.4"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.5"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.6"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.7"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.8"
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elective.9"
-          },
-          {
-            "kind": "derive",
             "valueRef": "nimble.skill.Might",
             "expression": {
               "kind": "operator",
@@ -2165,6 +2446,95 @@
                 }
               ]
             }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.unarmed.onHit",
+            "expression": {
+              "kind": "operator",
+              "operator": "add",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": 1
+                },
+                {
+                  "kind": "lookup",
+                  "input": {
+                    "kind": "reference",
+                    "valueRef": "nimble.unarmed.stat"
+                  },
+                  "cases": {
+                    "STR": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.STR"
+                    },
+                    "DEX": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.DEX"
+                    },
+                    "INT": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.INT"
+                    },
+                    "WIL": {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.WIL"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "kind": "derive",
+            "valueRef": "nimble.unarmed.damage",
+            "expression": {
+              "kind": "literal",
+              "value": [
+                {
+                  "kind": "dice",
+                  "count": 1,
+                  "faces": 4
+                }
+              ]
+            }
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.1"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.2"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.3"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.4"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.5"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.6"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.7"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.8"
+          },
+          {
+            "kind": "grant",
+            "definitionRef": "nimble.language.elective.9"
           }
         ],
         "definitions": {
@@ -2473,319 +2843,6 @@
                   "nimble.protocol.portable"
                 ]
               },
-              "nimble.hero.berserker.furyDice": {
-                "id": "nimble.hero.berserker.furyDice",
-                "kind": "resource",
-                "name": "Fury Dice",
-                "sourceRef": "nimble.book.heroes",
-                "automation": {
-                  "coverage": "complete"
-                },
-                "resource": {
-                  "currentValueRef": "nimble.hero.berserker.furyDice.current",
-                  "maximumValueRef": "nimble.hero.berserker.furyDice.maximum",
-                  "initial": "empty",
-                  "display": "primary",
-                  "dice": {
-                    "facesRef": "nimble.hero.berserker.furyDice.faces",
-                    "minimumRef": "nimble.hero.berserker.furyDice.minimum"
-                  }
-                },
-                "on": [],
-                "mechanicTypeRef": "nimble.pool",
-                "definitions": {
-                  "nimble.hero.berserker.furyDice.current": {
-                    "id": "nimble.hero.berserker.furyDice.current",
-                    "kind": "value",
-                    "name": "Held Fury Dice",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "list",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  },
-                  "nimble.hero.berserker.furyDice.faces": {
-                    "id": "nimble.hero.berserker.furyDice.faces",
-                    "kind": "value",
-                    "name": "Fury die size",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "integer",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  },
-                  "nimble.hero.berserker.furyDice.minimum": {
-                    "id": "nimble.hero.berserker.furyDice.minimum",
-                    "kind": "value",
-                    "name": "Minimum Fury result",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "integer",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  },
-                  "nimble.hero.berserker.furyDice.maximum": {
-                    "id": "nimble.hero.berserker.furyDice.maximum",
-                    "kind": "value",
-                    "name": "Maximum Fury Dice",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "integer",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  },
-                  "nimble.hero.berserker.furyDice.gain": {
-                    "id": "nimble.hero.berserker.furyDice.gain",
-                    "kind": "value",
-                    "name": "Rage gain",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "integer",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  },
-                  "nimble.hero.berserker.furyDice.reduction": {
-                    "id": "nimble.hero.berserker.furyDice.reduction",
-                    "kind": "value",
-                    "name": "Damage reduction per die",
-                    "sourceRef": "nimble.book.core",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "valueType": "integer",
-                    "presentation": {
-                      "hidden": true
-                    }
-                  }
-                }
-              },
-              "nimble.hero.berserker.rage": {
-                "id": "nimble.hero.berserker.rage",
-                "kind": "capability",
-                "name": "Rage",
-                "sourceRef": "nimble.book.heroes",
-                "automation": {
-                  "coverage": "complete"
-                },
-                "capability": {
-                  "activation": "nimble.activation.action",
-                  "gains": {
-                    "nimble.hero.berserker.furyDice.current": {
-                      "kind": "reference",
-                      "valueRef": "nimble.hero.berserker.furyDice.gain"
-                    }
-                  },
-                  "emits": [
-                    "nimble.event.rage"
-                  ],
-                  "costs": {
-                    "nimble.hero.berserker.rage.uses.current": {
-                      "kind": "literal",
-                      "value": 1
-                    }
-                  }
-                },
-                "mechanics": [
-                  {
-                    "kind": "grant",
-                    "definitionRef": "nimble.hero.berserker.rage.uses"
-                  }
-                ],
-                "conformsTo": [
-                  "nimble.protocol.action"
-                ],
-                "definitions": {
-                  "nimble.hero.berserker.rage.uses": {
-                    "id": "nimble.hero.berserker.rage.uses",
-                    "kind": "resource",
-                    "name": "Rage uses",
-                    "sourceRef": "nimble.book.heroes",
-                    "automation": {
-                      "coverage": "complete"
-                    },
-                    "resource": {
-                      "currentValueRef": "nimble.hero.berserker.rage.uses.current",
-                      "maximumValueRef": "nimble.hero.berserker.rage.uses.maximum",
-                      "initial": "maximum",
-                      "display": "inline",
-                      "capacityPolicy": "spent"
-                    },
-                    "on": [
-                      {
-                        "eventRef": "nimble.event.turn",
-                        "resourceRef": "nimble.hero.berserker.rage.uses"
-                      }
-                    ],
-                    "mechanicTypeRef": "nimble.pool",
-                    "mechanics": [
-                      {
-                        "kind": "derive",
-                        "valueRef": "nimble.hero.berserker.rage.uses.maximum",
-                        "expression": {
-                          "kind": "literal",
-                          "value": 1
-                        }
-                      }
-                    ],
-                    "definitions": {
-                      "nimble.hero.berserker.rage.uses.current": {
-                        "id": "nimble.hero.berserker.rage.uses.current",
-                        "kind": "value",
-                        "name": "Rage uses",
-                        "sourceRef": "nimble.book.core",
-                        "automation": {
-                          "coverage": "complete"
-                        },
-                        "valueType": "integer",
-                        "presentation": {
-                          "hidden": true
-                        }
-                      },
-                      "nimble.hero.berserker.rage.uses.maximum": {
-                        "id": "nimble.hero.berserker.rage.uses.maximum",
-                        "kind": "value",
-                        "name": "Maximum Rage uses",
-                        "sourceRef": "nimble.book.core",
-                        "automation": {
-                          "coverage": "complete"
-                        },
-                        "valueType": "integer",
-                        "presentation": {
-                          "hidden": true
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "nimble.hero.berserker.spendFuryDice": {
-                "id": "nimble.hero.berserker.spendFuryDice",
-                "kind": "capability",
-                "name": "Spend Fury Dice",
-                "sourceRef": "nimble.book.heroes",
-                "automation": {
-                  "coverage": "complete"
-                },
-                "presentation": {
-                  "placement": "group",
-                  "summary": "When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage."
-                },
-                "contributions": [
-                  {
-                    "id": "reduceDamage",
-                    "actionRef": "nimble.action.damage",
-                    "stage": "reduction",
-                    "participation": "optional",
-                    "useRef": "nimble.hero.berserker.spendFuryDice",
-                    "value": {
-                      "kind": "operator",
-                      "operator": "subtract",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.operation.value"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.use.outputs.damageReduction"
-                        }
-                      ]
-                    }
-                  }
-                ],
-                "propertyRefs": {
-                  "reduction": "nimble.hero.berserker.furyDice.reduction"
-                },
-                "mechanics": [
-                  {
-                    "kind": "derive",
-                    "valueRef": "nimble.hero.berserker.furyDice.reduction",
-                    "expression": {
-                      "kind": "operator",
-                      "operator": "add",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.stat.STR"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "nimble.stat.DEX"
-                        }
-                      ]
-                    }
-                  }
-                ],
-                "capability": {
-                  "activation": "nimble.activation.triggered",
-                  "resourceAction": {
-                    "resourceRef": "nimble.hero.berserker.furyDice",
-                    "inputs": [
-                      {
-                        "id": "spend",
-                        "type": "selection",
-                        "name": "Fury Dice",
-                        "resourceRef": "nimble.hero.berserker.furyDice",
-                        "minimum": 1
-                      }
-                    ],
-                    "changes": [
-                      {
-                        "operation": "remove",
-                        "resourceRef": "nimble.hero.berserker.furyDice",
-                        "inputId": "spend"
-                      }
-                    ],
-                    "outputs": {
-                      "damageReduction": {
-                        "kind": "operator",
-                        "operator": "multiply",
-                        "args": [
-                          {
-                            "kind": "operator",
-                            "operator": "count",
-                            "args": [
-                              {
-                                "kind": "reference",
-                                "valueRef": "rolemodel.context.operation.spend"
-                              }
-                            ]
-                          },
-                          {
-                            "kind": "operator",
-                            "operator": "max",
-                            "args": [
-                              {
-                                "kind": "literal",
-                                "value": 0
-                              },
-                              {
-                                "kind": "reference",
-                                "valueRef": "nimble.hero.berserker.furyDice.reduction"
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              },
               "nimble.hero.berserker.level1.feature0": {
                 "id": "nimble.hero.berserker.level1.feature0",
                 "kind": "feature",
@@ -2795,56 +2852,20 @@
                   "coverage": "partial"
                 },
                 "rulesText": "Build up Fury Dice in battle.",
+                "on": [
+                  {
+                    "eventRef": "nimble.event.rage",
+                    "startRef": "nimble.effect.raging"
+                  }
+                ],
                 "mechanics": [
                   {
-                    "kind": "modify",
-                    "targetValueRef": "nimble.dying.ignoreSave",
-                    "value": {
-                      "kind": "literal",
-                      "value": 1
-                    },
-                    "phase": "add",
-                    "operation": "add",
-                    "priority": 10,
-                    "condition": {
-                      "kind": "operator",
-                      "operator": "greaterThanOrEqual",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.progressionLevel.nimble.hero.berserker"
-                        },
-                        {
-                          "kind": "literal",
-                          "value": 4
-                        }
-                      ]
-                    }
+                    "definitionRef": "nimble.hero.berserker.rage",
+                    "kind": "grant"
                   },
                   {
-                    "kind": "modify",
-                    "targetValueRef": "nimble.actions.dying",
-                    "value": {
-                      "kind": "literal",
-                      "value": 1
-                    },
-                    "phase": "add",
-                    "operation": "add",
-                    "priority": 10,
-                    "condition": {
-                      "kind": "operator",
-                      "operator": "greaterThanOrEqual",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.progressionLevel.nimble.hero.berserker"
-                        },
-                        {
-                          "kind": "literal",
-                          "value": 4
-                        }
-                      ]
-                    }
+                    "definitionRef": "nimble.hero.berserker.furyDice",
+                    "kind": "grant"
                   },
                   {
                     "kind": "derive",
@@ -2893,7 +2914,56 @@
                     }
                   },
                   {
-                    "kind": "modify",
+                    "targetValueRef": "nimble.dying.ignoreSave",
+                    "phase": "add",
+                    "operation": "add",
+                    "priority": 10,
+                    "value": {
+                      "kind": "literal",
+                      "value": 1
+                    },
+                    "condition": {
+                      "kind": "operator",
+                      "operator": "greaterThanOrEqual",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.progressionLevel.nimble.hero.berserker"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 4
+                        }
+                      ]
+                    },
+                    "kind": "modify"
+                  },
+                  {
+                    "targetValueRef": "nimble.actions.dying",
+                    "phase": "add",
+                    "operation": "add",
+                    "priority": 10,
+                    "value": {
+                      "kind": "literal",
+                      "value": 1
+                    },
+                    "condition": {
+                      "kind": "operator",
+                      "operator": "greaterThanOrEqual",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.progressionLevel.nimble.hero.berserker"
+                        },
+                        {
+                          "kind": "literal",
+                          "value": 4
+                        }
+                      ]
+                    },
+                    "kind": "modify"
+                  },
+                  {
                     "attached": true,
                     "protocolRef": "nimble.protocol.attack",
                     "property": "damage",
@@ -2907,10 +2977,10 @@
                     "value": {
                       "kind": "reference",
                       "valueRef": "nimble.hero.berserker.furyDice.current"
-                    }
+                    },
+                    "kind": "modify"
                   },
                   {
-                    "kind": "modify",
                     "attached": false,
                     "protocolRef": "nimble.protocol.attack",
                     "property": "damage",
@@ -2924,21 +2994,8 @@
                     "value": {
                       "kind": "reference",
                       "valueRef": "nimble.hero.berserker.furyDice.current"
-                    }
-                  },
-                  {
-                    "kind": "grant",
-                    "definitionRef": "nimble.hero.berserker.rage"
-                  },
-                  {
-                    "kind": "grant",
-                    "definitionRef": "nimble.hero.berserker.furyDice"
-                  }
-                ],
-                "on": [
-                  {
-                    "eventRef": "nimble.event.rage",
-                    "startRef": "nimble.effect.raging"
+                    },
+                    "kind": "modify"
                   }
                 ]
               },
@@ -2953,8 +3010,8 @@
                 "rulesText": "Spend Fury Dice to reduce incoming damage when attacked.",
                 "mechanics": [
                   {
-                    "kind": "grant",
-                    "definitionRef": "nimble.hero.berserker.spendFuryDice"
+                    "definitionRef": "nimble.hero.berserker.spendFuryDice",
+                    "kind": "grant"
                   }
                 ]
               },
@@ -3704,6 +3761,318 @@
                     "category": "nimble.hero.berserker.level20.stat"
                   },
                   "distinctGroup": "nimble.hero.berserker.level20.stat"
+                }
+              },
+              "nimble.hero.berserker.furyDice": {
+                "id": "nimble.hero.berserker.furyDice",
+                "kind": "resource",
+                "name": "Fury Dice",
+                "sourceRef": "nimble.book.heroes",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "mechanicTypeRef": "nimble.pool",
+                "resource": {
+                  "currentValueRef": "nimble.hero.berserker.furyDice.current",
+                  "maximumValueRef": "nimble.hero.berserker.furyDice.maximum",
+                  "initial": "empty",
+                  "display": "primary",
+                  "dice": {
+                    "facesRef": "nimble.hero.berserker.furyDice.faces",
+                    "minimumRef": "nimble.hero.berserker.furyDice.minimum"
+                  }
+                },
+                "definitions": {
+                  "nimble.hero.berserker.furyDice.current": {
+                    "id": "nimble.hero.berserker.furyDice.current",
+                    "kind": "value",
+                    "name": "Held Fury Dice",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "list",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  },
+                  "nimble.hero.berserker.furyDice.faces": {
+                    "id": "nimble.hero.berserker.furyDice.faces",
+                    "kind": "value",
+                    "name": "Fury die size",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "integer",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  },
+                  "nimble.hero.berserker.furyDice.minimum": {
+                    "id": "nimble.hero.berserker.furyDice.minimum",
+                    "kind": "value",
+                    "name": "Minimum Fury result",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "integer",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  },
+                  "nimble.hero.berserker.furyDice.maximum": {
+                    "id": "nimble.hero.berserker.furyDice.maximum",
+                    "kind": "value",
+                    "name": "Maximum Fury Dice",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "integer",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  },
+                  "nimble.hero.berserker.furyDice.gain": {
+                    "id": "nimble.hero.berserker.furyDice.gain",
+                    "kind": "value",
+                    "name": "Rage gain",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "integer",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  },
+                  "nimble.hero.berserker.furyDice.reduction": {
+                    "id": "nimble.hero.berserker.furyDice.reduction",
+                    "kind": "value",
+                    "name": "Damage reduction per die",
+                    "sourceRef": "nimble.book.core",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "valueType": "integer",
+                    "presentation": {
+                      "hidden": true
+                    }
+                  }
+                }
+              },
+              "nimble.hero.berserker.rage": {
+                "id": "nimble.hero.berserker.rage",
+                "kind": "capability",
+                "name": "Rage",
+                "sourceRef": "nimble.book.heroes",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "mechanics": [
+                  {
+                    "definitionRef": "nimble.hero.berserker.rage.uses",
+                    "kind": "grant"
+                  }
+                ],
+                "capability": {
+                  "activation": "nimble.activation.action",
+                  "costs": {
+                    "nimble.hero.berserker.rage.uses.current": {
+                      "kind": "literal",
+                      "value": 1
+                    }
+                  },
+                  "gains": {
+                    "nimble.hero.berserker.furyDice.current": {
+                      "kind": "reference",
+                      "valueRef": "nimble.hero.berserker.furyDice.gain"
+                    }
+                  },
+                  "emits": [
+                    "nimble.event.rage"
+                  ]
+                },
+                "conformsTo": [
+                  "nimble.protocol.action"
+                ],
+                "definitions": {
+                  "nimble.hero.berserker.rage.uses": {
+                    "id": "nimble.hero.berserker.rage.uses",
+                    "kind": "resource",
+                    "name": "Rage uses",
+                    "sourceRef": "nimble.book.heroes",
+                    "automation": {
+                      "coverage": "complete"
+                    },
+                    "mechanicTypeRef": "nimble.pool",
+                    "resource": {
+                      "currentValueRef": "nimble.hero.berserker.rage.uses.current",
+                      "maximumValueRef": "nimble.hero.berserker.rage.uses.maximum",
+                      "initial": "maximum",
+                      "capacityPolicy": "spent",
+                      "display": "inline"
+                    },
+                    "on": [
+                      {
+                        "eventRef": "nimble.event.turn",
+                        "resourceRef": "nimble.hero.berserker.rage.uses"
+                      }
+                    ],
+                    "mechanics": [
+                      {
+                        "kind": "derive",
+                        "valueRef": "nimble.hero.berserker.rage.uses.maximum",
+                        "expression": {
+                          "kind": "literal",
+                          "value": 1
+                        }
+                      }
+                    ],
+                    "definitions": {
+                      "nimble.hero.berserker.rage.uses.current": {
+                        "id": "nimble.hero.berserker.rage.uses.current",
+                        "kind": "value",
+                        "name": "Rage uses",
+                        "sourceRef": "nimble.book.core",
+                        "automation": {
+                          "coverage": "complete"
+                        },
+                        "valueType": "integer",
+                        "presentation": {
+                          "hidden": true
+                        }
+                      },
+                      "nimble.hero.berserker.rage.uses.maximum": {
+                        "id": "nimble.hero.berserker.rage.uses.maximum",
+                        "kind": "value",
+                        "name": "Maximum Rage uses",
+                        "sourceRef": "nimble.book.core",
+                        "automation": {
+                          "coverage": "complete"
+                        },
+                        "valueType": "integer",
+                        "presentation": {
+                          "hidden": true
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "nimble.hero.berserker.spendFuryDice": {
+                "id": "nimble.hero.berserker.spendFuryDice",
+                "kind": "capability",
+                "name": "Spend Fury Dice",
+                "sourceRef": "nimble.book.heroes",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "presentation": {
+                  "placement": "group",
+                  "summary": "When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage."
+                },
+                "contributions": [
+                  {
+                    "id": "reduceDamage",
+                    "actionRef": "nimble.action.damage",
+                    "stage": "reduction",
+                    "participation": "optional",
+                    "useRef": "nimble.hero.berserker.spendFuryDice",
+                    "value": {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.operation.value"
+                        },
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.use.outputs.damageReduction"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "propertyRefs": {
+                  "reduction": "nimble.hero.berserker.furyDice.reduction"
+                },
+                "mechanics": [
+                  {
+                    "kind": "derive",
+                    "valueRef": "nimble.hero.berserker.furyDice.reduction",
+                    "expression": {
+                      "kind": "operator",
+                      "operator": "add",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "nimble.stat.STR"
+                        },
+                        {
+                          "kind": "reference",
+                          "valueRef": "nimble.stat.DEX"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "capability": {
+                  "activation": "nimble.activation.triggered",
+                  "resourceAction": {
+                    "resourceRef": "nimble.hero.berserker.furyDice",
+                    "inputs": [
+                      {
+                        "id": "spend",
+                        "type": "selection",
+                        "name": "Fury Dice",
+                        "resourceRef": "nimble.hero.berserker.furyDice",
+                        "minimum": 1
+                      }
+                    ],
+                    "changes": [
+                      {
+                        "operation": "remove",
+                        "resourceRef": "nimble.hero.berserker.furyDice",
+                        "inputId": "spend"
+                      }
+                    ],
+                    "outputs": {
+                      "damageReduction": {
+                        "kind": "operator",
+                        "operator": "multiply",
+                        "args": [
+                          {
+                            "kind": "operator",
+                            "operator": "count",
+                            "args": [
+                              {
+                                "kind": "reference",
+                                "valueRef": "rolemodel.context.operation.spend"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "operator",
+                            "operator": "max",
+                            "args": [
+                              {
+                                "kind": "literal",
+                                "value": 0
+                              },
+                              {
+                                "kind": "reference",
+                                "valueRef": "nimble.hero.berserker.furyDice.reduction"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -8238,376 +8607,6 @@
         },
         "rulesText": "Sample background. Record your history in Notes.",
         "mechanics": []
-      },
-      "nimble.stat.STR": {
-        "id": "nimble.stat.STR",
-        "kind": "value",
-        "name": "Strength",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "prominent": true,
-          "shortName": "STR",
-          "order": 0
-        }
-      },
-      "nimble.stat.DEX": {
-        "id": "nimble.stat.DEX",
-        "kind": "value",
-        "name": "Dexterity",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "prominent": true,
-          "shortName": "DEX",
-          "order": 1
-        }
-      },
-      "nimble.stat.INT": {
-        "id": "nimble.stat.INT",
-        "kind": "value",
-        "name": "Intelligence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "prominent": true,
-          "shortName": "INT",
-          "order": 2
-        }
-      },
-      "nimble.stat.WIL": {
-        "id": "nimble.stat.WIL",
-        "kind": "value",
-        "name": "Will",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "prominent": true,
-          "shortName": "WIL",
-          "order": 3
-        }
-      },
-      "nimble.training.Might": {
-        "id": "nimble.training.Might",
-        "kind": "value",
-        "name": "Might",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "STR"
-        }
-      },
-      "nimble.skill.Might": {
-        "id": "nimble.skill.Might",
-        "kind": "value",
-        "name": "Might",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 0
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Finesse": {
-        "id": "nimble.training.Finesse",
-        "kind": "value",
-        "name": "Finesse",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "DEX"
-        }
-      },
-      "nimble.skill.Finesse": {
-        "id": "nimble.skill.Finesse",
-        "kind": "value",
-        "name": "Finesse",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 1
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Stealth": {
-        "id": "nimble.training.Stealth",
-        "kind": "value",
-        "name": "Stealth",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "DEX"
-        }
-      },
-      "nimble.skill.Stealth": {
-        "id": "nimble.skill.Stealth",
-        "kind": "value",
-        "name": "Stealth",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 2
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Arcana": {
-        "id": "nimble.training.Arcana",
-        "kind": "value",
-        "name": "Arcana",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "INT"
-        }
-      },
-      "nimble.skill.Arcana": {
-        "id": "nimble.skill.Arcana",
-        "kind": "value",
-        "name": "Arcana",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 3
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Examination": {
-        "id": "nimble.training.Examination",
-        "kind": "value",
-        "name": "Examination",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "INT"
-        }
-      },
-      "nimble.skill.Examination": {
-        "id": "nimble.skill.Examination",
-        "kind": "value",
-        "name": "Examination",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 4
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Lore": {
-        "id": "nimble.training.Lore",
-        "kind": "value",
-        "name": "Lore",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "INT"
-        }
-      },
-      "nimble.skill.Lore": {
-        "id": "nimble.skill.Lore",
-        "kind": "value",
-        "name": "Lore",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 5
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Influence": {
-        "id": "nimble.training.Influence",
-        "kind": "value",
-        "name": "Influence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "WIL"
-        }
-      },
-      "nimble.skill.Influence": {
-        "id": "nimble.skill.Influence",
-        "kind": "value",
-        "name": "Influence",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 6
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Insight": {
-        "id": "nimble.training.Insight",
-        "kind": "value",
-        "name": "Insight",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "WIL"
-        }
-      },
-      "nimble.skill.Insight": {
-        "id": "nimble.skill.Insight",
-        "kind": "value",
-        "name": "Insight",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 7
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Naturecraft": {
-        "id": "nimble.training.Naturecraft",
-        "kind": "value",
-        "name": "Naturecraft",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "WIL"
-        }
-      },
-      "nimble.skill.Naturecraft": {
-        "id": "nimble.skill.Naturecraft",
-        "kind": "value",
-        "name": "Naturecraft",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 8
-        },
-        "constraints": {
-          "maximum": 12
-        }
-      },
-      "nimble.training.Perception": {
-        "id": "nimble.training.Perception",
-        "kind": "value",
-        "name": "Perception",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true,
-          "summary": "WIL"
-        }
-      },
-      "nimble.skill.Perception": {
-        "id": "nimble.skill.Perception",
-        "kind": "value",
-        "name": "Perception",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "group": "Skills",
-          "order": 9
-        },
-        "constraints": {
-          "maximum": 12
-        }
       },
       "nimble.weapon.battleaxe": {
         "id": "nimble.weapon.battleaxe",
@@ -14243,6 +14242,20 @@
           "coverage": "complete"
         }
       },
+      "nimble.raging": {
+        "id": "nimble.raging",
+        "kind": "value",
+        "name": "Raging",
+        "sourceRef": "nimble.book.core",
+        "automation": {
+          "coverage": "complete"
+        },
+        "valueType": "integer",
+        "default": 0,
+        "presentation": {
+          "hidden": true
+        }
+      },
       "nimble.effect.raging": {
         "id": "nimble.effect.raging",
         "kind": "effect",
@@ -14307,6 +14320,19 @@
               ]
             },
             "emitRef": "nimble.event.endRage"
+          }
+        ],
+        "mechanics": [
+          {
+            "targetValueRef": "nimble.raging",
+            "phase": "add",
+            "operation": "add",
+            "priority": 10,
+            "value": {
+              "kind": "literal",
+              "value": 1
+            },
+            "kind": "modify"
           }
         ]
       },

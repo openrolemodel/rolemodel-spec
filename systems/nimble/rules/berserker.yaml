@@ -1,0 +1,192 @@
+sourceRef: nimble.book.heroes
+activation: nimble.activation.triggered
+aliases:
+  SpendFuryDice: nimble.hero.berserker.spendFuryDice
+  TakeDamage: nimble.action.damage
+  FuryDice: nimble.hero.berserker.furyDice
+  Rage: nimble.hero.berserker.rage
+  STR: nimble.stat.STR
+  DEX: nimble.stat.DEX
+  Reduction: nimble.hero.berserker.furyDice.reduction
+  incomingDamage: rolemodel.context.operation.value
+
+event nimble.event.rage:
+  name: Start Rage
+  presentation: { hidden: true }
+event nimble.event.endRage:
+  name: End Rage
+
+value nimble.raging:
+  sourceRef: nimble.book.core
+  name: Raging
+  valueType: integer
+  default: 0
+  presentation: { hidden: true }
+
+effect nimble.effect.raging:
+  name: Raging
+  modify:
+    - targetValueRef: nimble.raging
+      phase: add
+      operation: add
+      priority: 10
+      value: 1
+  on:
+    - eventRef: nimble.event.turn
+      resourceRef: FuryDice
+      amount: 1
+      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 2
+    - { eventRef: nimble.event.endRage, endRef: nimble.effect.raging }
+    - { eventRef: nimble.event.endRage, resourceRef: FuryDice }
+    - { eventRef: nimble.event.encounterEnd, emitRef: nimble.event.endRage }
+    - { eventRef: nimble.event.safeRest, emitRef: nimble.event.endRage }
+    - eventRef: nimble.event.zeroHP
+      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker < 18
+      emitRef: nimble.event.endRage
+
+value nimble.hero.berserker.furyDice.current:
+  sourceRef: nimble.book.core
+  name: Held Fury Dice
+  valueType: list
+  presentation: { hidden: true }
+value nimble.hero.berserker.furyDice.faces:
+  sourceRef: nimble.book.core
+  name: Fury die size
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.berserker.furyDice.minimum:
+  sourceRef: nimble.book.core
+  name: Minimum Fury result
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.berserker.furyDice.maximum:
+  sourceRef: nimble.book.core
+  name: Maximum Fury Dice
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.berserker.furyDice.gain:
+  sourceRef: nimble.book.core
+  name: Rage gain
+  valueType: integer
+  presentation: { hidden: true }
+value Reduction:
+  sourceRef: nimble.book.core
+  name: Damage reduction per die
+  valueType: integer
+  presentation: { hidden: true }
+
+resource FuryDice:
+  name: Fury Dice
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.hero.berserker.furyDice.current
+    maximumValueRef: nimble.hero.berserker.furyDice.maximum
+    initial: empty
+    display: primary
+    dice:
+      facesRef: nimble.hero.berserker.furyDice.faces
+      minimumRef: nimble.hero.berserker.furyDice.minimum
+
+value nimble.hero.berserker.rage.uses.current:
+  sourceRef: nimble.book.core
+  name: Rage uses
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.berserker.rage.uses.maximum:
+  sourceRef: nimble.book.core
+  name: Maximum Rage uses
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.hero.berserker.rage.uses:
+  name: Rage uses
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.hero.berserker.rage.uses.current
+    maximumValueRef: nimble.hero.berserker.rage.uses.maximum
+    initial: maximum
+    capacityPolicy: spent
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.berserker.rage.uses }
+  derive:
+    nimble.hero.berserker.rage.uses.maximum: 1
+
+capability Rage:
+  name: Rage
+  activation: nimble.activation.action
+  grants: [nimble.hero.berserker.rage.uses]
+  costs:
+    nimble.hero.berserker.rage.uses.current: 1
+  gains:
+    nimble.hero.berserker.furyDice.current: =nimble.hero.berserker.furyDice.gain
+  emits: [nimble.event.rage]
+
+capability SpendFuryDice:
+  name: Spend Fury Dice
+  presentation:
+    placement: group
+    summary: When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage.
+  propertyRefs:
+    reduction: Reduction
+  derive:
+    Reduction: =STR + DEX
+  contributions:
+    - id: reduceDamage
+      actionRef: TakeDamage
+      stage: reduction
+      participation: optional
+      useRef: self
+      value: =incomingDamage - use.outputs.damageReduction
+  inputs:
+    spend:
+      type: selection
+      resourceRef: FuryDice
+      minimum: 1
+  changes:
+    - operation: remove
+      resourceRef: FuryDice
+      inputId: spend
+  outputs:
+    damageReduction: =count(spend) * max(0, Reduction)
+
+feature nimble.hero.berserker.level1.feature0:
+  grants: [Rage, FuryDice]
+  derive:
+    nimble.hero.berserker.furyDice.maximum: =max(0, STR, DEX)
+    nimble.hero.berserker.furyDice.gain: 1
+    nimble.hero.berserker.furyDice.faces: 4
+    nimble.hero.berserker.furyDice.minimum: 1
+  modify:
+    - targetValueRef: nimble.dying.ignoreSave
+      phase: add
+      operation: add
+      priority: 10
+      value: 1
+      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 4
+    - targetValueRef: nimble.actions.dying
+      phase: add
+      operation: add
+      priority: 10
+      value: 1
+      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 4
+    - attached: true
+      protocolRef: nimble.protocol.attack
+      property: damage
+      whenProperty: { key: attackStat, equals: STR }
+      phase: collection
+      operation: appendAll
+      priority: 1
+      value: =nimble.hero.berserker.furyDice.current
+    - attached: false
+      protocolRef: nimble.protocol.attack
+      property: damage
+      whenProperty: { key: attackStat, equals: STR }
+      phase: collection
+      operation: appendAll
+      priority: 1
+      value: =nimble.hero.berserker.furyDice.current
+  on:
+    - { eventRef: nimble.event.rage, startRef: nimble.effect.raging }
+
+feature nimble.hero.berserker.level1.feature1:
+  grants: [SpendFuryDice]

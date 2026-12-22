@@ -4,7 +4,6 @@ import { defineWeapons } from "./weapons.mjs";
 const { compileSource } = await rolemodel("src/authoring.mjs");
 const { parseYaml } = await rolemodel("src/documents.mjs");
 const ruleSource = (name) => readFileSync(new URL("../rules/" + name + ".yaml", import.meta.url), "utf8");
-const spendFury = ruleSource("spend-fury-dice");
 const { languages, ancestryTraits, backgroundTraits, classTraits } = parseYaml(ruleSource("traits"));
 
 // Convert the source books into a standalone Rolemodel ruleset.
@@ -460,13 +459,6 @@ export function compileSystem(books) {
       },
     ],
   };
-  for (const [i, s] of Object.keys(stats).entries())
-    value(statId(s), stats[s], { prominent: true, shortName: s, order: i });
-  for (const [i, [skill, stat]] of Object.entries(skills).entries()) {
-    value(trainingRefs[i], skill, { hidden: true, summary: stat });
-    value(skillId(skill), skill, { group: "Skills", order: i }, { constraints: { maximum: 12 } });
-    heroType.mechanics.push(derive(skillId(skill), op("add", ref(statId(stat)), ref(trainingRefs[i]))));
-  }
   const weapons = defineWeapons({
     define,
     core,
@@ -528,99 +520,15 @@ export function compileSystem(books) {
         ],
       },
     });
-    let rageMechanics;
-    if (hero.name === "Berserker") {
-      value(fury, "Held Fury Dice", { hidden: true }, { valueType: "list" });
-      const faces = "nimble.hero.berserker.furyDice.faces",
-        minimum = "nimble.hero.berserker.furyDice.minimum";
-      value(faces, "Fury die size");
-      value(minimum, "Minimum Fury result");
-      const startRage = "nimble.event.rage",
-        endRage = "nimble.event.endRage",
-        raging = "nimble.effect.raging";
-      const zero = "nimble.event.zeroHP";
-      const rank = ref("rolemodel.context.progressionLevel." + id);
-      define(startRage, "event", "Start Rage", { presentation: { hidden: true } });
-      define(endRage, "event", "End Rage");
-
-      define(raging, "effect", "Raging", {
-        on: [
-          {
-            eventRef: turn,
-            resourceRef: "nimble.hero.berserker.furyDice",
-            amount: lit(1),
-            condition: op("greaterThanOrEqual", rank, lit(2)),
-          },
-          { eventRef: endRage, endRef: raging },
-          { eventRef: endRage, resourceRef: "nimble.hero.berserker.furyDice" },
-          { eventRef: "nimble.event.encounterEnd", emitRef: endRage },
-          { eventRef: rest, emitRef: endRage },
-          { eventRef: zero, condition: op("lessThan", rank, lit(18)), emitRef: endRage },
-        ],
-      });
-      value("nimble.hero.berserker.furyDice.maximum", "Maximum Fury Dice");
-      value("nimble.hero.berserker.furyDice.gain", "Rage gain");
-
-      pool("nimble.hero.berserker.furyDice", "Fury Dice", "empty", [], "primary", heroes).resource.dice = {
-        facesRef: faces,
-        minimumRef: minimum,
-      };
-      define(rage, "capability", "Rage", {
-        capability: {
-          activation: "nimble.activation.action",
-          gains: { [fury]: ref("nimble.hero.berserker.furyDice.gain") },
-          emits: [startRage],
-        },
-      });
-      limitedUse(definitions[rage], lit(1), [turn]);
-      rageMechanics = [
-        { ...bonus("nimble.dying.ignoreSave", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
-        { ...bonus("nimble.actions.dying", lit(1)), condition: op("greaterThanOrEqual", rank, lit(4)) },
-        derive(
-          "nimble.hero.berserker.furyDice.maximum",
-          op("max", lit(0), ...hero.keyStats.map((s) => ref(statId(s)))),
-        ),
-        derive("nimble.hero.berserker.furyDice.gain", lit(1)),
-        derive(faces, lit(4)),
-        derive(minimum, lit(1)),
-        ...[true, false].map((attached) => ({
-          kind: "modify",
-          attached,
-          protocolRef: "nimble.protocol.attack",
-          property: "damage",
-          whenProperty: { key: "attackStat", equals: "STR" },
-          phase: "collection",
-          operation: "appendAll",
-          priority: 1,
-          value: ref(fury),
-        })),
-        grant(rage),
-        grant("nimble.hero.berserker.furyDice"),
-      ];
-      const spend = compileSource(spendFury, { definitions, aliases });
-      Object.assign(definitions, spend.definitions);
-      const { Reduction, incomingDamage, TakeDamage } = spend.aliases;
-      aliases.TakeDamage = TakeDamage;
-      progression.aliases = { Reduction, incomingDamage };
-    }
+    const yamlFeatures = new Set([
+      "Rage",
+      "That all you got?!",
+      "Hunter's Mark",
+      "Radiant Judgment",
+      "Vicious Opportunist",
+      "Sneak Attack",
+    ]);
     function annotate(feature) {
-      if (feature.name === "Stormborn")
-        feature.contributions = [
-          {
-            id: "lightningResistance",
-            actionRef: "nimble.action.damage",
-            name: "Stormborn",
-            stage: "resistance",
-            participation: "automatic",
-            when: op("equal", ref("rolemodel.context.item.type"), lit("Lightning")),
-            value: op("floor", op("divide", ref("rolemodel.context.operation.value"), lit(2))),
-          },
-        ];
-      if (feature.name === "Unstoppable Force") {
-        value("nimble.raging", "Raging", { hidden: true }, { default: 0 });
-        definitions["nimble.effect.raging"].mechanics = [bonus("nimble.raging", lit(1))];
-        (feature.mechanics ??= []).push(bonus("nimble.dying.reduction", ref("nimble.raging")));
-      }
       const trait = classTraits[feature.name];
       if (trait) applyTrait(feature, trait);
       if (
@@ -636,87 +544,7 @@ export function compileSystem(books) {
           .find((item) => item.name === feature.name);
         if (order) feature.rulesText = order.description;
       }
-      if (feature.name === "Radiant Judgment") {
-        const use = define(feature.id + ".use", "capability", feature.name, {
-          capability: {
-            activation: "nimble.activation.triggered",
-            trigger: "When attacked with no Judgment Dice",
-          },
-          automation: feature.automation,
-        });
-        feature.mechanics = [grant(use.id)];
-        return;
-      }
-      if (rageMechanics && feature.name === "Rage") {
-        feature.mechanics = rageMechanics;
-        feature.on = [{ eventRef: "nimble.event.rage", startRef: "nimble.effect.raging" }];
-        return;
-      }
-      if (rageMechanics && feature.name === "That all you got?!") {
-        feature.mechanics = [grant("nimble.hero.berserker.spendFuryDice")];
-        return;
-      }
-      if (feature.name === "Survey the Battlefield")
-        feature.on = [
-          { eventRef: "nimble.event.initiative", resourceRef: id + ".order.strike.reserve", amount: lit(1) },
-        ];
-      if (feature.name === "Hunter's Mark") {
-        const common = {
-          protocolRef: "nimble.protocol.attack",
-          stage: "beforeRoll",
-          participation: "optional",
-          group: "nimble.huntersMark",
-          description: "Only against your marked quarry.",
-        };
-        feature.contributions = [
-          { ...common, id: "advantage", name: "Hunter’s Mark · Advantage", adjustment: lit(1) },
-          {
-            ...common,
-            id: "damage",
-            name: "Hunter’s Mark · Damage",
-            bonus: ref("rolemodel.context.characterLevel"),
-          },
-        ];
-      }
-      if (feature.name === "Vicious Opportunist" || feature.name === "Sneak Attack") {
-        const sneak = feature.name === "Sneak Attack";
-        const poolId = feature.id + ".uses";
-        value(poolId + ".current", feature.name + " uses");
-        value(poolId + ".maximum", "Maximum " + feature.name + " uses");
-        pool(poolId, feature.name + " uses", "maximum", [turn, encounter, rest], "inline", heroes);
-        (feature.mechanics ??= []).push(grant(poolId), derive(poolId + ".maximum", lit(1)));
-        const current = "rolemodel.context.owner." + poolId + ".current";
-        const cost = { [current]: lit(1) };
-        feature.contributions = [
-          sneak
-            ? {
-                id: "sneak",
-                name: feature.name,
-                participation: "automatic",
-                stage: "afterOutcome",
-                protocolRef: "nimble.protocol.attack",
-                costs: cost,
-                condition: op(
-                  "and",
-                  op("equal", ref("rolemodel.context.roll.outcome"), lit("critical")),
-                  op("greaterThan", ref(current), lit(0)),
-                ),
-                extraDice: lit({ kind: "dice", count: 1, faces: 6, label: feature.name }),
-              }
-            : {
-                id: "opportunist",
-                name: feature.name,
-                description: "Only on a hit against a Distracted target. Choose the new primary die result.",
-                participation: "optional",
-                stage: "afterRoll",
-                protocolRef: "nimble.protocol.meleeAttack",
-                costs: cost,
-                condition: op("greaterThan", ref("rolemodel.context.roll.primary.result"), lit(1)),
-                dieOperations: [{ operation: "set", target: "primary", input: true, clamp: true }],
-              },
-        ];
-        return;
-      }
+      if (yamlFeatures.has(feature.name)) return;
       const parsed = ability(feature.rulesText ?? "", casting[hero.name] && progression.id + ".mana.current");
       if (!parsed) return;
       const { cap: capability, maximum, reset } = parsed;
@@ -819,6 +647,17 @@ export function compileSystem(books) {
       for (const k of ["choiceRefs", "mechanics"]) if (!row[k].length) delete row[k];
       progression.milestones.push(row);
     }
+  }
+  if (definitions["nimble.hero.berserker"]) {
+    const berserker = compileSource(ruleSource("berserker"), { definitions, aliases });
+    Object.assign(definitions, berserker.definitions);
+    const { Reduction, incomingDamage, TakeDamage } = berserker.aliases;
+    aliases.TakeDamage = TakeDamage;
+    definitions["nimble.hero.berserker"].aliases = { Reduction, incomingDamage };
+  }
+  if (!books.sample) {
+    const extras = compileSource(ruleSource("class-features"), { definitions, aliases });
+    Object.assign(definitions, extras.definitions);
   }
   for (const d of Object.values(definitions)) {
     if (!d.capability || d.capability.relationshipChange || d.conformsTo?.includes("nimble.protocol.priced"))

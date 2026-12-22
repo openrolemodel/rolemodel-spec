@@ -1,0 +1,134 @@
+# Hand-authored class feature mechanics for the full Nimble catalogue.
+sourceRef: nimble.book.heroes
+
+feature nimble.hero.berserker.abilitysavagearsenal.option9:
+  modify:
+    - targetValueRef: nimble.dying.reduction
+      phase: add
+      operation: add
+      priority: 10
+      value: =nimble.raging
+
+feature nimble.hero.stormshifter.level8.feature2:
+  contributions:
+    - id: lightningResistance
+      actionRef: nimble.action.damage
+      name: Stormborn
+      stage: resistance
+      participation: automatic
+      when: '=item.type == "Lightning"'
+      value: =floor(rolemodel.context.operation.value / 2)
+
+capability nimble.hero.hunter.level1.feature0.use:
+  name: Hunter's Mark
+  activation: nimble.activation.action
+  automation: { coverage: partial }
+feature nimble.hero.hunter.level1.feature0:
+  grants: [nimble.hero.hunter.level1.feature0.use]
+  contributions:
+    - id: advantage
+      name: Hunter’s Mark · Advantage
+      protocolRef: nimble.protocol.attack
+      stage: beforeRoll
+      participation: optional
+      group: nimble.huntersMark
+      description: Only against your marked quarry.
+      adjustment: 1
+    - id: damage
+      name: Hunter’s Mark · Damage
+      protocolRef: nimble.protocol.attack
+      stage: beforeRoll
+      participation: optional
+      group: nimble.huntersMark
+      description: Only against your marked quarry.
+      bonus: =rolemodel.context.characterLevel
+
+capability nimble.hero.oathsworn.level1.feature0.use:
+  name: Radiant Judgment
+  activation: nimble.activation.triggered
+  trigger: When attacked with no Judgment Dice
+  automation: { coverage: partial }
+feature nimble.hero.oathsworn.level1.feature0:
+  grants: [nimble.hero.oathsworn.level1.feature0.use]
+
+feature nimble.hero.commander.vanguard.level11.feature0:
+  on:
+    - { eventRef: nimble.event.initiative, resourceRef: nimble.hero.commander.order.strike.reserve, amount: 1 }
+
+value nimble.hero.thecheat.level1.feature0.uses.current:
+  sourceRef: nimble.book.core
+  name: Sneak Attack uses
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.thecheat.level1.feature0.uses.maximum:
+  sourceRef: nimble.book.core
+  name: Maximum Sneak Attack uses
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.hero.thecheat.level1.feature0.uses:
+  name: Sneak Attack uses
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.hero.thecheat.level1.feature0.uses.current
+    maximumValueRef: nimble.hero.thecheat.level1.feature0.uses.maximum
+    initial: maximum
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
+    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
+feature nimble.hero.thecheat.level1.feature0:
+  grants: [nimble.hero.thecheat.level1.feature0.uses]
+  derive:
+    nimble.hero.thecheat.level1.feature0.uses.maximum: 1
+  contributions:
+    - id: sneak
+      name: Sneak Attack
+      participation: automatic
+      stage: afterOutcome
+      protocolRef: nimble.protocol.attack
+      costs:
+        rolemodel.context.owner.nimble.hero.thecheat.level1.feature0.uses.current: 1
+      condition: '=rolemodel.context.roll.outcome == "critical" && rolemodel.context.owner.nimble.hero.thecheat.level1.feature0.uses.current > 0'
+      extraDice:
+        kind: literal
+        value: { kind: dice, count: 1, faces: 6, label: Sneak Attack }
+
+value nimble.hero.thecheat.level1.feature1.uses.current:
+  sourceRef: nimble.book.core
+  name: Vicious Opportunist uses
+  valueType: integer
+  presentation: { hidden: true }
+value nimble.hero.thecheat.level1.feature1.uses.maximum:
+  sourceRef: nimble.book.core
+  name: Maximum Vicious Opportunist uses
+  valueType: integer
+  presentation: { hidden: true }
+resource nimble.hero.thecheat.level1.feature1.uses:
+  name: Vicious Opportunist uses
+  mechanicTypeRef: nimble.pool
+  resource:
+    currentValueRef: nimble.hero.thecheat.level1.feature1.uses.current
+    maximumValueRef: nimble.hero.thecheat.level1.feature1.uses.maximum
+    initial: maximum
+    display: inline
+  on:
+    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
+    - { eventRef: nimble.event.encounter, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
+    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
+feature nimble.hero.thecheat.level1.feature1:
+  grants: [nimble.hero.thecheat.level1.feature1.uses]
+  derive:
+    nimble.hero.thecheat.level1.feature1.uses.maximum: 1
+  contributions:
+    - id: opportunist
+      name: Vicious Opportunist
+      description: Only on a hit against a Distracted target. Choose the new primary die result.
+      participation: optional
+      stage: afterRoll
+      protocolRef: nimble.protocol.meleeAttack
+      costs:
+        rolemodel.context.owner.nimble.hero.thecheat.level1.feature1.uses.current: 1
+      condition: =rolemodel.context.roll.primary.result > 1
+      dieOperations:
+        - { operation: set, target: primary, input: true, clamp: true }

@@ -12,6 +12,114 @@ protocol Subclass:
     subclassOf: { type: reference, conformsTo: Class }
   rank: =subclassOf.rank
 
+value nimble.stat.STR:
+  name: Strength
+  valueType: integer
+  presentation: { prominent: true, shortName: STR, order: 0 }
+value nimble.stat.DEX:
+  name: Dexterity
+  valueType: integer
+  presentation: { prominent: true, shortName: DEX, order: 1 }
+value nimble.stat.INT:
+  name: Intelligence
+  valueType: integer
+  presentation: { prominent: true, shortName: INT, order: 2 }
+value nimble.stat.WIL:
+  name: Will
+  valueType: integer
+  presentation: { prominent: true, shortName: WIL, order: 3 }
+
+value nimble.training.Might:
+  name: Might
+  valueType: integer
+  presentation: { hidden: true, summary: STR }
+value nimble.skill.Might:
+  name: Might
+  valueType: integer
+  presentation: { group: Skills, order: 0 }
+  constraints: { maximum: 12 }
+value nimble.training.Finesse:
+  name: Finesse
+  valueType: integer
+  presentation: { hidden: true, summary: DEX }
+value nimble.skill.Finesse:
+  name: Finesse
+  valueType: integer
+  presentation: { group: Skills, order: 1 }
+  constraints: { maximum: 12 }
+value nimble.training.Stealth:
+  name: Stealth
+  valueType: integer
+  presentation: { hidden: true, summary: DEX }
+value nimble.skill.Stealth:
+  name: Stealth
+  valueType: integer
+  presentation: { group: Skills, order: 2 }
+  constraints: { maximum: 12 }
+value nimble.training.Arcana:
+  name: Arcana
+  valueType: integer
+  presentation: { hidden: true, summary: INT }
+value nimble.skill.Arcana:
+  name: Arcana
+  valueType: integer
+  presentation: { group: Skills, order: 3 }
+  constraints: { maximum: 12 }
+value nimble.training.Examination:
+  name: Examination
+  valueType: integer
+  presentation: { hidden: true, summary: INT }
+value nimble.skill.Examination:
+  name: Examination
+  valueType: integer
+  presentation: { group: Skills, order: 4 }
+  constraints: { maximum: 12 }
+value nimble.training.Lore:
+  name: Lore
+  valueType: integer
+  presentation: { hidden: true, summary: INT }
+value nimble.skill.Lore:
+  name: Lore
+  valueType: integer
+  presentation: { group: Skills, order: 5 }
+  constraints: { maximum: 12 }
+value nimble.training.Influence:
+  name: Influence
+  valueType: integer
+  presentation: { hidden: true, summary: WIL }
+value nimble.skill.Influence:
+  name: Influence
+  valueType: integer
+  presentation: { group: Skills, order: 6 }
+  constraints: { maximum: 12 }
+value nimble.training.Insight:
+  name: Insight
+  valueType: integer
+  presentation: { hidden: true, summary: WIL }
+value nimble.skill.Insight:
+  name: Insight
+  valueType: integer
+  presentation: { group: Skills, order: 7 }
+  constraints: { maximum: 12 }
+value nimble.training.Naturecraft:
+  name: Naturecraft
+  valueType: integer
+  presentation: { hidden: true, summary: WIL }
+value nimble.skill.Naturecraft:
+  name: Naturecraft
+  valueType: integer
+  presentation: { group: Skills, order: 8 }
+  constraints: { maximum: 12 }
+value nimble.training.Perception:
+  name: Perception
+  valueType: integer
+  presentation: { hidden: true, summary: WIL }
+value nimble.skill.Perception:
+  name: Perception
+  valueType: integer
+  presentation: { group: Skills, order: 9 }
+  constraints: { maximum: 12 }
+
 type nimble.hero:
   name: Hero
   conformsTo: [nimble.protocol.inventoryHolder, nimble.protocol.equipmentUser]
@@ -69,6 +177,16 @@ type nimble.hero:
     nimble.armor.base: =nimble.stat.DEX
     nimble.armor.total: =max(0, nimble.armor.base + nimble.armor.adjustment)
     nimble.actions.maximum: =if(nimble.hp.current == 0, nimble.actions.dying, 3)
+    nimble.skill.Might: =nimble.stat.STR + nimble.training.Might
+    nimble.skill.Finesse: =nimble.stat.DEX + nimble.training.Finesse
+    nimble.skill.Stealth: =nimble.stat.DEX + nimble.training.Stealth
+    nimble.skill.Arcana: =nimble.stat.INT + nimble.training.Arcana
+    nimble.skill.Examination: =nimble.stat.INT + nimble.training.Examination
+    nimble.skill.Lore: =nimble.stat.INT + nimble.training.Lore
+    nimble.skill.Influence: =nimble.stat.WIL + nimble.training.Influence
+    nimble.skill.Insight: =nimble.stat.WIL + nimble.training.Insight
+    nimble.skill.Naturecraft: =nimble.stat.WIL + nimble.training.Naturecraft
+    nimble.skill.Perception: =nimble.stat.WIL + nimble.training.Perception
   contributions:
     - id: help
       name: Help from an ally
