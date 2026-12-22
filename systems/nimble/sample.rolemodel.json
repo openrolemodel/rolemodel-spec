@@ -1341,7 +1341,7 @@
             "name": "Help from an ally",
             "description": "An ally used Help for this roll.",
             "protocolRef": "nimble.protocol.attack",
-            "timing": "beforeRoll",
+            "stage": "beforeRoll",
             "participation": "optional",
             "adjustment": {
               "kind": "reference",
@@ -1353,7 +1353,7 @@
             "name": "Help from an ally",
             "description": "An ally used Help for this roll.",
             "protocolRef": "nimble.protocol.skillCheck",
-            "timing": "beforeRoll",
+            "stage": "beforeRoll",
             "participation": "optional",
             "adjustment": {
               "kind": "reference",
@@ -1879,6 +1879,29 @@
                   "placement": "group",
                   "summary": "When attacked, choose one or more Fury Dice. Each prevents STR + DEX damage."
                 },
+                "contributions": [
+                  {
+                    "id": "reduceDamage",
+                    "actionRef": "nimble.action.damage",
+                    "stage": "reduction",
+                    "participation": "optional",
+                    "useRef": "nimble.hero.berserker.spendFuryDice",
+                    "value": {
+                      "kind": "operator",
+                      "operator": "subtract",
+                      "args": [
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.operation.value"
+                        },
+                        {
+                          "kind": "reference",
+                          "valueRef": "rolemodel.context.use.outputs.damageReduction"
+                        }
+                      ]
+                    }
+                  }
+                ],
                 "propertyRefs": {
                   "reduction": "nimble.hero.berserker.furyDice.reduction"
                 },
@@ -1904,24 +1927,6 @@
                 ],
                 "capability": {
                   "activation": "nimble.activation.triggered",
-                  "trigger": {
-                    "actionRef": "nimble.action.damage",
-                    "stage": "reduction",
-                    "value": {
-                      "kind": "operator",
-                      "operator": "subtract",
-                      "args": [
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.operation.value"
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.use.outputs.damageReduction"
-                        }
-                      ]
-                    }
-                  },
                   "resourceAction": {
                     "resourceRef": "nimble.hero.berserker.furyDice",
                     "inputs": [
@@ -4165,7 +4170,7 @@
             "id": "hidden",
             "name": "Hidden",
             "protocolRef": "nimble.protocol.attack",
-            "timing": "beforeRoll",
+            "stage": "beforeRoll",
             "participation": "automatic",
             "adjustment": {
               "kind": "literal",
@@ -8584,7 +8589,7 @@
             "name": "Dying · STR save",
             "description": "DC 10. Gain a Wound on failure.",
             "protocolRef": "nimble.protocol.attack",
-            "timing": "beforeRoll",
+            "stage": "beforeRoll",
             "participation": "automatic",
             "condition": {
               "kind": "operator",
@@ -9037,8 +9042,9 @@
             ]
           }
         },
-        "adjustments": [
+        "contributions": [
           {
+            "id": "defend",
             "actionRef": "nimble.action.damage",
             "stage": "reduction",
             "name": "Defend",
@@ -9928,7 +9934,7 @@
             "id": "fixed",
             "name": "Unarmed damage",
             "protocolRef": "nimble.protocol.unarmed",
-            "timing": "afterOutcome",
+            "stage": "afterOutcome",
             "participation": "automatic",
             "condition": {
               "kind": "operator",

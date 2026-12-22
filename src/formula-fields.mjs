@@ -63,12 +63,9 @@ function childScope(parent, aliases) {
   return scope(bindings, new Map(), parent.known, new Map([...parent.explicit, ...Object.entries(aliases)]));
 }
 
-function operationScope(parent, action, outputs) {
+function operationScope(parent, action) {
   const locals = new Map();
-  if (outputs) {
-    for (const name of Object.keys(action?.outputs ?? {}))
-      locals.set("use.outputs." + name, "rolemodel.context.use.outputs." + name);
-  } else if (Array.isArray(action?.inputs)) {
+  if (Array.isArray(action?.inputs)) {
     for (const input of action.inputs) {
       if (!input?.id) continue;
       const id = "rolemodel.context.operation." + input.id;
@@ -77,6 +74,42 @@ function operationScope(parent, action, outputs) {
     }
   }
   return scope(parent.aliases, locals, parent.known, parent.explicit);
+}
+
+const contributionFormulas = new Set([
+  "condition",
+  "when",
+  "value",
+  "adjustment",
+  "bonus",
+  "extraDice",
+  "check",
+  "dieOperations",
+]);
+
+function contributionScope(parent) {
+  const usePrefix = "use.outputs.";
+  const itemPrefix = "item.";
+  const ctxUse = "rolemodel.context.use.outputs.";
+  const ctxItem = "rolemodel.context.item.";
+  return {
+    aliases: parent.aliases,
+    known: parent.known,
+    explicit: parent.explicit,
+    expand: parent.expand,
+    shorten: parent.shorten,
+    resolve: (name) => {
+      if (name.startsWith(usePrefix)) return ctxUse + name.slice(usePrefix.length);
+      if (name.startsWith(itemPrefix) && !parent.known.has(name) && !parent.aliases.has(name))
+        return ctxItem + name.slice(itemPrefix.length);
+      return parent.resolve(name);
+    },
+    nameOf: (id) => {
+      if (id.startsWith(ctxUse)) return usePrefix + id.slice(ctxUse.length);
+      if (id.startsWith(ctxItem)) return itemPrefix + id.slice(ctxItem.length);
+      return parent.nameOf(id);
+    },
+  };
 }
 
 function compact(node, bindings) {
@@ -99,7 +132,7 @@ function compact(node, bindings) {
 
 // Follow only the rule schemas' expression references. In particular, "value"
 // can mean a formula, an ordinary literal or extension data in different places.
-function transform(value, schema, encode, path, bindings, root, issues, defs) {
+function transform(value, schema, encode, path, bindings, root, issues, defs, selfId) {
   if (!schema || typeof schema !== "object") return value;
   if (schema.$ref === rules.$id || schema.$ref?.startsWith(rules.$id + "#")) {
     root = rules;
@@ -129,10 +162,10 @@ function transform(value, schema, encode, path, bindings, root, issues, defs) {
   if (Array.isArray(value))
     return schema.items
       ? value.map((item, i) =>
-          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues, defs),
+          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues, defs, selfId),
         )
       : value;
-  // Mechanics are discriminated by kind. A trigger can be text or a record.
+  // Mechanics are discriminated by kind.
   if (schema.oneOf && !schema.properties)
     schema = schema.oneOf.find(
       (option) =>
@@ -145,7 +178,9 @@ function transform(value, schema, encode, path, bindings, root, issues, defs) {
     value = { ...rest, grantRefs: grants };
   }
   let inner = bindings;
+  let innerSelfId = selfId;
   if (schema === rules.$defs.definition) {
+    innerSelfId = typeof value.id === "string" ? (encode ? value.id : bindings.expand(value.id)) : undefined;
     if (!encode && value.kind === "choice" && value.selection) {
       const { selection, ...rest } = value;
       if (rest.choice) throw new Error("Specify selection only once at " + path);
@@ -202,9 +237,9 @@ function transform(value, schema, encode, path, bindings, root, issues, defs) {
       nested = scope(inner.aliases, locals, inner.known, inner.explicit);
     }
     if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes"))
-      nested = operationScope(inner, value, false);
-    if (schema === rules.$defs.capability && key === "trigger")
-      nested = operationScope(inner, value.resourceAction, true);
+      nested = operationScope(inner, value);
+    if (schema === rules.$defs.contributions.items && contributionFormulas.has(key))
+      nested = contributionScope(inner);
     const declaration =
       definitionTable &&
       !encode &&
@@ -215,18 +250,30 @@ function transform(value, schema, encode, path, bindings, root, issues, defs) {
       typeof item === "object" &&
       !Object.hasOwn(item, "id");
     const mapped =
-      schema === rules.$defs.capability && key === "activation"
-        ? reference(item)
-        : transform(
-            declaration ? { ...item, id: key } : item,
-            child,
-            encode,
-            path + "." + key,
-            nested,
-            root,
-            issues,
-            defs,
-          );
+      schema === rules.$defs.contributions.items && key === "useRef"
+        ? encode
+          ? item === innerSelfId
+            ? "self"
+            : bindings.shorten(item)
+          : item === "self"
+            ? (innerSelfId ??
+              (() => {
+                throw new Error("Cannot resolve self useRef at " + path + ".useRef");
+              })())
+            : bindings.expand(item)
+        : schema === rules.$defs.capability && key === "activation"
+          ? reference(item)
+          : transform(
+              declaration ? { ...item, id: key } : item,
+              child,
+              encode,
+              path + "." + key,
+              nested,
+              root,
+              issues,
+              defs,
+              innerSelfId,
+            );
     if (encode && definitionTable) mapped.id = field;
     entries.set(field, mapped);
   }

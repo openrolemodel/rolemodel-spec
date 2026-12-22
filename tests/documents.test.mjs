@@ -148,3 +148,52 @@ test("Reject alias chains, invalid bindings and duplicate expanded keys", () => 
     /Conflicting alias/,
   );
 });
+
+test("JSON and YAML losslessly round-trip contributions with useRef self, use.outputs and item.*", () => {
+  const source = `
+sourceRef: dusk.source
+activation: dusk.invoke
+capability dusk.take:
+  inputs:
+    incoming:
+      type: components
+      options: [Physical, Lightning]
+  stages:
+    - {id: perType, scope: each}
+    - {id: reduce, scope: total}
+  changes:
+    - {resourceRef: dusk.magic, operation: subtract, value: =rolemodel.context.operation.total}
+capability dusk.ward:
+  resourceRef: dusk.magic
+  changes:
+    - {resourceRef: dusk.magic, operation: subtract, value: =1}
+  outputs:
+    damageReduction: =1
+  contributions:
+    - id: ward
+      actionRef: dusk.take
+      stage: reduce
+      participation: optional
+      useRef: self
+      when: =item.type == "Lightning"
+      value: =dusk.will - use.outputs.damageReduction
+`;
+  const doc = compileModule(mage, source);
+  const canonical = doc.rules.definitions["dusk.ward"].contributions[0];
+  assert.equal(canonical.useRef, "dusk.ward");
+  assert.equal(canonical.when.args[0].valueRef, "rolemodel.context.item.type");
+  assert.equal(canonical.value.args[1].valueRef, "rolemodel.context.use.outputs.damageReduction");
+
+  const json = stringifyRolemodel(doc, "json");
+  const jsonWard = JSON.parse(json).rules.definitions["dusk.ward"].contributions[0];
+  assert.equal(jsonWard.useRef, "self");
+  assert.equal(jsonWard.when, '=item.type == "Lightning"');
+  assert.equal(jsonWard.value, "=dusk.will - use.outputs.damageReduction");
+  assert.deepEqual(parseRolemodel(json, "json"), doc);
+
+  const yaml = stringifyRolemodel(doc, "yaml");
+  assert.match(yaml, /useRef: self/);
+  assert.match(yaml, /item\.type == "Lightning"/);
+  assert.match(yaml, /use\.outputs\.damageReduction/);
+  assert.deepEqual(parseRolemodel(yaml, "yaml"), doc);
+});

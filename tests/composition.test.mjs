@@ -231,7 +231,7 @@ function operationFixture() {
       ...row,
       id: "retry",
       name: "Retry",
-      timing: "afterRoll",
+      stage: "afterRoll",
       dieOperations: [{ operation: "reroll", target: "focus" }],
       costs: { "dusk.slots": literal(1) },
     },
@@ -239,7 +239,7 @@ function operationFixture() {
       ...row,
       id: "extra",
       name: "Extra",
-      timing: "afterOutcome",
+      stage: "afterOutcome",
       condition: {
         kind: "operator",
         operator: "equal",
@@ -295,7 +295,7 @@ test("Required choices block rolling, optional choices never default, malformed 
   owner.contributions = ["left", "right"].map((id) => ({
     ...row,
     participation: "required",
-    timing: "beforeRoll",
+    stage: "beforeRoll",
     id,
     name: id,
     group: "spell.side",
@@ -355,4 +355,505 @@ test("A player can keep the old or new face without changing a selected die's id
     assert.equal(next.total, choice === "old" ? 1 : 6);
     assert.equal(next.parts[0].dice[0].id, first.parts[0].dice[0].id);
   }
+});
+
+const { resourceForm } = await import("../src/resource-actions.mjs");
+const { semanticValidate } = await import("../src/semantic.mjs");
+
+test("Resource form supports protocolRef, group exclusivity, required choices, inline costs and self gating", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.damageable", "protocol", { appliesTo: "capability" });
+  define("spell.damageVal", "value", { valueType: "integer", default: 10 });
+  define("spell.damageMax", "value", { valueType: "integer", default: 10 });
+  define("spell.damagePool", "resource", {
+    resource: {
+      currentValueRef: "spell.damageVal",
+      maximumValueRef: "spell.damageMax",
+      initial: "maximum",
+    },
+  });
+  define("spell.takeDamage", "capability", {
+    conformsTo: ["spell.damageable"],
+    capability: {
+      activation: "dusk.invoke",
+      resourceAction: {
+        resourceRef: "spell.damagePool",
+        inputs: [
+          { id: "incoming", name: "Incoming", type: "components", options: ["Physical", "Lightning"], minimum: 1 },
+        ],
+        stages: [{ id: "reduce", scope: "total" }],
+        changes: [
+          {
+            resourceRef: "spell.damagePool",
+            operation: "subtract",
+            value: reference("rolemodel.context.operation.total"),
+          },
+        ],
+      },
+    },
+  });
+  define("spell.ward", "capability", {
+    presentation: { summary: "Reduce incoming damage" },
+    capability: {
+      activation: "dusk.invoke",
+      availability: {
+        kind: "operator",
+        operator: "greaterThan",
+        args: [reference("dusk.slots"), literal(0)],
+      },
+      resourceAction: {
+        resourceRef: "dusk.magic",
+        changes: [{ resourceRef: "dusk.magic", operation: "subtract", value: literal(1) }],
+        outputs: { reduced: literal(2) },
+      },
+    },
+    contributions: [
+      {
+        id: "ward",
+        protocolRef: "spell.damageable",
+        stage: "reduce",
+        participation: "optional",
+        useRef: "spell.ward",
+        value: {
+          kind: "operator",
+          operator: "subtract",
+          args: [
+            reference("rolemodel.context.operation.value"),
+            reference("rolemodel.context.use.outputs.reduced"),
+          ],
+        },
+      },
+    ],
+  });
+  define("spell.stanceA", "feature", {
+    contributions: [
+      {
+        id: "a",
+        name: "Stance A",
+        protocolRef: "spell.damageable",
+        stage: "reduce",
+        participation: "required",
+        group: "spell.stance",
+        costs: { "dusk.slots": literal(1) },
+        value: {
+          kind: "operator",
+          operator: "subtract",
+          args: [reference("rolemodel.context.operation.value"), literal(1)],
+        },
+      },
+    ],
+  });
+  define("spell.stanceB", "feature", {
+    contributions: [
+      {
+        id: "b",
+        name: "Stance B",
+        protocolRef: "spell.damageable",
+        stage: "reduce",
+        participation: "required",
+        group: "spell.stance",
+        costs: { "dusk.slots": literal(2) },
+        value: {
+          kind: "operator",
+          operator: "subtract",
+          args: [reference("rolemodel.context.operation.value"), literal(3)],
+        },
+      },
+    ],
+  });
+  owner.mechanics.push(
+    { kind: "grant", definitionRef: "spell.damagePool" },
+    { kind: "grant", definitionRef: "spell.takeDamage" },
+    { kind: "grant", definitionRef: "spell.ward" },
+    { kind: "grant", definitionRef: "spell.stanceA" },
+    { kind: "grant", definitionRef: "spell.stanceB" },
+  );
+
+  doc.character.state.values["spell.damageVal"] = 10;
+  const actor = resolve(validate(doc));
+  const form = resourceForm(doc, actor, "spell.takeDamage");
+  const ward = form.contributions.find((c) => c.id === "ward");
+  const stanceA = form.contributions.find((c) => c.id === "a");
+  const stanceB = form.contributions.find((c) => c.id === "b");
+  assert.equal(ward.name, "spell.ward");
+  assert.equal(ward.description, "Reduce incoming damage");
+  assert.equal(stanceA.prices[0].amount, 1);
+
+  // Missing required group throws
+  assert.throws(
+    () => form.preview({ incoming: [{ type: "Physical", amount: 5 }] }),
+    /Choose a required option/,
+  );
+  // Selecting two from the same group throws
+  assert.throws(
+    () => form.preview({ incoming: [{ type: "Physical", amount: 5 }] }, { [stanceA.key]: true, [stanceB.key]: true }),
+    /only one option per group/,
+  );
+  // Combining stanceA (inline cost 1, -1 damage) + ward (self useRef cost 1, -2 damage)
+  const out = form.preview(
+    { incoming: [{ type: "Physical", amount: 5 }] },
+    { [stanceA.key]: true, [ward.key]: true },
+  );
+  assert.equal(out.after.values["dusk.slots"], 0);
+  assert.equal(out.total, 2);
+  assert.equal(out.after.values["spell.damageVal"], 8);
+  assert.equal(stanceA.available, true);
+
+  // When dusk.slots === 0, self-useRef contribution (ward) is omitted, while stances show available: false.
+  doc.character.state.values["dusk.slots"] = 0;
+  const depleted = resourceForm(doc, resolve(validate(doc)), "spell.takeDamage");
+  assert.equal(depleted.contributions.find((c) => c.id === "ward"), undefined);
+  assert.equal(depleted.contributions.find((c) => c.id === "a").available, false);
+});
+
+test("Operation contributions support actionRef, owner-subject useRef dice selection and use.outputs", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.furyList", "value", { valueType: "list" });
+  define("spell.furyMax", "value", { valueType: "integer", default: 3 });
+  define("spell.furyFaces", "value", { valueType: "integer", default: 6 });
+  define("spell.fury", "resource", {
+    resource: {
+      currentValueRef: "spell.furyList",
+      maximumValueRef: "spell.furyMax",
+      initial: "empty",
+      dice: { facesRef: "spell.furyFaces" },
+    },
+  });
+  define("spell.spendFury", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      resourceAction: {
+        resourceRef: "spell.fury",
+        inputs: [
+          { id: "dice", name: "Fury Dice", type: "selection", resourceRef: "spell.fury", minimum: 1 },
+        ],
+        changes: [{ resourceRef: "spell.fury", operation: "remove", inputId: "dice" }],
+        outputs: {
+          bonus: { kind: "operator", operator: "sum", args: [reference("rolemodel.context.operation.dice.results")] },
+        },
+      },
+    },
+    contributions: [
+      {
+        id: "furyBonus",
+        actionRef: "dusk.spark",
+        stage: "afterOutcome",
+        participation: "optional",
+        useRef: "spell.spendFury",
+        bonus: reference("rolemodel.context.use.outputs.bonus"),
+      },
+    ],
+  });
+  define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.sparkRule", "rollRule", {
+    outcomes: [{ id: "hit", name: "Hit" }],
+  });
+  defs["dusk.spark"].propertyRefs = { dmg: "spell.dmg" };
+  defs["dusk.spark"].capability.roll = { property: "dmg", label: "Spark", ruleRef: "spell.sparkRule" };
+  owner.mechanics.push(
+    { kind: "grant", definitionRef: "spell.fury" },
+    { kind: "grant", definitionRef: "spell.spendFury" },
+  );
+  doc.character.state.values["spell.furyList"] = [
+    { kind: "rolledDie", id: "fury.1", faces: 6, result: 4 },
+    { kind: "rolledDie", id: "fury.2", faces: 6, result: 5 },
+  ];
+
+  const weapon = resolve(validate(doc), { subject: "mira.rune" });
+  const op = startOperation(doc, weapon, "dusk.spark");
+  assert.equal(op.stage, "beforeRoll");
+  const afterRoll = op.advance({}, () => 0);
+  assert.equal(afterRoll.stage, "afterRoll");
+  const afterOutcome = afterRoll.advance();
+  assert.equal(afterOutcome.stage, "afterOutcome");
+  assert.equal(afterOutcome.choices.length, 1);
+  const furyChoice = afterOutcome.choices[0];
+  assert.equal(furyChoice.affordable, true);
+  assert.equal(furyChoice.useInputs.length, 1);
+
+  const done = afterOutcome.advance({ [furyChoice.key]: { dice: ["fury.1"] } });
+  assert.equal(done.stage, "complete");
+  assert.equal(done.total, 1 + 4);
+  const proposal = done.preview().propose();
+  const next = applyProposal(doc, weapon, proposal);
+  const heroAfter = resolve(next);
+  assert.deepEqual(
+    heroAfter.resources["spell.furyList"].dice.map((d) => d.id),
+    ["fury.2"],
+  );
+  assert.equal(doc.character.state.values["spell.furyList"].length, 2);
+});
+
+test("Semantic validation rejects invalid unified contribution contracts", () => {
+  function errorsFor(mutate) {
+    const { doc, defs, owner, define } = setup();
+    define("spell.proto", "protocol", { appliesTo: "capability" });
+    define("spell.featProto", "protocol", { appliesTo: "feature" });
+    define("spell.plainCap", "capability", { capability: { activation: "dusk.invoke" } });
+    define("spell.resVal", "value", { valueType: "integer", default: 5 });
+    define("spell.resMax", "value", { valueType: "integer", default: 5 });
+    define("spell.resPool", "resource", {
+      resource: {
+        currentValueRef: "spell.resVal",
+        maximumValueRef: "spell.resMax",
+        initial: "maximum",
+      },
+    });
+    define("spell.stagedCap", "capability", {
+      conformsTo: ["spell.proto"],
+      capability: {
+        activation: "dusk.invoke",
+        resourceAction: {
+          resourceRef: "spell.resPool",
+          stages: [{ id: "reduce", scope: "total" }],
+          changes: [{ resourceRef: "spell.resPool", operation: "subtract", value: literal(1) }],
+        },
+      },
+    });
+    mutate({ doc, defs, owner, define });
+    return semanticValidate(doc).errors.map((e) => e.code);
+  }
+
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c1", actionRef: "spell.stagedCap", stage: "missing", participation: "optional", value: literal(1) },
+      ];
+    }).includes("contribution.stage"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c2", protocolRef: "spell.proto", stage: "missing", participation: "optional", value: literal(1) },
+      ];
+    }).includes("contribution.stage"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c3", protocolRef: "spell.proto", stage: "badRoll", participation: "optional", bonus: literal(1) },
+      ];
+    }).includes("contribution.stage"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c4",
+          actionRef: "spell.stagedCap",
+          stage: "reduce",
+          participation: "optional",
+          value: literal(1),
+          bonus: literal(1),
+        },
+      ];
+    }).includes("contribution.kind"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c5",
+          protocolRef: "spell.proto",
+          stage: "beforeRoll",
+          participation: "optional",
+          when: literal(true),
+        },
+      ];
+    }).includes("contribution.kind"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c6", actionRef: "spell.plainCap", stage: "beforeRoll", participation: "optional", bonus: literal(1) },
+      ];
+    }).includes("contribution.target"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c7",
+          actionRef: "spell.stagedCap",
+          stage: "reduce",
+          participation: "optional",
+          useRef: "spell.plainCap",
+          value: reference("rolemodel.context.use.outputs.typo"),
+        },
+      ];
+    }).includes("contribution.output"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c8", protocolRef: "spell.proto", stage: "beforeRoll", participation: "required", bonus: literal(1) },
+      ];
+    }).includes("contribution.group"),
+  );
+  assert(
+    errorsFor(({ owner, define }) => {
+      define("spell.linkCap", "capability", {
+        capability: {
+          activation: "dusk.invoke",
+          relationshipChange: { operation: "link", relationshipRef: "dusk.boundTo" },
+        },
+      });
+      owner.contributions = [
+        {
+          id: "c9",
+          protocolRef: "spell.proto",
+          stage: "beforeRoll",
+          participation: "optional",
+          useRef: "spell.linkCap",
+          bonus: literal(1),
+        },
+      ];
+    }).includes("contribution.use"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        { id: "c10", protocolRef: "spell.featProto", stage: "beforeRoll", participation: "optional", bonus: literal(1) },
+      ];
+    }).includes("protocol.kind"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c11",
+          protocolRef: "spell.proto",
+          stage: "beforeRoll",
+          participation: "optional",
+          condition: reference("rolemodel.context.use.outputs.nope"),
+          bonus: literal(1),
+        },
+      ];
+    }).includes("contribution.output"),
+  );
+  assert(
+    errorsFor(({ owner, define }) => {
+      define("spell.dieList", "value", { valueType: "list" });
+      define("spell.dieMax", "value", { valueType: "integer", default: 2 });
+      define("spell.dieFaces", "value", { valueType: "integer", default: 4 });
+      define("spell.diePool", "resource", {
+        resource: {
+          currentValueRef: "spell.dieList",
+          maximumValueRef: "spell.dieMax",
+          initial: "empty",
+          dice: { facesRef: "spell.dieFaces" },
+        },
+      });
+      owner.contributions = [
+        {
+          id: "c12",
+          actionRef: "spell.stagedCap",
+          stage: "reduce",
+          participation: "optional",
+          costs: { "spell.dieList": literal(1) },
+          value: literal(1),
+        },
+      ];
+    }).includes("contribution.cost"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c13",
+          actionRef: "spell.plainCap",
+          useRef: "spell.plainCap",
+          stage: "beforeRoll",
+          participation: "optional",
+          bonus: literal(1),
+        },
+      ];
+    }).includes("contribution.nested"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c14",
+          actionRef: "spell.stagedCap",
+          stage: "reduce",
+          participation: "optional",
+          value: literal(1),
+          dieOperations: [],
+        },
+      ];
+    }).includes("contribution.kind"),
+  );
+  assert(
+    errorsFor(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c15",
+          protocolRef: "spell.proto",
+          stage: "beforeRoll",
+          participation: "optional",
+          when: literal(false),
+        },
+      ];
+    }).includes("contribution.kind"),
+  );
+});
+
+test("Roll stage affordability includes useRef costs and skips prepareFields when unavailable", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.rollRule", "rollRule", { outcomes: [{ id: "hit", name: "Hit" }] });
+  define("spell.paySlot", "capability", {
+    capability: { activation: "dusk.invoke", costs: { "dusk.slots": literal(1) } },
+  });
+  define("spell.badInit", "value", { valueType: "integer" });
+  define("spell.poolVal", "value", { valueType: "integer", default: 1 });
+  define("spell.poolMax", "value", { valueType: "integer", default: 1 });
+  define("spell.pool", "resource", {
+    resource: { currentValueRef: "spell.poolVal", maximumValueRef: "spell.poolMax", initial: "maximum" },
+  });
+  define("spell.unavailableWithInput", "capability", {
+    capability: {
+      activation: "dusk.invoke",
+      availability: literal(false),
+      resourceAction: {
+        resourceRef: "spell.pool",
+        inputs: [{ id: "amt", name: "Amount", type: "integer", initial: reference("spell.badInit") }],
+        changes: [],
+      },
+    },
+  });
+  defs["dusk.flare"].propertyRefs = { dmg: "spell.dmg" };
+  defs["dusk.flare"].capability.costs = { "dusk.slots": literal(1) };
+  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare", ruleRef: "spell.rollRule" };
+  owner.contributions = [
+    {
+      id: "pay",
+      actionRef: "dusk.flare",
+      stage: "beforeRoll",
+      participation: "optional",
+      useRef: "spell.paySlot",
+      bonus: literal(1),
+    },
+    {
+      id: "bad",
+      actionRef: "dusk.flare",
+      stage: "beforeRoll",
+      participation: "optional",
+      useRef: "spell.unavailableWithInput",
+      bonus: literal(1),
+    },
+  ];
+  owner.mechanics.push(
+    { kind: "grant", definitionRef: "spell.paySlot" },
+    { kind: "grant", definitionRef: "spell.pool" },
+    { kind: "grant", definitionRef: "spell.unavailableWithInput" },
+  );
+  doc.character.state.values["dusk.slots"] = 1;
+  const op = startOperation(doc, resolve(validate(doc)), "dusk.flare");
+  const pay = op.choices.find((c) => c.id === "pay");
+  const bad = op.choices.find((c) => c.id === "bad");
+  assert.equal(pay.affordable, false);
+  assert.equal(bad.affordable, false);
+  assert.deepEqual(bad.useInputs, []);
 });

@@ -325,8 +325,10 @@ function mechanics(result, { defs, system }, live, items) {
         (item && d.presentation?.placement === "source")
       )
         continue;
-      const { trigger } = d.capability;
-      const triggerLabel = typeof trigger === "object" ? defs[trigger.actionRef].name : trigger;
+      const hook = d.contributions?.find((c) => c.useRef === id);
+      const triggerLabel =
+        d.capability.trigger ??
+        (hook?.actionRef ? defs[hook.actionRef]?.name : hook?.protocolRef ? defs[hook.protocolRef]?.name : undefined);
       const { activation } = c;
       const owners = (result.grantedBy[id] ?? [])
         .filter((k) => k !== system.id)

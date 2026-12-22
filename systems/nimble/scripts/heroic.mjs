@@ -213,7 +213,7 @@ export function defineHeroicActions({
           id: "hidden",
           name: "Hidden",
           protocolRef: "nimble.protocol.attack",
-          timing: "beforeRoll",
+          stage: "beforeRoll",
           participation: "automatic",
           adjustment: lit(1),
         },

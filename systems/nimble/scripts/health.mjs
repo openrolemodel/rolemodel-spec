@@ -55,7 +55,7 @@ export function defineHealth({ define, definitions, core, value, pool, grant, re
       name: "Dying · STR save",
       description: "DC 10. Gain a Wound on failure.",
       protocolRef: "nimble.protocol.attack",
-      timing: "beforeRoll",
+      stage: "beforeRoll",
       participation: "automatic",
       condition: op("equal", ref("rolemodel.context.owner.nimble.dying.ignoreSave"), lit(0)),
       check: {
@@ -136,8 +136,9 @@ export function defineHealth({ define, definitions, core, value, pool, grant, re
   );
   const zero = "nimble.event.zeroHP";
   define(zero, "event", "Dropped to zero HP", { watch: { resourceRef: hp, change: "empty" } }, core);
-  damage.adjustments = [
+  damage.contributions = [
     {
+      id: "defend",
       actionRef: damage.id,
       stage: "reduction",
       name: "Defend",

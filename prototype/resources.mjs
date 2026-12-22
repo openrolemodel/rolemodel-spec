@@ -138,22 +138,27 @@ export function resourceDialog(host, id, method = preferred(), answers) {
     f.initial = answers[i];
     f.name += " · d" + f.faces;
   });
-  const optional = spec.contributions.filter((c) => c.participation === "optional");
+  const optional = spec.contributions.filter((c) => c.participation !== "automatic");
   const options = optional
-    .map(
-      (
-        c,
-        i,
-      ) => `<div class="contribution"><label><input name="choose.${i}" type="checkbox" ${c.available ? "" : "disabled"}>${esc(c.name)}${c.available ? "" : " · Unavailable"}</label>
- <div>${esc(c.description)}</div>
- <fieldset hidden disabled data-detail="${i}">${c.input ? fieldHtml(c.input, "choice." + i) : c.useInputs.map((f) => fieldHtml(f, "choice." + i + "." + f.id)).join("")}</fieldset></div>`,
-    )
+    .map((c, i) => {
+      const detail = [
+        c.description,
+        ...(c.prices ?? []).map((p) => "Costs " + p.amount + " " + p.name + " (" + p.remaining + " left)"),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return `<div class="contribution"><label><input name="choose.${i}" type="checkbox" ${c.available ? "" : "disabled"}>${esc(c.name)}${c.available ? "" : " · Unavailable"}</label>
+ ${c.participation === "required" ? "<small>required</small>" : ""}
+ ${detail ? `<div>${esc(detail)}</div>` : ""}
+ <fieldset hidden disabled data-detail="${i}">${c.input ? fieldHtml(c.input, "choice." + i) : c.useInputs.map((f) => fieldHtml(f, "choice." + i + "." + f.id)).join("")}</fieldset></div>`;
+    })
     .join("");
+  const legend = optional.some((c) => c.participation === "required") ? "Choose an option" : "Optional";
   const summary = defs[id].presentation?.summary;
   const html =
     (summary ? "<p>" + esc(summary) + "</p>" : "") +
     spec.inputs.map((f) => fieldHtml(f, "field." + f.id)).join("") +
-    (options ? `<fieldset class="contributions"><legend>Optional</legend>${options}</fieldset>` : "") +
+    (options ? `<fieldset class="contributions"><legend>${legend}</legend>${options}</fieldset>` : "") +
     '<div class="change-preview" aria-live="polite"></div>';
   function read(form, f, key) {
     if (f.type === "components")
@@ -243,6 +248,21 @@ export function resourceDialog(host, id, method = preferred(), answers) {
     add.onclick = () => append();
     f.initial.forEach(append);
   }
-  dialog.oninput = refresh;
+  function onChange({ target }) {
+    if (target?.name?.startsWith("choose.") && target.checked) {
+      const idx = Number(target.name.slice("choose.".length));
+      const group = optional[idx]?.group;
+      if (group) {
+        optional.forEach((c, j) => {
+          if (j !== idx && c.group === group) {
+            const sibling = form.elements.namedItem("choose." + j);
+            if (sibling) sibling.checked = false;
+          }
+        });
+      }
+    }
+    refresh();
+  }
+  dialog.oninput = onChange;
   refresh();
 }

@@ -74,17 +74,17 @@ function inputValue(f, value, actor, defs) {
   throw new Error("Choose " + f.name);
 }
 
-export function resourceForm(doc, actor, id) {
-  const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
-  const cap = actor.capabilities[id],
-    spec = cap?.resourceAction;
-  if (actor.projected || !spec || !cap.available) throw new Error("Unavailable resource operation");
-  const read = (id) => {
+function makeReader(actor) {
+  return (id) => {
     if (Object.hasOwn(actor.values, id)) return actor.values[id];
     if (Object.hasOwn(actor.context, id)) return actor.context[id];
     throw new Error("Missing value " + id);
   };
-  function field(f) {
+}
+
+export function prepareFields(inputs, actor, defs) {
+  const read = makeReader(actor);
+  return (inputs ?? []).map((f) => {
     if (f.facesRef) {
       const faces = amount(read(f.facesRef));
       if (faces < 2 || faces > 1000000) throw new Error("Invalid die size");
@@ -106,119 +106,181 @@ export function resourceForm(doc, actor, id) {
               ? []
               : (f.minimum ?? 1);
     return { ...f, initial, dice };
+  });
+}
+
+export function bindInputs(fields, values, actor, defs) {
+  const result = {};
+  for (const f of fields) {
+    const value = inputValue(f, values?.[f.id], actor, defs);
+    result[operation + f.id] = value;
+    if (f.type === "selection") {
+      const dice = actor.resources[defs[f.resourceRef].resource.currentValueRef].dice;
+      result[operation + f.id + ".results"] = value.map((id) => dice.find((d) => d.id === id).result);
+    }
   }
-  const inputs = (spec.inputs ?? []).map(field);
+  return result;
+}
+
+function makeScopedRead(scope, changes, read) {
+  return (key) => {
+    if (Object.hasOwn(scope, key)) return scope[key];
+    if (key.startsWith(ctx + "before.")) return read(key.slice((ctx + "before.").length));
+    if (key.startsWith(ctx + "after.")) {
+      const target = key.slice((ctx + "after.").length);
+      return changes[target] ?? read(target);
+    }
+    return read(key);
+  };
+}
+
+// Both entry points stage writes in one transaction. Inputs remain local.
+export function settleAction(action, scope, actor, defs, changes, read = makeReader(actor)) {
+  const lookup = makeScopedRead(scope, changes, read);
+  for (const change of action.changes) {
+    if (change.condition && !boolean(evaluate(change.condition, lookup))) continue;
+    const key = defs[change.resourceRef].resource.currentValueRef;
+    const pool = actor.resources[key];
+    if (!pool) throw new Error("Inactive target " + change.resourceRef);
+    const before = changes[key] ?? pool.current;
+    if (change.operation === "remove") {
+      const ids = scope[operation + change.inputId];
+      const dice = changes[key] ?? pool.dice;
+      const kept = dice.filter((d) => !ids.includes(d.id));
+      if (kept.length + ids.length !== dice.length) throw new Error("Selection already spent");
+      changes[key] = kept;
+      continue;
+    }
+    if (change.operation === "clear") {
+      changes[key] = pool.dice ? [] : 0;
+      continue;
+    }
+    if (pool.dice) throw new Error("Use a dice selection");
+    const n = change.operation === "restore" ? pool.maximum : evaluate(change.value, lookup);
+    if (n === null || !Number.isFinite(n) || n < 0) throw new Error("Invalid resource amount");
+    const next =
+      change.operation === "add" ? before + n : change.operation === "subtract" ? before - n : n;
+    changes[key] = clamp(typed(defs[key].valueType, next), pool);
+  }
+  return Object.fromEntries(
+    Object.entries(action.outputs ?? {}).map(([k, expr]) => [k, evaluate(expr, lookup)]),
+  );
+}
+
+export function resourceForm(doc, actor, id) {
+  const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
+  const cap = actor.capabilities[id],
+    spec = cap?.resourceAction;
+  if (actor.projected || !spec || !cap.available) throw new Error("Unavailable resource operation");
+  const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
+  const root = owner ?? actor;
+  const ownerPrefix = ctx + "owner.";
+  const read = makeReader(actor);
+  const inputs = prepareFields(spec.inputs, actor, defs);
+  const protocols = Object.keys(actor.conformances[id] ?? {});
+  const stageIds = new Set((spec.stages ?? []).map((s) => s.id));
   const contributions = actor.active
     .flatMap((source) => {
-      const d = defs[source],
-        trigger = d.capability?.trigger;
-      const rows = (d.adjustments ?? []).map((c, i) => ({ ...c, key: source + "/" + i }));
-      if (typeof trigger === "object" && actor.capabilities[source]?.available)
-        rows.push({
-          ...trigger,
-          name: d.name,
-          description: d.presentation?.summary,
-          participation: "optional",
-          useRef: source,
-          key: source + "/trigger",
-        });
-      return rows;
+      const d = defs[source];
+      return (d.contributions ?? []).map((c) => ({
+        ...c,
+        name: c.name ?? d.name,
+        description: c.description ?? (c.useRef === source ? d.presentation?.summary : undefined),
+        key: source + "/" + c.id,
+        source,
+      }));
     })
-    .filter((c) => c.actionRef === id && (!c.condition || boolean(evaluate(c.condition, read))))
+    .filter(
+      (c) =>
+        c.value !== undefined &&
+        stageIds.has(c.stage) &&
+        (c.actionRef === id || (c.protocolRef && protocols.includes(c.protocolRef))) &&
+        (!c.condition || boolean(evaluate(c.condition, read))) &&
+        (c.useRef !== c.source || !!actor.capabilities[c.source]?.available),
+    )
     .map((c) => {
-      const input = c.input && field(c.input);
+      const input = c.input && prepareFields([c.input], actor, defs)[0];
       const use = c.useRef && actor.capabilities[c.useRef];
-      const useInputs = (use?.resourceAction?.inputs ?? []).map(field);
+      const useInputs = use?.available
+        ? prepareFields(use.resourceAction?.inputs ?? [], actor, defs)
+        : [];
+      const costs = Object.fromEntries(
+        Object.entries(c.costs ?? {}).map(([k, expr]) => [k, typed("number", evaluate(expr, read))]),
+      );
+      const prices = Object.entries(costs).map(([k, val]) => {
+        const pool = k.startsWith(ownerPrefix)
+          ? root.resources[k.slice(ownerPrefix.length)]
+          : actor.resources[k];
+        return { amount: val, name: defs[pool?.ref]?.name ?? k, remaining: pool?.current ?? 0 };
+      });
+      const affordable = Object.entries(costs).every(([k, val]) => {
+        if (val < 0) return false;
+        const pool = k.startsWith(ownerPrefix)
+          ? root.resources[k.slice(ownerPrefix.length)]
+          : actor.resources[k];
+        return pool && !pool.dice && pool.current >= val;
+      });
       return {
         ...c,
         input,
         useInputs,
+        costs,
+        prices,
         available:
+          affordable &&
           (!c.useRef || !!use?.available) &&
           (input?.type !== "selection" || input.dice?.length >= (input.minimum ?? 1)),
       };
     });
-  function bind(fields, values) {
-    const result = {};
-    for (const f of fields) {
-      const value = inputValue(f, values?.[f.id], actor, defs);
-      result[operation + f.id] = value;
-      if (f.type === "selection") {
-        const dice = actor.resources[defs[f.resourceRef].resource.currentValueRef].dice;
-        result[operation + f.id + ".results"] = value.map((id) => dice.find((d) => d.id === id).result);
-      }
-    }
-    return result;
-  }
   function preview(values = {}, selected = {}) {
     const changes = { ...cap.operation.changes },
+      ownerChanges = {},
       events = [...cap.operation.events],
-      bindings = bind(inputs, values),
+      bindings = bindInputs(inputs, values, actor, defs),
       trace = [],
       spent = new Set();
     if (cap.operation.owner || cap.operation.diceChanges)
       throw new Error("Use local resources and explicit dice selections");
     for (const key of Object.keys(selected))
-      if (!contributions.some((c) => c.key === key && c.participation === "optional"))
+      if (!contributions.some((c) => c.key === key && c.participation !== "automatic"))
         throw new Error("Unknown contribution");
     const rows = inputs
       .filter((f) => f.type === "components")
       .flatMap((f) => bindings[operation + f.id].map((row) => ({ ...row, original: row.amount })));
     const total = () => rows.reduce((n, row) => amount(n + row.amount), 0);
     bindings[operation + "total"] = total();
-    function scopedRead(scope, key) {
-      if (Object.hasOwn(scope, key)) return scope[key];
-      if (key.startsWith(ctx + "before.")) return read(key.slice((ctx + "before.").length));
-      if (key.startsWith(ctx + "after.")) {
-        const target = key.slice((ctx + "after.").length);
-        return changes[target] ?? read(target);
-      }
-      return read(key);
-    }
-    const lookup = (key) => scopedRead(bindings, key);
-    // Both entry points stage writes in one transaction. Inputs remain local.
-    function settle(action, scope) {
-      const lookup = (key) => scopedRead(scope, key);
-      for (const change of action.changes) {
-        if (change.condition && !boolean(evaluate(change.condition, lookup))) continue;
-        const key = defs[change.resourceRef].resource.currentValueRef;
-        const pool = actor.resources[key];
-        if (!pool) throw new Error("Inactive target " + change.resourceRef);
-        const before = changes[key] ?? pool.current;
-        if (change.operation === "remove") {
-          const ids = scope[operation + change.inputId];
-          const dice = changes[key] ?? pool.dice;
-          const kept = dice.filter((d) => !ids.includes(d.id));
-          if (kept.length + ids.length !== dice.length) throw new Error("Selection already spent");
-          changes[key] = kept;
-          continue;
-        }
-        if (change.operation === "clear") {
-          changes[key] = pool.dice ? [] : 0;
-          continue;
-        }
-        if (pool.dice) throw new Error("Use a dice selection");
-        const n = change.operation === "restore" ? pool.maximum : evaluate(change.value, lookup);
-        if (n === null || !Number.isFinite(n) || n < 0) throw new Error("Invalid resource amount");
-        const next =
-          change.operation === "add" ? before + n : change.operation === "subtract" ? before - n : n;
-        changes[key] = clamp(typed(defs[key].valueType, next), pool);
-      }
-      return Object.fromEntries(
-        Object.entries(action.outputs ?? {}).map(([k, expr]) => [k, evaluate(expr, lookup)]),
-      );
-    }
+    const lookup = makeScopedRead(bindings, changes, read);
     const chosen = contributions.filter(
       (c) => c.participation === "automatic" || Object.hasOwn(selected, c.key),
     );
+    const groups = chosen.map((c) => c.group).filter(Boolean);
+    if (new Set(groups).size !== groups.length) throw new Error("Choose only one option per group");
+    const requiredMissing = contributions.some(
+      (c) =>
+        c.participation === "required" &&
+        !chosen.some((a) => a.group === c.group && a.participation === "required"),
+    );
+    if (requiredMissing) throw new Error("Choose a required option");
     for (const stage of spec.stages ?? []) {
       for (const c of chosen.filter((c) => c.stage === stage.id)) {
         if (!c.available) throw new Error(c.name + " unavailable");
         if (c.input) {
           const v = inputValue(c.input, selected[c.key], actor, defs);
           bindings[operation + "selection"] = v;
-        } else if (!c.useInputs.length && c.participation === "optional" && selected[c.key] !== true)
+        } else if (!c.useInputs.length && c.participation !== "automatic" && selected[c.key] !== true)
           throw new Error("Invalid selection");
+        for (const [costKey, costVal] of Object.entries(c.costs ?? {})) {
+          if (costVal < 0) throw new Error("Negative cost");
+          const external = owner && costKey.startsWith(ownerPrefix);
+          const targetKey = costKey.startsWith(ownerPrefix) ? costKey.slice(ownerPrefix.length) : costKey;
+          const pool = (external ? root.resources : actor.resources)[targetKey];
+          const targetMap = external ? ownerChanges : changes;
+          if (!pool) throw new Error("Inactive resource: " + (defs[targetKey]?.name ?? targetKey));
+          const before = targetMap[targetKey] ?? pool.current;
+          if (before < costVal) throw new Error("Insufficient " + (defs[pool.ref]?.name ?? targetKey));
+          if (pool.dice) throw new Error("Use a dice selection");
+          targetMap[targetKey] = clamp(typed(defs[targetKey].valueType, before - costVal), pool);
+        }
         let outputs = {};
         if (c.useRef) {
           if (spent.has(c.useRef)) throw new Error("Already used " + c.name);
@@ -228,15 +290,22 @@ export function resourceForm(doc, actor, id) {
             throw new Error("Expected a local numeric cost");
           for (const [k, n] of Object.entries(use.changes)) {
             const pool = actor.resources[k];
-            changes[k] = (changes[k] ?? pool.current) + n - pool.current;
-            if (changes[k] !== clamp(changes[k], pool))
-              throw new Error("Insufficient " + defs[pool.ref].name);
+            const next = (changes[k] ?? pool.current) + n - pool.current;
+            if (next < 0) throw new Error("Insufficient " + defs[pool.ref].name);
+            changes[k] = clamp(typed(defs[k].valueType, next), pool);
           }
           events.push(...use.events);
           const action = actor.capabilities[c.useRef].resourceAction;
           if (action) {
             if (action.stages?.length) throw new Error("Nested stages are not supported");
-            outputs = settle(action, bind(c.useInputs, selected[c.key]));
+            outputs = settleAction(
+              action,
+              bindInputs(c.useInputs, selected[c.key], actor, defs),
+              actor,
+              defs,
+              changes,
+              read,
+            );
           }
         }
         function adjust(n, row) {
@@ -259,8 +328,13 @@ export function resourceForm(doc, actor, id) {
         delete bindings[operation + "selection"];
       }
     }
-    const outputs = settle(spec, bindings);
-    const proposal = proposeOperation(doc, actor, { changes, events, inputs: bindings });
+    const outputs = settleAction(spec, bindings, actor, defs, changes, read);
+    const proposal = proposeOperation(doc, actor, {
+      changes,
+      events,
+      inputs: bindings,
+      ...(Object.keys(ownerChanges).length && { owner: { changes: ownerChanges } }),
+    });
     const after = resolve(applyProposal(doc, actor, proposal), { subject: actor.subject });
     return { rows, trace, outputs, total: bindings[operation + "total"], proposal, after };
   }

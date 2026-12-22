@@ -178,11 +178,81 @@ function readSource(source, options) {
     const table = parent ? (result[parent].definitions ??= {}) : compiled;
     table[id] = result[id];
   }
+  const expanded = expandRules({ definitions: compiled }, { ...options.systemAliases, ...declared })
+    .definitions;
+  checkSelfOutputs(expanded);
   return {
     aliases: declared,
-    definitions: expandRules({ definitions: compiled }, { ...options.systemAliases, ...declared })
-      .definitions,
+    definitions: expanded,
   };
+}
+
+function checkSelfOutputs(table) {
+  const prefix = "rolemodel.context.use.outputs.";
+  const outputIssues = [];
+  function scan(expr, outputs, owner, disallowed = false) {
+    if (!expr || typeof expr !== "object") return;
+    if (expr.kind === "reference" && expr.valueRef?.startsWith(prefix)) {
+      const name = expr.valueRef.slice(prefix.length);
+      if (disallowed)
+        outputIssues.push({
+          code: "contribution.output",
+          owner,
+          path: owner,
+          token: "use.outputs." + name,
+          message: "Cannot reference use.outputs." + name + " in condition, check, or costs",
+          help: "Move this expression to an effect formula such as value, when, bonus, adjustment, or extraDice.",
+        });
+      else if (!Object.hasOwn(outputs, name))
+        outputIssues.push({
+          code: "contribution.output",
+          owner,
+          path: owner,
+          token: "use.outputs." + name,
+          message: "Unknown output use.outputs." + name,
+          help: "Use a name declared in this capability's outputs.",
+        });
+    } else if (expr.kind === "operator" && Array.isArray(expr.args)) {
+      for (const arg of expr.args) scan(arg, outputs, owner, disallowed);
+    } else if (expr.kind === "conditional") {
+      scan(expr.condition, outputs, owner, disallowed);
+      scan(expr.whenTrue, outputs, owner, disallowed);
+      scan(expr.whenFalse, outputs, owner, disallowed);
+    } else if (expr.kind === "lookup") {
+      scan(expr.input, outputs, owner, disallowed);
+      for (const item of Object.values(expr.cases ?? {})) scan(item, outputs, owner, disallowed);
+      scan(expr.default, outputs, owner, disallowed);
+    }
+  }
+  function walk(group) {
+    for (const def of Object.values(group ?? {})) {
+      if (def.kind === "capability" && Array.isArray(def.contributions)) {
+        const outputs = def.capability?.resourceAction?.outputs ?? {};
+        for (const c of def.contributions) {
+          for (const expr of [
+            c.condition,
+            c.check?.adjustment,
+            c.check?.modifier,
+            ...Object.values(c.costs ?? {}),
+          ])
+            scan(expr, outputs, def.id, true);
+          if (c?.useRef !== def.id) continue;
+          for (const expr of [
+            c.value,
+            c.when,
+            c.bonus,
+            c.adjustment,
+            c.extraDice,
+            ...(c.dieOperations ?? []).map((o) => o?.value),
+          ])
+            scan(expr, outputs, def.id);
+        }
+      }
+      if (def.definitions) walk(def.definitions);
+    }
+  }
+  walk(table);
+  if (outputIssues.length) throw new CompilationError(outputIssues);
 }
 
 function compileCapability(fields, ref, scope, defaultMode) {
@@ -223,22 +293,8 @@ function compileCapability(fields, ref, scope, defaultMode) {
       relationshipRef: ref(relationshipChange.relationshipRef),
     };
   if (typeof trigger === "string") cap.trigger = trigger;
-  else if (trigger !== undefined) {
-    const resolve = (name) => {
-      if (name.startsWith("use.outputs.")) {
-        if (!Object.hasOwn(outputs ?? {}, name.slice("use.outputs.".length)))
-          throw new Error("Unknown output " + name);
-        return "rolemodel.context." + name;
-      }
-      return ref(name);
-    };
-    cap.trigger = {
-      ...trigger,
-      actionRef: ref(trigger.actionRef),
-      value: readFormula(trigger.value, resolve),
-    };
-    if (trigger.condition !== undefined) cap.trigger.condition = formula(trigger.condition);
-  }
+  else if (trigger !== undefined)
+    throw new Error("Trigger must be descriptive text. Use contributions to hook into an operation.");
   if ([inputs, changes, outputs, stages, resourceRef].some((x) => x !== undefined)) {
     cap.resourceAction = resourceAction({ inputs, changes, outputs, stages, resourceRef }, ref, scope);
   }

@@ -88,7 +88,9 @@ uses the containing scope for its own ID and table key. Its aliases apply
 to its contents and nested declarations. A nearer definition shadows the
 same name in an outer definition or the document. In operation changes
 and outputs, input names and selection `.results` take priority in formulas.
-In trigger formulas `use.outputs.<name>` refers to a declared operation output.
+In contribution formulas `use.outputs.<name>` refers to a declared operation
+output and `item.<field>` refers to the current component item (unless
+shadowed by a known ID or alias).
 
 Readers MUST expand aliases in identifier fields, identifier-keyed maps,
 capability activation references and expression references before validating
@@ -799,8 +801,9 @@ Features, types and resources MAY use `mechanicTypeRef` to join
 a declared group of their own kind. Only systems can declare types. These
 constraints also apply to homebrew definitions after composition.
 
-The optional `trigger` describes a circumstance the player checks. Use
-`availability` for a machine-checkable condition. A resolver can report
+The optional `trigger` is descriptive text for a circumstance the player checks.
+Use `contributions` to hook into an operation and `availability` for a
+machine-checkable condition. A resolver can report
 `grantedBy` as a map from active IDs to direct granting definition IDs
 for milestone grants and `grant`. Multiple grants of the same ID still
 activate one definition per subject.
@@ -890,11 +893,21 @@ optional contributions selected. Inspecting, selecting or deselecting
 a contribution MUST NOT consume resources or reroll any die.
 
 An active definition on the root or acting subject may supply
-`contributions`. Each entry targets a capability via `protocolRef`. Its
-local `id` must be unique within that definition. An optional boolean
-`condition` controls eligibility. Evaluate it at entry to the named stage.
+`contributions`. Each entry requires `id`, `stage` and `participation`
+(`automatic`, `optional` or `required`), and targets exactly one capability
+or protocol via `actionRef` or `protocolRef` (a `protocolRef` MUST be
+compatible with `capability`). `id` must be unique within that definition.
+`name` is optional and defaults to the defining entry's name; optional
+`description` defaults to `presentation.summary` when `useRef` targets the
+enclosing definition. An optional boolean `condition` controls eligibility;
+evaluate it at entry to the named stage.
 
-| Timing | Decisions |
+A contribution without `value` is a roll-stage hook (and MUST NOT specify
+`when` or `input`). Its `stage` MUST be one of the built-in roll stages
+below. When targeting via `actionRef`, the target MUST be a roll capability
+(`contribution.target`).
+
+| Stage | Decisions |
 |---|---|
 | `beforeRoll` | Choose adjustments before rolling, then keep and discard dice. |
 | `afterRoll` | Inspect the kept dice. Apply selected `dieOperations` in order. |
@@ -902,12 +915,17 @@ local `id` must be unique within that definition. An optional boolean
 
 `automatic` entries apply when eligible. `optional` entries require explicit
 selection, even if free. A `group` permits at most one selection at that
-stage. Each group containing eligible `required` entries needs exactly one
-required selection. A required choice never defaults to its first option.
-All entries can supply `costs`, an integer `bonus` or `extraDice` via
-expressions. Only `beforeRoll` permits a signed `adjustment`. Check the sum
-of base and selected costs across stages against the original resources.
-The player can revise a stage until advancing. Cancel discards the operation.
+roll stage (or across a resource operation). Each group containing eligible
+`required` entries needs exactly one
+required selection (`contribution.group` requires `group` when `participation`
+is `required`). A required choice never defaults to its first option.
+All roll entries can supply `costs`, an integer `bonus` or `extraDice` via
+expressions, and an optional `useRef` (see [Resource operations and corrections](#resource-operations-and-corrections)).
+Only `beforeRoll` permits a signed `adjustment` (`roll.adjustment`) or a
+prerequisite `check` (`check.timing`). Only `afterRoll` permits
+`dieOperations` (`roll.timing`). Check the sum of base and selected costs
+across stages against the original resources. The player can revise a stage
+until advancing. Cancel discards the operation.
 
 For example, a feature may offer a second attempt at the cost of one unit
 from its owner’s pool.
@@ -918,7 +936,7 @@ from its owner’s pool.
     "id": "retry",
     "name": "Try again",
     "protocolRef": "demo.challenge",
-    "timing": "afterRoll",
+    "stage": "afterRoll",
     "participation": "optional",
     "dieOperations": [{ "operation": "reroll", "target": "focus" }],
     "costs": { "rolemodel.context.owner.demo.energy": { "kind": "literal", "value": 1 } }
@@ -1029,13 +1047,25 @@ committing. Integer inputs may specify a die size via `facesRef`. Other
 inputs are booleans, enumerations, selections of held dice by ID, or
 repeatable components with amount, type, source and tags.
 
-Active definitions can supply `adjustments` targeting an `actionRef` and a
-named stage. Evaluate eligibility (`condition`) against the initial actor.
-Optional adjustments require explicit selection. Apply stages in
-declaration order, processing `each` component
-before any `total` stages. Within a stage use active definition order and
-then declaration order. Apply an adjustment's `value` only where its `when`
-passes, flooring negative results at zero.
+Active definitions supply resource-stage hooks through the same
+`contributions` array, distinguished by the presence of `value`. A
+resource-stage contribution targets an `actionRef` or compatible
+`protocolRef` and a `stage` declared in the target `resourceAction.stages`
+(for `protocolRef`, if conforming capabilities exist, at least one MUST
+declare that stage). It cannot combine `value` with roll fields
+(`adjustment`, `bonus`, `extraDice`, `check`, `dieOperations`). An optional
+`input` uses the `actionField` contract and requires non-`automatic`
+participation. Evaluate eligibility (`condition`) against the initial actor.
+Optional entries require explicit selection, `group` enforces mutually
+exclusive choices (and is required for `participation: "required"`), and
+`costs` charges active numeric resource pools (owner pools via
+`rolemodel.context.owner.*`; dice pools cannot be charged via numeric
+`costs` and fail with `contribution.cost`). Resource-stage contributions and
+their `useRef` capabilities resolve on the acting subject. Apply stages in
+declaration order,
+processing `each` component before any `total` stages. Within a stage use
+active definition order and then declaration order. Apply a contribution's
+`value` only where its `when` passes, flooring negative results at zero.
 
 A `selection` input references a stored dice pool via `resourceRef`.
 The host supplies distinct held IDs within the declared bounds (minimum
@@ -1046,25 +1076,37 @@ with `operation: "remove"`, the same `resourceRef` and the local `inputId`.
 Reject stale, duplicate or already removed items. A conditional removal
 can leave the selected dice intact.
 
-A resource capability may declare an object `trigger` with `actionRef`,
-`stage`, optional actor `condition` and a replacement amount expression
-`value`. Offer the capability at that stage only while granted and
-available. This is an optional adjustment that invokes the declaring
-capability. A text trigger remains descriptive. An adjustment on another
-definition can invoke a capability by specifying `useRef`.
+A capability's `trigger` is descriptive text only. To hook a capability
+into a resource action or roll, declare a `contributions` entry specifying
+`useRef` to invoke a local or owner resource or cost capability in the same
+transaction. On the capability itself, JSON and YAML accept `useRef: "self"`,
+which expands to the enclosing definition's ID and compacts back to `self`.
+Self-targeting `useRef` contributions are omitted from available choices
+when the enclosing capability is unavailable; external `useRef`
+contributions remain visible as unavailable.
 
 Collect the invoked action's inputs under its own names. Execute its
-costs and changes once, evaluate its outputs, and expose them to the
-invoking adjustment as `rolemodel.context.use.outputs.<name>`. Project all
-changes and events in the parent proposal. Applying commits the entire
-proposal. Cancelling discards it. The reference implementation supports
-local actions without nested stages. Invoked inputs can be selections,
-booleans, enumerations or integers without dice requests.
+costs and changes once, evaluate its outputs, and expose them in effect
+formulas (`value`, `when`, `bonus`, `adjustment`, `extraDice`, and
+`dieOperations[].value` — not in `condition`, `check`, or `costs`) as
+`rolemodel.context.use.outputs.<name>` (shorthand `use.outputs.<name>`).
+Project all changes and events in the parent proposal. Applying commits the
+entire proposal. Cancelling discards it. The reference implementation
+supports local actions without nested stages, forbids `actionRef` matching
+`useRef`, and forbids combining `useRef` inputs with `input`, `automatic`
+participation, `components` inputs or `facesRef` inputs.
 
 Expressions can read `rolemodel.context.operation.<inputId>`. Reserved
-names are `value` (amount being adjusted), `selection` (the adjustment's
-input) and `total` (sum after component stages, then adjusted total).
-Component adjustments can read `rolemodel.context.item.<field>`.
+names are `value` (amount being updated), `selection` (the contribution's
+input) and `total` (sum after component stages, then updated total).
+Component contributions can read `rolemodel.context.item.<field>`
+(shorthand `item.<field>`).
+
+Semantic validation reports `contribution.group`, `contribution.use`,
+`contribution.nested`, `contribution.inputs`, `contribution.output`,
+`contribution.kind`, `contribution.stage`, `contribution.target`,
+`contribution.input`, `contribution.cost`, `check.timing`,
+`roll.adjustment` and `roll.timing` for invalid contribution contracts.
 Apply conditional `changes` in order using set, add, subtract, restore,
 clear or remove. Clamp to pool bounds. In changes and named `outputs`,
 `rolemodel.context.before.<valueId>` reads the starting value and

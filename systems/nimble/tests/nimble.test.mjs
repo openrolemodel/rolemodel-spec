@@ -1058,10 +1058,10 @@ test("A read-only selection can reuse the selected face in both entry points wit
   assert.equal(next.total, 2);
   assert.equal(next.after.values[furyKey].length, 1);
   action.changes = [{ operation: "remove", resourceRef: "nimble.hp", inputId: "spend" }];
-  d.capability.trigger.stage = "missing";
+  d.contributions[0].stage = "missing";
   delete action.outputs.damageReduction;
   const codes = semanticValidate(doc).errors.map((e) => e.code);
-  for (const code of ["action.remove", "adjustment.stage", "adjustment.output"]) assert(codes.includes(code));
+  for (const code of ["action.remove", "contribution.stage", "contribution.output"]) assert(codes.includes(code));
 });
 
 test("Ammunition is local to each weapon and spent once per committed shot, including misses", () => {
@@ -1213,10 +1213,13 @@ test("Inline YAML selection and formula work both standalone and inside Take Dam
 capability SpendFuryDice:
   name: Spend Fury Dice
 
-  trigger:
-    actionRef: TakeDamage
-    stage: reduction
-    value: =incomingDamage - use.outputs.damageReduction
+  contributions:
+    - id: reduceDamage
+      actionRef: TakeDamage
+      stage: reduction
+      participation: optional
+      useRef: self
+      value: =incomingDamage - use.outputs.damageReduction
 
   inputs:
     spend:
@@ -1462,6 +1465,8 @@ test("Portable YAML preserves the whole ruleset and a character with a stored Fu
     const original = JSON.parse(JSON.stringify(doc));
     const yaml = stringifyRolemodel(original, "yaml");
     assert.deepEqual(parseRolemodel(yaml, "yaml"), original);
+    assert(yaml.includes("useRef: self"));
+    assert(yaml.includes("=incomingDamage - use.outputs.damageReduction"));
   }
 });
 

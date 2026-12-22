@@ -89,8 +89,9 @@ Sibling definitions keep their own bindings. You can always use the full ID.
 
 Input names in changes and outputs are automatic. For example, the Channel
 module exports `=min(amount, Will)` because it declares an input named
-`amount`. Selection inputs also expose `spend.results`. Trigger formulas
-refer to the operation's declared outputs as `use.outputs.damageReduction`.
+`amount`. Selection inputs also expose `spend.results`. Contribution formulas refer to an invoked operation's declared outputs as
+`use.outputs.damageReduction` and, in component-scoped formulas, to the
+current item as `item.<field>` (unless shadowed by a known ID or alias).
 These local names take precedence in their formulas and do not affect
 fields such as `resourceRef`.
 
@@ -255,9 +256,10 @@ filters can omit `kind` and write just `conformsTo: Subclass`.
 ## Capabilities and resource operations
 
 A capability can set its own `activation` or use the module default.
-Write `trigger`, `availability`, `costs`, `gains`, `emits`, `roll` and
-`relationshipChange` directly on the declaration. The compiler collects
-`inputs`, `changes`, `stages`, `outputs` and `resourceRef` into a resource action.
+Write descriptive `trigger` text, `availability`, `costs`, `gains`,
+`emits`, `roll` and `relationshipChange` directly on the declaration. The
+compiler collects `inputs`, `changes`, `stages`, `outputs` and `resourceRef`
+into a resource action.
 
 - Input keys become input IDs. For a selection, the label defaults to the
   referenced resource's name. Set `name` to override it.
@@ -266,11 +268,94 @@ Write `trigger`, `availability`, `costs`, `gains`, `emits`, `roll` and
 - In changes and outputs, input names bind to the operation's local values.
   For a dice selection, `count(spend)` counts selected IDs and
   `sum(spend.results)` sums their stored faces.
-- In a trigger value, `use.outputs.result` reads the invoked capability's
-  declared output named `result`. A module can alias
+- In `contributions` formulas, `use.outputs.result` reads the invoked
+  capability's declared output named `result`, and `item.<field>` reads the
+  current component item. A module can alias
   `rolemodel.context.operation.value` to a domain name for the incoming value.
 - `derive` maps value references to formulas. `propertyRefs` publishes values
   on a capability. Naming a derived value lets other rules modify it.
+
+## Contributions
+
+Definitions hook into rolls and resource actions through a single
+`contributions` list (replacing the removed `adjustments` field, roll
+`timing` field, and object-form `capability.trigger`).
+
+- Required fields: `id`, `stage`, and `participation` (`automatic`, `optional`,
+  or `required`), plus exactly one target (`protocolRef` compatible with
+  `capability`, or `actionRef` naming a capability).
+- Optional shared fields: `name` (defaults to the defining entry's name),
+  `description` (defaults to `presentation.summary` when `useRef` targets the
+  enclosing definition), `group` (mutually exclusive choices; required when
+  `participation` is `required`), `condition`, `costs`, and `useRef`.
+- Set `useRef: self` in JSON or YAML to invoke the enclosing capability in the
+  same transaction; it encodes/decodes to that definition's ID. Self-targeting
+  entries are hidden when the enclosing capability is unavailable, while
+  external `useRef` entries remain visible as unavailable.
+- Resource-stage hooks include `value` and target a stage ID declared in
+  `resourceAction.stages`. They may also set `when` (`item.<field>` filter)
+  and `input` (requires non-`automatic` participation).
+- Roll-stage hooks omit `value` (and cannot use `when` or `input`) and target
+  `beforeRoll`, `afterRoll`, or `afterOutcome`. They may set `adjustment` or
+  `check` (`beforeRoll`), `dieOperations` (`afterRoll`), `bonus`, or
+  `extraDice`.
+
+A self-targeting resource-action hook invokes its own capability and reads
+its output:
+
+```yaml
+capability game.shieldBlock:
+  activation: game.reaction
+  trigger: When you take damage
+  inputs:
+    spend: { type: selection, resourceRef: game.focus }
+  changes:
+    - { resourceRef: game.focus, operation: remove, inputId: spend }
+  outputs:
+    damageReduction: =sum(spend.results)
+  aliases:
+    incomingDamage: rolemodel.context.operation.value
+  contributions:
+    - id: block
+      actionRef: game.takeDamage
+      stage: mitigate
+      participation: optional
+      useRef: self
+      value: =incomingDamage - use.outputs.damageReduction
+```
+
+A component-scoped resistance hook filters each item with `when`:
+
+```yaml
+feature game.stormWard:
+  aliases:
+    incomingDamage: rolemodel.context.operation.value
+  contributions:
+    - id: lightningResistance
+      name: Lightning Resistance
+      actionRef: game.takeDamage
+      stage: components
+      participation: automatic
+      when: '=item.type == "Lightning"'
+      value: =floor(incomingDamage / 2)
+```
+
+A roll hook uses `stage` (`beforeRoll`, `afterRoll`, or `afterOutcome`) with
+`protocolRef` or `actionRef`:
+
+```yaml
+feature game.luckyBreak:
+  contributions:
+    - id: retry
+      name: Try again
+      protocolRef: game.challenge
+      stage: afterRoll
+      participation: optional
+      dieOperations:
+        - { operation: reroll, target: focus }
+      costs:
+        rolemodel.context.owner.game.energy: 1
+```
 
 ## Formulas
 

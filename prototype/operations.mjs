@@ -23,7 +23,8 @@ export function optionsHtml(stage, selected, preview) {
     .map((c) => {
       const label = esc(c.name),
         key = esc(c.key);
-      const enabled = c.affordable ? "" : "disabled";
+      const needsInputs = Boolean(c.useRef && c.useInputs?.length);
+      const enabled = c.affordable && !needsInputs ? "" : "disabled";
       const checked = Object.hasOwn(selected, c.key);
       const control =
         c.participation === "automatic"
@@ -33,7 +34,13 @@ export function optionsHtml(stage, selected, preview) {
             : c.faces
               ? `<input type="number" placeholder="Skip" aria-label="${label}" data-option="${key}" min="1" max="${c.faces}" value="${checked ? selected[c.key] : ""}" ${enabled}>`
               : `<input type="checkbox" data-option="${key}" aria-label="${label}" ${checked ? "checked" : ""} ${enabled}>`;
-      const detail = [c.description, effects(c, preview.adjustmentInput)].filter(Boolean).join(" · ");
+      const detail = [
+        c.description,
+        effects(c, preview.adjustmentInput),
+        needsInputs && "Requires inputs",
+      ]
+        .filter(Boolean)
+        .join(" · ");
       return `<label class="contribution"><span>${control}${label}</span><small>${esc(detail)}</small>${c.participation === "optional" ? "" : `<small>${esc(c.participation)}</small>`}</label>`;
     })
     .join("");
@@ -49,6 +56,7 @@ export function optionsHtml(stage, selected, preview) {
 
 export function updateSelection(stage, selected, target) {
   const choice = stage.choices.find((c) => c.key === target.dataset.option);
+  if (!choice || (choice.useRef && choice.useInputs?.length)) return selected;
   const next = { ...selected };
   if (choice.group) for (const c of stage.choices) if (c.group === choice.group) delete next[c.key];
   if (choice.faces ? target.value !== "" : target.checked)

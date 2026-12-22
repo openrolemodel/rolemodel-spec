@@ -286,14 +286,14 @@ function advanceRoll(stage, actor, selected, method) {
     (provider) => {
       let next = stage.advance(selected, provider);
       while (
-        next.timing !== "complete" &&
+        next.stage !== "complete" &&
         !next.choices.some((c) => c.participation !== "automatic" && c.affordable)
       )
         next = next.advance({}, provider);
       return next;
     },
     (next) => resolveRoll(next, actor, {}, method),
-    stage.timing === "beforeRoll",
+    stage.stage === "beforeRoll",
     stage.parts ? resultHtml(stage, diceNames(model.defs, actorFor(), actor), stage.preview(selected)) : "",
   );
 }
@@ -301,7 +301,7 @@ function resolveRoll(stage, actor, selected, method) {
   const preview = stage.preview(selected);
   const summary = resultHtml(stage, diceNames(model.defs, actorFor(), actor), preview);
   const title = stage.outcome?.name ?? "Roll result";
-  if (stage.timing === "complete") {
+  if (stage.stage === "complete") {
     return withDice(
       modal,
       method,
@@ -527,7 +527,7 @@ function action(
         adjustmentHtml(preview, props[spec.adjustmentProperty]?.ref, result.subject, defs)
       : html) +
       properties +
-      (typeof d.capability?.trigger === "string" ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +
+      (d.capability?.trigger ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +
       description +
       [...new Set(providers)].map((text) => "<p>" + esc(text) + "</p>").join("") +
       protocolDetails(defs, result.conformances, [key]) +

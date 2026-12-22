@@ -4,10 +4,27 @@ import { boolean, evaluate, typed } from "./expressions.mjs";
 import { roll, planDice, rollable, requestDice, selectedDice, filterAndBind, updatePart } from "./rolls.mjs";
 import { resolve } from "./resolver.mjs";
 import { proposeOperation } from "./events.mjs";
+import { prepareFields, bindInputs, settleAction } from "./resource-actions.mjs";
 
 const prefix = "rolemodel.context.roll.";
 const ownerPrefix = "rolemodel.context.owner.";
+const useOutputPrefix = "rolemodel.context.use.outputs.";
 const sum = (parts) => parts.reduce((total, part) => total + part.total, 0);
+
+function usesOutputs(expr) {
+  if (!expr || typeof expr !== "object") return false;
+  if (expr.kind === "reference") return expr.valueRef.startsWith(useOutputPrefix);
+  if (expr.kind === "operator") return expr.args.some(usesOutputs);
+  if (expr.kind === "conditional")
+    return usesOutputs(expr.condition) || usesOutputs(expr.whenTrue) || usesOutputs(expr.whenFalse);
+  if (expr.kind === "lookup")
+    return (
+      usesOutputs(expr.input) ||
+      Object.values(expr.cases).some(usesOutputs) ||
+      usesOutputs(expr.default)
+    );
+  return false;
+}
 
 // Operation state belongs to one invocation. Previews never draw randomness or write state.
 export function startOperation(doc, actor, id, { situational = 0 } = {}) {
@@ -21,8 +38,18 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
   const inherited = protocols.map((p) => defs[p].onUse).filter(Boolean);
   const candidates = [...new Set([...root.active, ...actor.active])].flatMap((source) =>
     (defs[source].contributions ?? [])
-      .filter((c) => protocols.includes(c.protocolRef))
-      .map((c) => ({ ...c, key: source + "/" + c.id, source })),
+      .filter(
+        (c) =>
+          c.value === undefined &&
+          (c.actionRef === id || (c.protocolRef && protocols.includes(c.protocolRef))),
+      )
+      .map((c) => ({
+        ...c,
+        name: c.name ?? defs[source].name,
+        description: c.description ?? (c.useRef === source ? defs[source].presentation?.summary : undefined),
+        key: source + "/" + c.id,
+        source,
+      })),
   );
   const rule = defs[spec.ruleRef];
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
@@ -54,13 +81,15 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       ...(outcome && { [prefix + "outcome"]: outcome.id }),
     };
   }
-  function reader(parts, outcome, entries = []) {
+  function reader(parts, outcome, entries = [], useOutputs) {
     const inputs = context(
       parts,
       outcome,
       entries.reduce((n, c) => n + c.bonus, 0),
     );
     return (key) => {
+      if (useOutputs && key.startsWith(useOutputPrefix))
+        return useOutputs[key.slice(useOutputPrefix.length)];
       if (key.startsWith(prefix) && inputs[key] !== undefined) return inputs[key];
       if (key === "rolemodel.context.characterLevel" || key.startsWith("rolemodel.context.progressionLevel."))
         return root.context[key];
@@ -85,26 +114,103 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       shared,
     );
     if (!payment.available) throw new Error(payment.reasons.join(" · "));
-    return { ...cap.operation, ...payment.operation };
+    const merged = { ...cap.operation, ...payment.operation };
+    if (merged.owner)
+      merged.owner = {
+        ...merged.owner,
+        changes: { ...merged.owner.changes },
+        ...(merged.owner.events && { events: [...merged.owner.events] }),
+      };
+    return merged;
   }
-  function stage(timing, prior = [], parts, outcome, history = []) {
+  const useReader = (subj) => (key) => {
+    if (Object.hasOwn(subj.values, key)) return subj.values[key];
+    if (Object.hasOwn(subj.context, key)) return subj.context[key];
+    throw new Error("Missing value " + key);
+  };
+  function applyUseRef(e, targetBase, seenUseRefs, { simulate = false } = {}) {
+    if (!e.useRef) return undefined;
+    if (seenUseRefs.has(e.useRef)) throw new Error("Already used " + e.name);
+    seenUseRefs.add(e.useRef);
+    const useSubject = actor.capabilities[e.useRef] ? actor : root;
+    const useCap = useSubject.capabilities[e.useRef];
+    const useOp = useCap?.operation;
+    if (!useCap?.available || !useOp) throw new Error(e.name + " unavailable");
+    if (useOp.owner || useOp.diceChanges || useOp.relationshipChange || useOp.roll)
+      throw new Error("Expected a local numeric cost");
+    const isOwner = Boolean(owner && useSubject === root);
+    const target = isOwner ? (targetBase.owner ??= { changes: {} }) : targetBase;
+    for (const [k, n] of Object.entries(useOp.changes)) {
+      const pool = useSubject.resources[k];
+      if (!pool || pool.dice) throw new Error("Expected a local numeric cost");
+      const current = target.changes[k] ?? pool.current;
+      const next = current + (n - pool.current);
+      if (next < 0) throw new Error("Insufficient " + (defs[pool.ref]?.name ?? k));
+      target.changes[k] = typed(defs[k].valueType, Math.min(pool.maximum ?? Infinity, next));
+    }
+    if (useOp.events?.length) target.events = [...(target.events ?? []), ...useOp.events];
+    const action = useCap.resourceAction;
+    if (!action) return {};
+    if (action.stages?.length) throw new Error("Nested stages are not supported");
+    if (simulate && e.useInputs.length > 0) {
+      for (const row of action.changes) {
+        if (row.operation !== "remove") continue;
+        const k = defs[row.resourceRef]?.resource?.currentValueRef;
+        if (k && target.diceChanges?.[k])
+          throw new Error(
+            "Cannot combine dice selection with numeric dice cost on " + (defs[k]?.name ?? k),
+          );
+      }
+      return undefined;
+    }
+    const bound = bindInputs(e.useInputs, e.useValues, useSubject, defs);
+    const useChanges = { ...target.changes };
+    const useOutputs = settleAction(action, bound, useSubject, defs, useChanges, useReader(useSubject));
+    for (const [k, val] of Object.entries(useChanges)) {
+      if (Array.isArray(val) && target.diceChanges?.[k])
+        throw new Error(
+          "Cannot combine dice selection with numeric dice cost on " + (defs[k]?.name ?? k),
+        );
+      target.changes[k] = val;
+    }
+    return useOutputs;
+  }
+  function stage(stageName, prior = [], parts, outcome, history = []) {
     const read = reader(parts, outcome, prior);
     const choices = candidates
-      .filter((c) => c.timing === timing && (!c.condition || boolean(evaluate(c.condition, read))))
+      .filter((c) => {
+        if (c.stage !== stageName) return false;
+        if (c.useRef === c.source) {
+          const useSubject = actor.capabilities[c.useRef] ? actor : root;
+          if (!useSubject.capabilities[c.useRef]?.available) return false;
+        }
+        return !c.condition || boolean(evaluate(c.condition, read));
+      })
       .map((c) => {
+        const useSubject = c.useRef ? (actor.capabilities[c.useRef] ? actor : root) : undefined;
+        const useCap = c.useRef ? useSubject.capabilities[c.useRef] : undefined;
+        const useInputs =
+          useCap?.available && useCap?.resourceAction?.inputs?.length
+            ? prepareFields(useCap.resourceAction.inputs, useSubject, defs)
+            : [];
         const costs = Object.fromEntries(
           Object.entries(c.costs ?? {}).map(([k, expr]) => [
             k,
             { kind: "literal", value: typed("number", evaluate(expr, read)) },
           ]),
         );
-        const amount = (expr) => (expr ? typed("integer", evaluate(expr, read)) : 0);
-        const extra = c.extraDice ? [evaluate(c.extraDice, read)].flat() : [];
-        if (extra.length && !rollable(extra)) throw new Error("Invalid extra dice");
         const input = c.dieOperations?.find((o) => o.input);
         const faces = input && selectedDice(parts, input.target)[0]?.faces;
         if (input && !faces) throw new Error("Missing input selection");
-        const entry = { ...c, faces, costs, extra, bonus: amount(c.bonus), adjustment: amount(c.adjustment) };
+        const entry = {
+          ...c,
+          faces,
+          costs,
+          useInputs,
+          ...(c.bonus && { bonusExpr: c.bonus }),
+          ...(c.adjustment && { adjustmentExpr: c.adjustment }),
+          ...(c.extraDice && { extraDiceExpr: c.extraDice }),
+        };
         const prices = Object.entries(costs).map(([k, v]) => {
           const pool = k.startsWith(ownerPrefix)
             ? root.resources[k.slice(ownerPrefix.length)]
@@ -112,12 +218,36 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
           return { amount: v.value, name: defs[pool?.ref]?.name ?? k, remaining: pool?.current ?? 0 };
         });
         let affordable = true;
-        try {
-          compose([...prior, entry]);
-        } catch {
+        let previewOutputs;
+        if (
+          c.useRef &&
+          useInputs.some((f) => f.type === "selection" && (f.dice?.length ?? 0) < (f.minimum ?? 1))
+        )
           affordable = false;
+        if (affordable) {
+          try {
+            const testBase = compose([...prior, entry]);
+            const seen = new Set();
+            for (const p of prior) applyUseRef(p, testBase, seen);
+            if (c.useRef) previewOutputs = applyUseRef(entry, testBase, seen, { simulate: true });
+          } catch {
+            affordable = false;
+            previewOutputs = undefined;
+          }
         }
-        return { ...entry, prices, affordable };
+        const evalRead = previewOutputs ? reader(parts, outcome, prior, previewOutputs) : read;
+        const defer = (expr) => usesOutputs(expr) && (useInputs.length > 0 || (c.useRef && !previewOutputs));
+        const amount = (expr) => (!expr || defer(expr) ? 0 : typed("integer", evaluate(expr, evalRead)));
+        const extra = c.extraDice && !defer(c.extraDice) ? [evaluate(c.extraDice, evalRead)].flat() : [];
+        if (extra.length && !rollable(extra)) throw new Error("Invalid extra dice");
+        return {
+          ...entry,
+          extra,
+          bonus: amount(c.bonus),
+          adjustment: amount(c.adjustment),
+          prices,
+          affordable,
+        };
       });
     function preview(selected = {}) {
       for (const key of Object.keys(selected))
@@ -126,6 +256,12 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       const added = choices
         .filter((c) => c.participation === "automatic" || Object.hasOwn(selected, c.key))
         .map((c) => {
+          if (c.useRef && c.useInputs.length) {
+            const value = selected[c.key];
+            if (!value || typeof value !== "object" || Array.isArray(value))
+              throw new Error("Invalid selection");
+            return { ...c, useValues: value };
+          }
           if (c.faces) {
             const value = selected[c.key];
             if (!Number.isInteger(value) || value < 1 || value > c.faces)
@@ -144,14 +280,32 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
           c.participation === "required" &&
           !added.some((a) => a.group === c.group && a.participation === "required"),
       );
-      const entries = [...prior, ...added];
+      const rawEntries = [...prior, ...added];
+      const base = compose(rawEntries);
+      const seenUseRefs = new Set();
+      const entries = rawEntries.map((e, i) => {
+        if (!e.useRef) return e;
+        const useOutputs = applyUseRef(e, base, seenUseRefs);
+        if (i < prior.length) return e;
+        const localRead = reader(parts, outcome, prior, useOutputs);
+        const amount = (expr) => (expr ? typed("integer", evaluate(expr, localRead)) : 0);
+        const extra = e.extraDiceExpr ? [evaluate(e.extraDiceExpr, localRead)].flat() : [];
+        if (extra.length && !rollable(extra)) throw new Error("Invalid extra dice");
+        return {
+          ...e,
+          useOutputs,
+          bonus: amount(e.bonusExpr),
+          adjustment: amount(e.adjustmentExpr),
+          extra,
+        };
+      });
       const calculated = entries.reduce((a, c) => a + c.adjustment, original.adjustment);
       const adjustment = calculated + situational;
       const bonus = entries.reduce((a, c) => a + c.bonus, 0);
       const value = [...dice, ...entries.flatMap((c) => c.extra)];
       if (!rollable(value, adjustment)) throw new Error("Roll limit exceeded");
       let firstGroup, mainGroup;
-      if (timing === "beforeRoll") {
+      if (stageName === "beforeRoll") {
         mainGroup = planDice(value, adjustment, config(rule)).find((p) => p.size);
         const check = entries.find((c) => c.check)?.check;
         firstGroup = check
@@ -162,7 +316,6 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             ).find((p) => p.size)
           : mainGroup;
       }
-      const base = compose(entries);
       base.roll = { value, adjustment };
       const rollContext = context(parts, outcome, bonus);
       base.rollContext = rollContext;
@@ -184,7 +337,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         value,
         base,
         propose: (decide) => {
-          if (timing !== "complete") throw new Error("Finish the operation before proposing state changes");
+          if (stageName !== "complete") throw new Error("Finish the operation before proposing state changes");
           return proposeOperation(doc, actor, base, decide);
         },
       };
@@ -192,7 +345,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
     function advance(selected = {}, random = Math.random) {
       const { entries, required, adjustment, value } = preview(selected);
       if (required) throw new Error("Choose a required option");
-      if (timing === "beforeRoll") {
+      if (stageName === "beforeRoll") {
         const tested = entries.map((entry) => {
           const check = entry.check;
           if (!check) return entry;
@@ -247,7 +400,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             } else {
               const n = op.input
                 ? c.input
-                : typed("integer", evaluate(op.value, reader(next, undefined, entries)));
+                : typed("integer", evaluate(op.value, reader(next, undefined, entries, c.useOutputs)));
               die.result = typed("integer", op.operation === "add" ? before + n : n);
             }
             if (op.clamp) die.result = Math.min(die.faces, Math.max(1, die.result));
@@ -262,7 +415,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         random.progress?.(next);
         next.push(...roll(c.extra, random, 0, { offset: offset() }));
       }
-      if (timing === "afterRoll") {
+      if (stageName === "afterRoll") {
         const match = rule?.outcomes.find(
           (o) => !o.when || boolean(evaluate(o.when, reader(next, undefined, entries))),
         );
@@ -294,11 +447,11 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         }
         return stage("afterOutcome", entries, next, match, changes);
       }
-      if (timing !== "afterOutcome") throw new Error("Already resolved");
+      if (stageName !== "afterOutcome") throw new Error("Already resolved");
       return stage("complete", entries, next, outcome, changes);
     }
     const total = parts && (outcome?.zero ? 0 : sum(parts) + prior.reduce((n, c) => n + c.bonus, 0));
-    return { timing, choices, parts, outcome, history, total, preview, advance };
+    return { stage: stageName, choices, parts, outcome, history, total, preview, advance };
   }
   return stage("beforeRoll");
 }

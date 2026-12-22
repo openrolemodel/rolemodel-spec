@@ -120,7 +120,7 @@ export function defineWeapons({
     name: "Help from an ally",
     description: "An ally used Help for this roll.",
     protocolRef: protocol(kind),
-    timing: "beforeRoll",
+    stage: "beforeRoll",
     participation: "optional",
     adjustment: ref("rolemodel.context.owner.nimble.help.advantage"),
   }));
@@ -132,7 +132,7 @@ export function defineWeapons({
         id: "fixed",
         name: "Unarmed damage",
         protocolRef: protocol("Unarmed"),
-        timing: "afterOutcome",
+        stage: "afterOutcome",
         participation: "automatic",
         condition: op("equal", ref("rolemodel.context.roll.outcome"), lit("hit")),
         bonus: op("subtract", ref("rolemodel.context.property.onHit"), primary),

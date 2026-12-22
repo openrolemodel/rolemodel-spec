@@ -69,8 +69,15 @@ test("reject ambiguous bindings, invalid references, duplicate YAML and invalid 
   assert.throws(() => compile("  name: A\n  name: B"), /unique/);
   assert.throws(() => compile("  availability: =Typo + 1"), /Unknown reference Typo/);
   assert.throws(
-    () => compile("  trigger: {actionRef: dusk.take, stage: reduce, value: =use.outputs.typo}"),
+    () =>
+      compile(
+        "  contributions:\n    - {id: c, actionRef: dusk.take, stage: reduce, participation: optional, useRef: self, value: =use.outputs.typo}",
+      ),
     /Unknown output/,
+  );
+  assert.throws(
+    () => compile("  trigger: {actionRef: dusk.take, stage: reduce, value: =1}"),
+    /Trigger must be descriptive text/,
   );
   assert.throws(
     () =>

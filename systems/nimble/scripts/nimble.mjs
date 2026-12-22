@@ -815,8 +815,9 @@ export function compileSystem(books) {
     }
     function annotate(feature) {
       if (feature.name === "Stormborn")
-        feature.adjustments = [
+        feature.contributions = [
           {
+            id: "lightningResistance",
             actionRef: "nimble.action.damage",
             name: "Stormborn",
             stage: "resistance",
@@ -872,7 +873,7 @@ export function compileSystem(books) {
       if (feature.name === "Hunter's Mark") {
         const common = {
           protocolRef: "nimble.protocol.attack",
-          timing: "beforeRoll",
+          stage: "beforeRoll",
           participation: "optional",
           group: "nimble.huntersMark",
           description: "Only against your marked quarry.",
@@ -902,7 +903,7 @@ export function compileSystem(books) {
                 id: "sneak",
                 name: feature.name,
                 participation: "automatic",
-                timing: "afterOutcome",
+                stage: "afterOutcome",
                 protocolRef: "nimble.protocol.attack",
                 costs: cost,
                 condition: op(
@@ -917,7 +918,7 @@ export function compileSystem(books) {
                 name: feature.name,
                 description: "Only on a hit against a Distracted target. Choose the new primary die result.",
                 participation: "optional",
-                timing: "afterRoll",
+                stage: "afterRoll",
                 protocolRef: "nimble.protocol.meleeAttack",
                 costs: cost,
                 condition: op("greaterThan", ref("rolemodel.context.roll.primary.result"), lit(1)),

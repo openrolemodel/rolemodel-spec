@@ -26,10 +26,13 @@ capability SpendFuryDice:
   derive:
     Reduction: =STR + DEX
 
-  trigger:
-    actionRef: TakeDamage
-    stage: reduction
-    value: =incomingDamage - use.outputs.damageReduction
+  contributions:
+    - id: reduceDamage
+      actionRef: TakeDamage
+      stage: reduction
+      participation: optional
+      useRef: self
+      value: =incomingDamage - use.outputs.damageReduction
 
   inputs:
     spend:

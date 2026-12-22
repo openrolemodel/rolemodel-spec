@@ -676,7 +676,7 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
       id: "test",
       name: "Choose face",
       protocolRef: "nimble.protocol.attack",
-      timing: "afterRoll",
+      stage: "afterRoll",
       participation: "optional",
       dieOperations: [{ operation: "set", target: "primary", input: true }],
       costs: { "rolemodel.context.owner.nimble.actions.current": { kind: "literal", value: 1 } },
