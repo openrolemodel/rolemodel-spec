@@ -457,15 +457,14 @@ declaration. Core kinds are:
 - `type`, `protocol`, `relationship`, `extension`, `effect`, `event` and `resource`
 - `value`
 - `progression`
-- `option`
 - `choice`
 - `feature`
 - `capability`, `rollRule`, `rollPlan`, `selection`
 
 System concepts such as class, subclass, ancestry, feat, or playbook are
 represented by these core kinds, protocols, properties, categories and tags.
-A class and its subclasses can each be progressions. A simple alternative
-without its own rank can use an option.
+A class and its subclasses can each be progressions. Any matching definition
+(such as a feature, progression, capability, or type) can be selected by a choice.
 
 ### Character creation and presentation
 
@@ -739,8 +738,9 @@ paths inside another definition.
 ### Choices
 
 A choice defines minimum and maximum cardinality plus an option filter. The
-filter may constrain kind, category, and required tags. The selected dependency
-closure only needs to include chosen options.
+filter may constrain kind (`feature`, `progression`, `capability`, `type`, or
+`effect`), category, protocol conformance, and required tags. The selected
+dependency closure only needs to include chosen options.
 
 Eligible options must match the filter and meet their requirements. Choices
 with the same optional `distinctGroup` cannot reuse an option ID across active

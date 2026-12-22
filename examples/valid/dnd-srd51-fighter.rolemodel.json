@@ -490,14 +490,14 @@
               "minimum": 1,
               "maximum": 1,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.wizards.srd51.category.fighterSubclass"
               }
             }
           },
           "org.wizards.srd51.option.champion": {
             "id": "org.wizards.srd51.option.champion",
-            "kind": "option",
+            "kind": "feature",
             "name": "Champion",
             "category": "org.wizards.srd51.category.fighterSubclass",
             "automation": {
@@ -518,14 +518,14 @@
               "minimum": 1,
               "maximum": 1,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.wizards.srd51.category.abilityIncrease"
               }
             }
           },
           "org.wizards.srd51.option.increaseSTR2": {
             "id": "org.wizards.srd51.option.increaseSTR2",
-            "kind": "option",
+            "kind": "feature",
             "name": "Increase Strength by 2",
             "category": "org.wizards.srd51.category.abilityIncrease",
             "automation": {

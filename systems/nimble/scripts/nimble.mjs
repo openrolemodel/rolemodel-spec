@@ -495,7 +495,7 @@ export function compileSystem(books) {
     value(id + ".grants", name + " grants", { hidden: true }, { default: 0 });
     define(
       id + ".learn",
-      "option",
+      "feature",
       name,
       {
         category: languageCategory,
@@ -517,7 +517,7 @@ export function compileSystem(books) {
         choice: {
           minimum: 0,
           maximum: 1,
-          optionFilter: { kind: "option", category: languageCategory },
+          optionFilter: { kind: "feature", category: languageCategory },
           distinctGroup: languageCategory,
         },
       },
@@ -834,13 +834,13 @@ export function compileSystem(books) {
       const trait = classTraits[feature.name];
       if (trait) applyTrait(feature, trait);
       if (
-        feature.kind === "feature" &&
+        !feature.category &&
         ["Forager", "Iron Defense", "Swift Fists", "Rage (2)"].includes(feature.name)
       ) {
         feature.mechanicTypeRef = "nimble.passive";
         return;
       }
-      if (feature.kind === "feature" && feature.name === "Coordinated Strike!") {
+      if (!feature.category && feature.name === "Coordinated Strike!") {
         const order = hero.abilityLists
           .flatMap((list) => list.items)
           .find((item) => item.name === feature.name);
@@ -996,7 +996,7 @@ export function compileSystem(books) {
         const category = key.startsWith("ability")
           ? id + "." + key.slice(0, -1)
           : prefix + "." + key.replace("stat2", "stat");
-        const choice = { minimum: 1, maximum: 1, optionFilter: { kind: "option", category } };
+        const choice = { minimum: 1, maximum: 1, optionFilter: { kind: "feature", category } };
         if (key === "path")
           choice.optionFilter = {
             conformsTo: aliases.Subclass,
@@ -1009,7 +1009,7 @@ export function compileSystem(books) {
           const optionId = key === "path" ? id + "." + slug(name) : category + ".option" + i;
           if (definitions[optionId]) return;
           const detail = hero.abilityLists.flatMap((x) => x.items).find((x) => x.name === name);
-          const option = define(optionId, key === "path" ? "progression" : "option", name, {
+          const option = define(optionId, key === "path" ? "progression" : "feature", name, {
             ...(key === "path" ? {} : { category }),
             mechanics: key.startsWith("stat") ? [bonus(statId(name), lit(1))] : [],
             ...(detail ? { rulesText: detail.description } : {}),

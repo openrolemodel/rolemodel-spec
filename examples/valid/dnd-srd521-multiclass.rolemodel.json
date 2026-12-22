@@ -403,14 +403,14 @@
               "minimum": 1,
               "maximum": 1,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.wizards.srd521.category.fighterSubclass"
               }
             }
           },
           "org.wizards.srd521.option.champion": {
             "id": "org.wizards.srd521.option.champion",
-            "kind": "option",
+            "kind": "feature",
             "name": "Champion",
             "category": "org.wizards.srd521.category.fighterSubclass",
             "automation": {

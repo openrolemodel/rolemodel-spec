@@ -90,6 +90,7 @@ test("reject ambiguous bindings, invalid references, duplicate YAML and invalid 
   assert.throws(() => compileModule(mage, "type dusk.mage:\n  grants: [dusk.missing]"), /dusk.missing/);
   assert.throws(() => compileModule(mage, "type dusk.mage:\n  typo: true"), /Invalid Rolemodel/);
   assert.throws(() => compileModule(mage, "feature dusk.mage: {}"), /change kind/);
+  assert.throws(() => compileDefinitions("option dusk.pick: {}"), /Invalid declaration/);
 });
 
 test("Channel restores a spent slot and disables itself at capacity", () => {

@@ -2210,14 +2210,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level4.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level4.stat.option0": {
                 "id": "nimble.hero.berserker.level4.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2240,7 +2240,7 @@
               },
               "nimble.hero.berserker.level4.stat.option1": {
                 "id": "nimble.hero.berserker.level4.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2283,14 +2283,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level5.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level5.stat.option0": {
                 "id": "nimble.hero.berserker.level5.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2313,7 +2313,7 @@
               },
               "nimble.hero.berserker.level5.stat.option1": {
                 "id": "nimble.hero.berserker.level5.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2356,14 +2356,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level8.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level8.stat.option0": {
                 "id": "nimble.hero.berserker.level8.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2386,7 +2386,7 @@
               },
               "nimble.hero.berserker.level8.stat.option1": {
                 "id": "nimble.hero.berserker.level8.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2429,14 +2429,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level9.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level9.stat.option0": {
                 "id": "nimble.hero.berserker.level9.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2459,7 +2459,7 @@
               },
               "nimble.hero.berserker.level9.stat.option1": {
                 "id": "nimble.hero.berserker.level9.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2502,14 +2502,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level12.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level12.stat.option0": {
                 "id": "nimble.hero.berserker.level12.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2532,7 +2532,7 @@
               },
               "nimble.hero.berserker.level12.stat.option1": {
                 "id": "nimble.hero.berserker.level12.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2575,14 +2575,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level13.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level13.stat.option0": {
                 "id": "nimble.hero.berserker.level13.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2605,7 +2605,7 @@
               },
               "nimble.hero.berserker.level13.stat.option1": {
                 "id": "nimble.hero.berserker.level13.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2648,14 +2648,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level16.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level16.stat.option0": {
                 "id": "nimble.hero.berserker.level16.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2678,7 +2678,7 @@
               },
               "nimble.hero.berserker.level16.stat.option1": {
                 "id": "nimble.hero.berserker.level16.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2721,14 +2721,14 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level17.stat"
                   }
                 }
               },
               "nimble.hero.berserker.level17.stat.option0": {
                 "id": "nimble.hero.berserker.level17.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2751,7 +2751,7 @@
               },
               "nimble.hero.berserker.level17.stat.option1": {
                 "id": "nimble.hero.berserker.level17.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2784,7 +2784,7 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level20.stat"
                   },
                   "distinctGroup": "nimble.hero.berserker.level20.stat"
@@ -2792,7 +2792,7 @@
               },
               "nimble.hero.berserker.level20.stat.option0": {
                 "id": "nimble.hero.berserker.level20.stat.option0",
-                "kind": "option",
+                "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2815,7 +2815,7 @@
               },
               "nimble.hero.berserker.level20.stat.option1": {
                 "id": "nimble.hero.berserker.level20.stat.option1",
-                "kind": "option",
+                "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2838,7 +2838,7 @@
               },
               "nimble.hero.berserker.level20.stat.option2": {
                 "id": "nimble.hero.berserker.level20.stat.option2",
-                "kind": "option",
+                "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2861,7 +2861,7 @@
               },
               "nimble.hero.berserker.level20.stat.option3": {
                 "id": "nimble.hero.berserker.level20.stat.option3",
-                "kind": "option",
+                "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
                 "automation": {
@@ -2894,7 +2894,7 @@
                   "minimum": 1,
                   "maximum": 1,
                   "optionFilter": {
-                    "kind": "option",
+                    "kind": "feature",
                     "category": "nimble.hero.berserker.level20.stat"
                   },
                   "distinctGroup": "nimble.hero.berserker.level20.stat"
@@ -7070,7 +7070,7 @@
       },
       "nimble.language.dwarvish.learn": {
         "id": "nimble.language.dwarvish.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Dwarvish",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7130,7 +7130,7 @@
       },
       "nimble.language.elvish.learn": {
         "id": "nimble.language.elvish.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Elvish",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7190,7 +7190,7 @@
       },
       "nimble.language.goblin.learn": {
         "id": "nimble.language.goblin.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Goblin",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7250,7 +7250,7 @@
       },
       "nimble.language.infernal.learn": {
         "id": "nimble.language.infernal.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Infernal",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7310,7 +7310,7 @@
       },
       "nimble.language.thievescant.learn": {
         "id": "nimble.language.thievescant.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Thieves' Cant",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7370,7 +7370,7 @@
       },
       "nimble.language.celestial.learn": {
         "id": "nimble.language.celestial.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Celestial",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7430,7 +7430,7 @@
       },
       "nimble.language.draconic.learn": {
         "id": "nimble.language.draconic.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Draconic",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7490,7 +7490,7 @@
       },
       "nimble.language.primordial.learn": {
         "id": "nimble.language.primordial.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Primordial",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7550,7 +7550,7 @@
       },
       "nimble.language.deepspeak.learn": {
         "id": "nimble.language.deepspeak.learn",
-        "kind": "option",
+        "kind": "feature",
         "name": "Deep Speak",
         "sourceRef": "nimble.book.core",
         "automation": {
@@ -7607,7 +7607,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7639,7 +7639,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7671,7 +7671,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7703,7 +7703,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7735,7 +7735,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7767,7 +7767,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7799,7 +7799,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7831,7 +7831,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"
@@ -7863,7 +7863,7 @@
           "minimum": 0,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "nimble.language.elective"
           },
           "distinctGroup": "nimble.language.elective"

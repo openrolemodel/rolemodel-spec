@@ -467,14 +467,14 @@
               "minimum": 1,
               "maximum": 1,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.nimble.category.berserkerSubclass"
               }
             }
           },
           "org.nimble.option.berserkerSubclass.mountainheart": {
             "id": "org.nimble.option.berserkerSubclass.mountainheart",
-            "kind": "option",
+            "kind": "feature",
             "name": "Mountainheart",
             "category": "org.nimble.category.berserkerSubclass",
             "automation": {
@@ -621,14 +621,14 @@
               "minimum": 1,
               "maximum": 1,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.nimble.category.statIncrease"
               }
             }
           },
           "org.nimble.option.increaseSTR": {
             "id": "org.nimble.option.increaseSTR",
-            "kind": "option",
+            "kind": "feature",
             "name": "Increase STR",
             "category": "org.nimble.category.statIncrease",
             "automation": {
@@ -659,14 +659,14 @@
               "minimum": 2,
               "maximum": 2,
               "optionFilter": {
-                "kind": "option",
+                "kind": "feature",
                 "category": "org.nimble.category.statIncrease"
               }
             }
           },
           "org.nimble.option.increaseSTR.level20": {
             "id": "org.nimble.option.increaseSTR.level20",
-            "kind": "option",
+            "kind": "feature",
             "name": "Increase STR at level 20",
             "category": "org.nimble.category.statIncrease",
             "automation": {
@@ -688,7 +688,7 @@
           },
           "org.nimble.option.increaseDEX.level20": {
             "id": "org.nimble.option.increaseDEX.level20",
-            "kind": "option",
+            "kind": "feature",
             "name": "Increase DEX at level 20",
             "category": "org.nimble.category.statIncrease",
             "automation": {

@@ -535,7 +535,7 @@ export function sheetView(doc, model, result, live) {
       (d) =>
         !d.presentation?.hidden &&
         !d.mechanicTypeRef &&
-        (d.rulesText || ["feature", "option"].includes(d.kind)),
+        (d.rulesText || d.kind === "feature"),
     );
   const notes = [
     identity.description,

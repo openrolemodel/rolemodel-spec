@@ -32,14 +32,14 @@
       "invalid.choice.one": {
         "id": "invalid.choice.one", "kind": "choice", "name": "Choose one", "sourceRef": "invalid.source.core",
         "automation": { "coverage": "complete" },
-        "choice": { "minimum": 1, "maximum": 1, "optionFilter": { "kind": "option", "category": "invalid.category.option" } }
+        "choice": { "minimum": 1, "maximum": 1, "optionFilter": { "kind": "feature", "category": "invalid.category.option" } }
       },
       "invalid.option.one": {
-        "id": "invalid.option.one", "kind": "option", "name": "One", "category": "invalid.category.option",
+        "id": "invalid.option.one", "kind": "feature", "name": "One", "category": "invalid.category.option",
         "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" }
       },
       "invalid.option.two": {
-        "id": "invalid.option.two", "kind": "option", "name": "Two", "category": "invalid.category.option",
+        "id": "invalid.option.two", "kind": "feature", "name": "Two", "category": "invalid.category.option",
         "sourceRef": "invalid.source.core", "automation": { "coverage": "complete" }
       }
     }

@@ -117,14 +117,14 @@
           "minimum": 1,
           "maximum": 1,
           "optionFilter": {
-            "kind": "option",
+            "kind": "feature",
             "category": "voyage.jobs"
           }
         }
       },
       "voyage.scout": {
         "id": "voyage.scout",
-        "kind": "option",
+        "kind": "feature",
         "name": "Scout",
         "sourceRef": "voyage.source",
         "automation": {
@@ -148,7 +148,7 @@
       },
       "voyage.pilot": {
         "id": "voyage.pilot",
-        "kind": "option",
+        "kind": "feature",
         "name": "Pilot",
         "sourceRef": "voyage.source",
         "automation": {

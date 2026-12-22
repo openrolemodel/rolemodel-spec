@@ -99,7 +99,7 @@
     "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
     "appliesToKind": {
       "type": "string",
-      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"]
+      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"]
     },
     "propertyRefs": {
       "type": "object",
@@ -208,7 +208,7 @@
         "optionFilter": {
           "type": "object",
           "properties": {
-            "kind": { "enum": ["option", "feature", "capability", "type", "effect", "progression"] },
+            "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
             "conformsTo": { "$ref": "#/$defs/identifier" },
             "where": { "$ref": "#/$defs/referenceMap" },
             "category": { "$ref": "#/$defs/identifier" },
@@ -596,7 +596,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/identifier" },
         "aliases": { "$ref": "#/$defs/aliases" },
-        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "option", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"] },
+        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"] },
         "name": { "type": "string", "minLength": 1 },
         "category": { "$ref": "#/$defs/identifier" },
         "sourceRef": { "$ref": "#/$defs/identifier" },
