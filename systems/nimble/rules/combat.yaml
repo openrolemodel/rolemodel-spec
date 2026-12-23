@@ -71,7 +71,10 @@ protocol nimble.protocol.dealsDamage:
 protocol nimble.protocol.unarmed:
   name: Unarmed strike
   appliesTo: capability
-  conformsTo: [nimble.protocol.advantageRoll]
+  conformsTo: [nimble.protocol.advantageRoll, nimble.protocol.dealsDamage]
+  properties:
+    netAdvantage: { type: value, valueType: integer }
+    onHit: { type: value, valueType: integer }
   roll:
     property: damage
     adjustmentProperty: netAdvantage
@@ -133,7 +136,9 @@ event nimble.event.critical:
 
 protocol nimble.protocol.attackRoll:
   name: Attack result
-  conformsTo: [nimble.protocol.advantageRoll]
+  conformsTo: [nimble.protocol.advantageRoll, nimble.protocol.dealsDamage]
+  properties:
+    netAdvantage: { type: value, valueType: integer }
   roll:
     property: damage
     adjustmentProperty: netAdvantage
@@ -464,7 +469,6 @@ capability nimble.weapon.attack:
     bonus: nimble.weapon.melee.bonus
     distance: nimble.weapon.reach
     actionCost: nimble.weapon.melee.actionCost
-  roll: true
 
 capability nimble.weapon.opportunityAttack:
   name: Opportunity Attack
@@ -487,7 +491,6 @@ capability nimble.weapon.opportunityAttack:
     bonus: nimble.weapon.melee.bonus
     distance: nimble.weapon.reach
     actionCost: nimble.weapon.melee.actionCost
-  roll: true
 
 capability nimble.weapon.rangedAttack:
   name: Attack
@@ -508,7 +511,6 @@ capability nimble.weapon.rangedAttack:
     bonus: nimble.weapon.ranged.bonus
     distance: nimble.weapon.range
     actionCost: nimble.weapon.ranged.actionCost
-  roll: true
 
 capability nimble.weapon.throw:
   name: Throw
@@ -529,4 +531,3 @@ capability nimble.weapon.throw:
     bonus: nimble.weapon.ranged.bonus
     distance: nimble.weapon.thrownRange
     actionCost: nimble.weapon.ranged.actionCost
-  roll: true

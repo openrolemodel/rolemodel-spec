@@ -1326,6 +1326,7 @@ test("Contribution check supports protocolRef, outcomes, onOutcome, and inline r
   // Protocol-backed check with outcomes, dynamic properties, and onOutcome emits only on matching outcome.
   define("spell.saveCheck", "protocol", {
     appliesTo: "capability",
+    properties: { dc: { type: "value", valueType: "integer" } },
     roll: {
       groups: ["base"],
       steps: [
@@ -1389,6 +1390,10 @@ test("Roll protocols inherit property, adjustmentProperty, additive onOutcome, a
   define("spell.evC", "event");
   define("spell.base", "protocol", {
     appliesTo: "capability",
+    properties: {
+      die: { type: "value", valueType: "dice" },
+      adj: { type: "value", valueType: "integer" },
+    },
     roll: {
       property: "die",
       adjustmentProperty: "adj",
@@ -1416,6 +1421,7 @@ test("Roll protocols inherit property, adjustmentProperty, additive onOutcome, a
   // Sibling conflict on roll.property reports only roll.conflict, not a cascading capability.roll.
   define("spell.alt", "protocol", {
     appliesTo: "capability",
+    properties: { other: { type: "value", valueType: "dice" } },
     roll: { property: "other" },
   });
   defs["dusk.flare"].conformsTo.push("spell.alt");
@@ -1988,4 +1994,257 @@ test("Success-counting dice pool scopes $property across clashes, supports 0 hit
     .advance();
   assert.equal(missDone.outcome.id, "failure");
   assert.deepEqual(missDone.preview().base.rollContext["rolemodel.context.roll.hits.results"], []);
+});
+
+test("Conforming to a roll protocol automatically makes a capability a roll (static and conferred)", async () => {
+  const { startOperation } = await import("../src/operations.mjs");
+  const { doc, define, defs, owner } = setup();
+  define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.ev", "event");
+  define("spell.autoRoll", "protocol", {
+    appliesTo: "capability",
+    properties: { die: { type: "value", valueType: "dice" } },
+    roll: {
+      property: "die",
+      outcomes: [{ id: "hit", name: "Hit", emits: ["spell.ev"] }],
+    },
+  });
+  // Static conformance without capability.roll.
+  defs["dusk.flare"].conformsTo = ["spell.autoRoll"];
+  defs["dusk.flare"].propertyRefs = { die: "spell.die" };
+  delete defs["dusk.flare"].capability.roll;
+  owner.contributions = [
+    {
+      id: "boost",
+      name: "Boost",
+      actionRef: "dusk.flare",
+      stage: "afterOutcome",
+      participation: "automatic",
+      bonus: literal(2),
+    },
+  ];
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  const staticOp = startOperation(doc, resolve(validate(doc)), "dusk.flare");
+  const staticDone = staticOp.advance({}, { request: () => [4] }).advance().advance();
+  assert.equal(staticDone.total, 6);
+  assert.deepEqual(staticDone.preview().base.events, ["spell.ev"]);
+
+  // Runtime confer of a roll protocol + propertyRefs onto a non-roll capability.
+  define("spell.plainCap", "capability", {
+    capability: { activation: "dusk.invoke" },
+  });
+  owner.mechanics.push(
+    { kind: "grant", definitionRef: "spell.plainCap" },
+    {
+      kind: "confer",
+      protocolRef: "spell.autoRoll",
+      targetRef: "spell.plainCap",
+      propertyRefs: { die: "spell.die" },
+    },
+  );
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  const actor = resolve(validate(doc));
+  assert(actor.capabilities["spell.plainCap"].operation.roll);
+  const conferredOp = startOperation(doc, actor, "spell.plainCap");
+  const conferredDone = conferredOp.advance({}, { request: () => [5] }).advance();
+  assert.equal(conferredDone.total, 5);
+  assert.deepEqual(conferredDone.preview().base.events, ["spell.ev"]);
+});
+
+test("Semantic validation enforces inherited roll conflicts and declared protocol properties", () => {
+  function codes(mutate) {
+    const { doc, define, defs, owner } = setup();
+    define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+    define("spell.marker", "protocol");
+    define("spell.rollProto", "protocol", {
+      appliesTo: "capability",
+      properties: { die: { type: "value", valueType: "dice" } },
+      roll: { property: "die", outcomes: [{ id: "hit", name: "Hit" }] },
+    });
+    mutate({ doc, define, defs, owner });
+    return semanticValidate(doc).errors.map((e) => e.code);
+  }
+
+  // Combining resourceAction or relationshipChange with an inherited roll protocol emits action.kind.
+  assert(
+    codes(({ define }) => {
+      define("spell.resAndRoll", "capability", {
+        conformsTo: ["spell.rollProto"],
+        propertyRefs: { die: "spell.die" },
+        capability: {
+          activation: "dusk.invoke",
+          resourceAction: { resourceRef: "dusk.magic", changes: [] },
+        },
+      });
+    }).includes("action.kind"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.link", "relationship", { relationship: { cardinality: "many" } });
+      define("spell.linkAndRoll", "capability", {
+        conformsTo: ["spell.rollProto"],
+        propertyRefs: { die: "spell.die" },
+        capability: {
+          activation: "dusk.invoke",
+          relationshipChange: { operation: "link", relationshipRef: "spell.link" },
+        },
+      });
+    }).includes("action.kind"),
+  );
+  // useRef targeting an inherited roll capability emits contribution.use.
+  assert(
+    codes(({ defs, owner }) => {
+      defs["dusk.flare"].conformsTo = ["spell.rollProto"];
+      defs["dusk.flare"].propertyRefs = { die: "spell.die" };
+      delete defs["dusk.flare"].capability.roll;
+      owner.contributions = [
+        {
+          id: "badUse",
+          actionRef: "dusk.flare",
+          stage: "afterOutcome",
+          participation: "optional",
+          useRef: "dusk.flare",
+          bonus: literal(1),
+        },
+      ];
+    }).includes("contribution.use"),
+  );
+
+  // protocol.roll.property undeclared or wrong type.
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        roll: { property: "missing", outcomes: [{ id: "ok", name: "OK" }] },
+      });
+    }).includes("property.unknown"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        properties: { die: { type: "value", valueType: "integer" } },
+        roll: { property: "die", outcomes: [{ id: "ok", name: "OK" }] },
+      });
+    }).includes("roll.property"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        properties: { die: { type: "reference", conformsTo: "spell.marker" } },
+        roll: { property: "die", outcomes: [{ id: "ok", name: "OK" }] },
+      });
+    }).includes("roll.property"),
+  );
+
+  // protocol.roll.adjustmentProperty undeclared or wrong type.
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        properties: { die: { type: "value", valueType: "dice" } },
+        roll: { property: "die", adjustmentProperty: "missing", outcomes: [{ id: "ok", name: "OK" }] },
+      });
+    }).includes("property.unknown"),
+  );
+  for (const badType of ["dice", "string"]) {
+    assert(
+      codes(({ define }) => {
+        define("spell.p", "protocol", {
+          appliesTo: "capability",
+          properties: {
+            die: { type: "value", valueType: "dice" },
+            adj: { type: "value", valueType: badType },
+          },
+          roll: { property: "die", adjustmentProperty: "adj", outcomes: [{ id: "ok", name: "OK" }] },
+        });
+      }).includes("roll.property"),
+      badType,
+    );
+  }
+
+  // Undeclared $property.* in protocol.onUse, protocol.roll (steps, bindings, outcomes), and protocolRef contribution.
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        onUse: { costs: { "rolemodel.context.owner.dusk.slots": reference("rolemodel.context.property.missing") } },
+      });
+    }).includes("property.unknown"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        roll: {
+          groups: ["base"],
+          steps: [{ operation: "addDice", group: "base", count: reference("rolemodel.context.property.missing") }],
+        },
+      });
+    }).includes("property.unknown"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        roll: {
+          groups: ["base"],
+          bindings: [{ id: "hits", when: reference("rolemodel.context.property.missing") }],
+        },
+      });
+    }).includes("property.unknown"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        roll: {
+          outcomes: [
+            { id: "hit", name: "Hit", when: reference("rolemodel.context.property.missing") },
+            { id: "miss", name: "Miss" },
+          ],
+        },
+      });
+    }).includes("property.unknown"),
+  );
+  assert(
+    codes(({ define, owner }) => {
+      define("spell.p", "protocol", { appliesTo: "capability" });
+      owner.contributions = [
+        {
+          id: "c",
+          protocolRef: "spell.p",
+          stage: "afterOutcome",
+          participation: "automatic",
+          bonus: reference("rolemodel.context.property.missing"),
+        },
+      ];
+    }).includes("property.unknown"),
+  );
+
+  // Reading a reference property as a value via $property.* emits protocol.property.
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        properties: { tag: { type: "reference", conformsTo: "spell.marker" } },
+        onUse: { availability: reference("rolemodel.context.property.tag") },
+      });
+    }).includes("protocol.property"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.p", "protocol", {
+        appliesTo: "capability",
+        properties: { tag: { type: "reference", conformsTo: "spell.marker" } },
+        roll: {
+          outcomes: [
+            { id: "hit", name: "Hit", when: reference("rolemodel.context.property.tag") },
+            { id: "miss", name: "Miss" },
+          ],
+        },
+      });
+    }).includes("protocol.property"),
+  );
 });

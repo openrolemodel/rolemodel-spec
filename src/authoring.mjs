@@ -337,8 +337,7 @@ function compileCapability(fields, ref, scope, defaultMode) {
     }
   }
   if (emits) cap.emits = emits.map(ref);
-  if (roll === true) cap.roll = {};
-  else if (roll !== undefined) cap.roll = mapping(roll, "roll");
+  if (roll !== undefined) cap.roll = mapping(roll, "roll");
   if (relationshipChange)
     cap.relationshipChange = {
       ...relationshipChange,

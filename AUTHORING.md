@@ -407,9 +407,11 @@ Rolling configuration lives on protocols with `roll:` (`property`,
 `adjustmentProperty`, `groups`, `steps`, `adjustmentInput`, inline
 `bindings`, `outcomes` and additive `onOutcome`) so capabilities compose
 shared mechanics without separate roll-rule, plan or selection definitions.
-Capabilities can override any field inline, omit `label` to default to the
-capability's `name`, attach per-outcome events via `onOutcome`, or write
-`roll: true` when everything is inherited:
+Conforming to a roll protocol automatically makes a capability a roll
+(matching `onUse:` and `rank:`). `roll:` is optional on a capability and only
+needed for inline overrides (such as `label` or `onOutcome`). Protocols
+declare their expected `property` (`dice` or `list`), `adjustmentProperty`
+(`integer`), and any `$property.*` dependencies in `properties:`.
 
 ```yaml
 protocol game.advantageRoll:
@@ -447,7 +449,6 @@ capability game.assess:
   conformsTo: [game.skillCheck]
   dc: game.assess.dc
   check: game.assess.check
-  roll: true
 ```
 
 Steps also support `operation: keep` with optional `condition` for roll-and-keep

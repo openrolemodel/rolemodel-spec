@@ -3,7 +3,7 @@ import { icon, scene } from "./art.mjs";
 import { diceNames, show, rollable } from "./rolls.mjs";
 import { primary, inventory } from "./model.mjs";
 import { inspectPlan } from "../src/advancement.mjs";
-import { resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
+import { hasRollContract, resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
 
 export const esc = (s) =>
   String(s ?? "").replace(
@@ -358,8 +358,8 @@ function mechanics(result, { defs, system }, live, items) {
       }
       const activeProtocols = Object.keys(result.conformances[id] ?? {});
       const rollSources = {};
-      const rollConfig = d.capability.roll
-        ? resolveRollConfig(d.capability.roll, defs, activeProtocols, undefined, rollSources)
+      const rollConfig = hasRollContract(d, defs, activeProtocols)
+        ? resolveRollConfig(d.capability.roll ?? {}, defs, activeProtocols, undefined, rollSources)
         : undefined;
       const adj = rollConfig?.adjustmentProperty;
       const adjProp =

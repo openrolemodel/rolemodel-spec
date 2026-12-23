@@ -1,5 +1,5 @@
 import { flattenDefinitions } from "./semantic.mjs";
-import { protocolsOf, resolveBindingRef, resolveRollConfig } from "./protocols.mjs";
+import { hasRollContract, protocolsOf, resolveBindingRef, resolveRollConfig } from "./protocols.mjs";
 import { availability } from "./capabilities.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { roll, planDice, rollable, requestDice, selectedDice, filterAndBind, updatePart } from "./rolls.mjs";
@@ -31,11 +31,12 @@ function usesOutputs(expr) {
 export function startOperation(doc, actor, id, { situational = 0 } = {}) {
   const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
   const cap = actor.capabilities[id];
-  const spec = defs[id]?.capability?.roll;
-  if (!spec || !cap?.operation?.roll || actor.projected) throw new Error("Unavailable roll");
+  const protocols = Object.keys(actor.conformances[id] ?? {});
+  const spec = defs[id]?.capability?.roll ?? {};
+  if (!hasRollContract(defs[id], defs, protocols) || !cap?.operation?.roll || actor.projected)
+    throw new Error("Unavailable roll");
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
-  const protocols = Object.keys(actor.conformances[id] ?? {});
   const inherited = protocols.filter((p) => defs[p].onUse).map((p) => ({ ...defs[p].onUse, protocol: p }));
   const candidates = [...new Set([...root.active, ...actor.active])].flatMap((source) =>
     (defs[source].contributions ?? [])

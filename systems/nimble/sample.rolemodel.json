@@ -5348,6 +5348,16 @@
           "coverage": "complete"
         },
         "appliesTo": "capability",
+        "properties": {
+          "netAdvantage": {
+            "type": "value",
+            "valueType": "integer"
+          },
+          "onHit": {
+            "type": "value",
+            "valueType": "integer"
+          }
+        },
         "roll": {
           "property": "damage",
           "adjustmentProperty": "netAdvantage",
@@ -5421,7 +5431,8 @@
           }
         ],
         "conformsTo": [
-          "nimble.protocol.advantageRoll"
+          "nimble.protocol.advantageRoll",
+          "nimble.protocol.dealsDamage"
         ]
       },
       "nimble.protocol.advantageRoll": {
@@ -5575,6 +5586,12 @@
         "automation": {
           "coverage": "complete"
         },
+        "properties": {
+          "netAdvantage": {
+            "type": "value",
+            "valueType": "integer"
+          }
+        },
         "roll": {
           "property": "damage",
           "adjustmentProperty": "netAdvantage",
@@ -5651,7 +5668,8 @@
           ]
         },
         "conformsTo": [
-          "nimble.protocol.advantageRoll"
+          "nimble.protocol.advantageRoll",
+          "nimble.protocol.dealsDamage"
         ]
       },
       "nimble.unarmed.stats": {
@@ -6517,8 +6535,7 @@
           "availability": {
             "kind": "reference",
             "valueRef": "nimble.weapon.available"
-          },
-          "roll": {}
+          }
         }
       },
       "nimble.weapon.opportunityAttack": {
@@ -6557,7 +6574,6 @@
               "value": 1
             }
           },
-          "roll": {},
           "trigger": "An adjacent enemy willingly moves away."
         }
       },
@@ -6592,8 +6608,7 @@
               "kind": "literal",
               "value": 1
             }
-          },
-          "roll": {}
+          }
         }
       },
       "nimble.weapon.throw": {
@@ -6627,8 +6642,7 @@
               "kind": "literal",
               "value": 1
             }
-          },
-          "roll": {}
+          }
         }
       },
       "nimble.move.terrain.options": {
@@ -7963,7 +7977,6 @@
               "valueRef": "nimble.assess.skill"
             }
           },
-          "roll": {},
           "trigger": "Choose a purpose and a skill that fits the situation."
         }
       },
@@ -8267,6 +8280,12 @@
         "sourceRef": "nimble.book.gmg",
         "automation": {
           "coverage": "complete"
+        },
+        "properties": {
+          "save": {
+            "type": "value",
+            "valueType": "dice"
+          }
         },
         "roll": {
           "property": "save",

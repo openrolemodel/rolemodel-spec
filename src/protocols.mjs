@@ -139,6 +139,13 @@ export function valueBindings(d, defs) {
   );
 }
 
+export function hasRollContract(d, defs, protocolIds = protocolsOf(d, defs)) {
+  if (!d?.capability) return false;
+  if (d.capability.roll) return true;
+  for (const pid of protocolIds) if (defs[pid]?.roll) return true;
+  return false;
+}
+
 export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict, sources) {
   const seen = new Set();
   const protocols = [];

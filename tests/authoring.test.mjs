@@ -236,6 +236,7 @@ protocol dusk.checkProto:
   properties:
     dc: { type: value, valueType: integer }
     die: { type: value, valueType: dice }
+    limit: { type: value, valueType: integer }
   onUse:
     costs:
       $owner.Slots: =$property.limit
@@ -255,10 +256,10 @@ capability dusk.cast:
   conformsTo: [dusk.checkProto]
   dc: dusk.dc
   die: dusk.die
+  limit: dusk.dc
   availability: =$property.dc > 0 && $characterLevel >= 1 && $attached && Bound && $progressionLevel.dusk.track >= 0
   costs:
     $owner.Slots: =$property.dc
-  roll: true
   contributions:
     - id: boost
       actionRef: dusk.cast
@@ -307,7 +308,7 @@ capability dusk.ward:
   assert.equal(proto.roll.outcomes[0].when.args[1].args[0].valueRef, "property.dc");
 
   const cast = doc.rules.definitions["dusk.cast"];
-  assert.deepEqual(cast.capability.roll, {});
+  assert.equal(cast.capability.roll, undefined);
   assert.equal(cast.capability.costs["rolemodel.context.owner.dusk.slots"].valueRef, "rolemodel.context.property.dc");
   assert.equal(cast.contributions[0].condition.args[0].args[0].valueRef, "rolemodel.context.roll.outcome");
   assert.equal(cast.contributions[0].bonus.args[1].valueRef, "rolemodel.context.roll.primary.result");
@@ -357,19 +358,26 @@ capability dusk.ward:
   assert.equal(cWard.contributions[0].value, "=$operation.value - amount");
   assert.equal(cWard.contributions[1].value, "=$operation.value - $use.outputs.damageReduction");
 
-  // roll: true round-trips cleanly through YAML and JSON documents.
+  // Inherited roll capability round-trips cleanly without capability.roll, and roll: true is rejected.
   const yamlText = stringifyRolemodel(doc, "yaml");
   const roundTripped = parseRolemodel(yamlText, "yaml");
-  assert.deepEqual(roundTripped.rules.definitions["dusk.cast"].capability.roll, {});
-  assert.deepEqual(
-    parseRolemodel(yamlText.replace("roll: {}", "roll: true"), "yaml").rules.definitions["dusk.cast"]
-      .capability.roll,
-    {},
+  assert.equal(roundTripped.rules.definitions["dusk.cast"].capability.roll, undefined);
+  assert.deepEqual(roundTripped.rules.definitions["dusk.cast"].conformsTo, ["dusk.checkProto"]);
+  assert.equal(
+    parseRolemodel(stringifyRolemodel(doc, "json"), "json").rules.definitions["dusk.cast"].capability.roll,
+    undefined,
   );
-  assert.deepEqual(
-    parseRolemodel(stringifyRolemodel(doc, "json"), "json").rules.definitions["dusk.cast"].capability
-      .roll,
-    {},
+  assert.throws(() =>
+    compileModule(
+      mage,
+      `sourceRef: dusk.source\nactivation: dusk.invoke\ncapability dusk.badRoll:\n  roll: true\n`,
+    ),
+  );
+  assert.throws(() =>
+    parseRolemodel(
+      yamlText.replace("  limit: dusk.dc\n", "  limit: dusk.dc\n  roll: true\n"),
+      "yaml",
+    ),
   );
 
   // Invalid $ context references and $ in function-call position fail cleanly.

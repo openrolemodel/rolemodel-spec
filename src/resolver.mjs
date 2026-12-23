@@ -1,4 +1,4 @@
-import { resolveBindingRef, resolveRollConfig, valueBindings } from "./protocols.mjs";
+import { hasRollContract, resolveBindingRef, resolveRollConfig, valueBindings } from "./protocols.mjs";
 import { matches, rankOf, rankSources } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
@@ -544,10 +544,15 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         }
       }
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
-      const spec = d.capability.roll;
-      if (spec && capability.operation) {
+      if (hasRollContract(d, defs, activeProtocols) && capability.operation) {
         const rollSources = {};
-        const rollConfig = resolveRollConfig(spec, defs, activeProtocols, undefined, rollSources);
+        const rollConfig = resolveRollConfig(
+          d.capability.roll ?? {},
+          defs,
+          activeProtocols,
+          undefined,
+          rollSources,
+        );
         const value = rollConfig.property
           ? resolveBindingRef(
               capability.properties,

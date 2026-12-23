@@ -1,6 +1,6 @@
 import { dicePrompt } from "./dice.mjs";
 import { settings, picker, preferred, withDice } from "./rolling.mjs";
-import { resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
+import { hasRollContract, resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
 import { startOperation } from "../src/operations.mjs";
 import { adjustmentHtml, optionsHtml, resultHtml, updateSelection } from "./operations.mjs";
 import { overrideDialog, resourceDialog } from "./resources.mjs";
@@ -392,12 +392,13 @@ function action(
   situational = 0,
 ) {
   const { defs } = model;
-  const spec = defs[key].capability?.roll;
-  const props = result.capabilities[key]?.properties;
   const activeProtocols = Object.keys(result.conformances[key] ?? {});
+  const spec = defs[key].capability?.roll;
+  const isRoll = hasRollContract(defs[key], defs, activeProtocols);
+  const props = result.capabilities[key]?.properties;
   const rollSources = {};
-  const rollConfig = spec
-    ? resolveRollConfig(spec, defs, activeProtocols, undefined, rollSources)
+  const rollConfig = isRoll
+    ? resolveRollConfig(spec ?? {}, defs, activeProtocols, undefined, rollSources)
     : undefined;
   const rollRef = rollConfig?.property
     ? resolveBindingRef(props, defs[key], rollConfig.property, defs, rollSources.property, activeProtocols)?.ref
@@ -412,7 +413,7 @@ function action(
         activeProtocols,
       )?.ref
     : undefined;
-  const stage = spec ? startOperation(doc, result, key, { situational }) : undefined;
+  const stage = isRoll ? startOperation(doc, result, key, { situational }) : undefined;
   const preview = stage?.preview(selected);
   if (!stage && !ready)
     return withDice(
@@ -439,7 +440,7 @@ function action(
     link &&
     defs[key].presentation?.placement === "source" &&
     !proposal.ownerProposal &&
-    !spec &&
+    !isRoll &&
     !proposal.events.length &&
     !Object.keys(proposal.changes).length
   )
@@ -532,7 +533,7 @@ function action(
   const published = Object.values(result.capabilities[key]?.properties ?? {});
   const optionSources = new Set(published.map((p) => defs[p.ref].selectFromRef).filter(Boolean));
   const names = diceNames(defs, actorFor(), result);
-  const inputs = spec ? rollInputs(result, rollRef) : new Set();
+  const inputs = isRoll ? rollInputs(result, rollRef) : new Set();
   const properties = published
     .filter(
       (p) => !optionSources.has(p.ref) && (!inputs.has(p.ref) || p.options?.length > 1 || rollable(p.value)),
@@ -577,11 +578,11 @@ function action(
       protocolDetails(defs, result.conformances, [key]) +
       consequences.join("") +
       (event && !consequences.length ? "<p>No changes to apply.</p>" : ""),
-    consequences.length || spec ? commit : null,
+    consequences.length || isRoll ? commit : null,
     preview?.firstGroup
       ? `Roll ${preview.firstGroup.size}d${preview.firstGroup.faces}`
-      : spec
-        ? esc(spec.label ?? d.name)
+      : isRoll
+        ? esc(spec?.label ?? d.name)
         : "Apply",
     true,
     stage ? method : null,

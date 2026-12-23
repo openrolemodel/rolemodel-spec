@@ -66,7 +66,6 @@ function expandCapability(fields) {
       return { id, ...input };
     });
   }
-  if (fields.roll === true) fields.roll = {};
   nest(fields, "resourceAction");
   nest(fields, "capability");
 }

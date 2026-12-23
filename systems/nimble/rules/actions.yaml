@@ -401,4 +401,3 @@ capability nimble.action.assess:
       priority: 1
       condition: =count(nimble.assess.used.current) < count(nimble.assess.skills)
       value: =nimble.assess.used.current
-  roll: true

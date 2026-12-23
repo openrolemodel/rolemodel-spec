@@ -41,6 +41,8 @@ value nimble.monster.save:
 protocol nimble.protocol.monsterSave:
   name: Monster save
   conformsTo: [nimble.protocol.advantageRoll]
+  properties:
+    save: { type: value, valueType: dice }
   roll:
     property: save
     outcomes:

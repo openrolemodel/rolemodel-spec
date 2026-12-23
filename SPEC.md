@@ -879,12 +879,21 @@ preview without spending. Only commit after the player confirms.
 
 A `protocol` that allows capabilities MAY supply a `roll` object carrying
 reusable roll configuration: `property`, `adjustmentProperty`, `groups`,
-`steps`, `adjustmentInput`, `bindings`, `outcomes` and `onOutcome`. A
-capability's `roll` object inherits that configuration from all protocols it
-conforms to (including via `confer`), and MAY override any field inline.
-`capability.roll.label` is optional and defaults to the capability's `name`.
-Authors MAY write `roll: true` in YAML as shorthand for `roll: {}` when all
-fields are inherited.
+`steps`, `adjustmentInput`, `bindings`, `outcomes` and `onOutcome`. Any
+capability conforming to a protocol with `roll` (statically or via `confer`)
+automatically inherits that roll contract — matching `onUse` and `rank`.
+`capability.roll` is optional and only needed for inline overrides (such as
+`label` or `onOutcome`) or standalone rolls without a roll protocol.
+`capability.roll.label` defaults to the capability's `name`.
+
+On a protocol, `roll.property` (MUST be declared as a `dice` or `list` value),
+`roll.adjustmentProperty` (MUST be declared as an `integer` value), and any
+`rolemodel.context.property.*` referenced in the protocol's own `onUse`, `roll`,
+or protocol-targeted `contributions` (excluding inline `contribution.check`
+expressions, which may read `check.properties`) MUST be declared in
+`properties` on that protocol or an ancestor (`property.unknown`,
+`roll.property`, `protocol.property`). Standalone capabilities without a
+protocol contract remain free to bind roll properties via `propertyRefs`.
 
 Resolution follows the protocol hierarchy:
 

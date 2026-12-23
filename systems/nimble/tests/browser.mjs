@@ -713,7 +713,9 @@ await withPreview(ruleset, async ({ page, url, click, field, screen, attribution
   equipped.rules.definitions["nimble.hero"].contributions = heroContributions;
 
   // An independently rollable property keeps its control.
-  delete equipped.rules.definitions["nimble.weapon.attack"].capability.roll;
+  const attackDef = equipped.rules.definitions["nimble.weapon.attack"];
+  attackDef.conformsTo = attackDef.conformsTo.filter((id) => id !== "nimble.protocol.attackRoll");
+  delete attackDef.capability.roll;
   equipped.document.id = "hero.standalone";
   weapon.links["nimble.heldBy"] = equipped.document.id;
   await page.locator("#import").setInputFiles({

@@ -1,6 +1,7 @@
 import {
   allowedKinds,
   declares,
+  hasRollContract,
   propertySlots,
   protocolsOf,
   resolveBindingRef,
@@ -189,7 +190,13 @@ export function semanticValidate(document) {
   }
 
   const rankGraph = new Map();
-  function checkPropertyRefs(expr, ownerDef, protocolScope, locationId = ownerDef?.id) {
+  function checkPropertyRefs(
+    expr,
+    ownerDef,
+    protocolScope,
+    locationId = ownerDef?.id,
+    { requireDeclared = ownerDef?.kind === "protocol" } = {},
+  ) {
     if (!ownerDef) return;
     for (const ref of expressionReferences(expr)) {
       if (!ref.startsWith("rolemodel.context.property.")) continue;
@@ -205,11 +212,17 @@ export function semanticValidate(document) {
             res.entries.map((e) => e.key).join(" or "),
           { owner: locationId, token: propKey },
         );
-      else if (res.status === "unknown")
+      else if (res.status === "unknown" || (requireDeclared && res.status === "undeclared"))
         error("property.unknown", locationId + " references unknown property " + propKey, {
           owner: locationId,
           token: propKey,
         });
+      else if (res.status === "ok" && res.slot.spec.type !== "value")
+        error(
+          "protocol.property",
+          locationId + " cannot read reference property " + propKey + " as a value",
+          { owner: locationId, token: propKey },
+        );
     }
   }
   function checkReference(id, key, ref, ownerDef, protocolScope) {
@@ -733,7 +746,7 @@ export function semanticValidate(document) {
     }
     const action = d.capability?.resourceAction;
     if (action) {
-      if (d.capability.roll || d.capability.relationshipChange)
+      if (hasRollContract(d, definitions) || d.capability.relationshipChange)
         error("action.kind", id + " cannot combine resource changes with a roll or link");
       checkResource(action.resourceRef);
       for (const rows of [action.inputs, action.stages])
@@ -815,7 +828,11 @@ export function semanticValidate(document) {
           error("roll.binding", id + " references unavailable roll binding " + ref);
       }
     }
-    function checkRollConfig(resolved, local, { requireOutcomes = false, sources = {}, ownerDef = d } = {}) {
+    function checkRollConfig(
+      resolved,
+      local,
+      { requireOutcomes = false, sources = {}, ownerDef = d, requireDeclared = ownerDef?.kind === "protocol" } = {},
+    ) {
       const groups = resolved.groups ?? [];
       if (new Set(groups).size !== groups.length)
         error("roll.groups", id + " requires distinct component groups");
@@ -825,11 +842,11 @@ export function semanticValidate(document) {
       for (const step of local.steps ?? []) {
         check(step.count);
         checkRollRefs(step.count, { mode: "step" });
-        checkPropertyRefs(step.count, ownerDef, stepScope, id);
+        checkPropertyRefs(step.count, ownerDef, stepScope, id, { requireDeclared });
         if (step.condition !== undefined) {
           check(step.condition);
           checkRollRefs(step.condition, { mode: "step" });
-          checkPropertyRefs(step.condition, ownerDef, stepScope, id);
+          checkPropertyRefs(step.condition, ownerDef, stepScope, id, { requireDeclared });
         }
       }
       for (const binding of local.bindings ?? []) {
@@ -842,6 +859,7 @@ export function semanticValidate(document) {
           ownerDef,
           sources.bindings?.[binding.id] ?? (ownerDef?.kind === "protocol" ? ownerDef.id : undefined),
           id,
+          { requireDeclared },
         );
       }
       if (resolved.adjustmentInput && !(resolved.steps?.length))
@@ -855,8 +873,8 @@ export function semanticValidate(document) {
           error("roll.default", id + " requires exactly one unconditional outcome, last");
         check(row.when);
         check(row.draw?.repeatWhile);
-        checkPropertyRefs(row.when, ownerDef, outcomeScope, id);
-        checkPropertyRefs(row.draw?.repeatWhile, ownerDef, outcomeScope, id);
+        checkPropertyRefs(row.when, ownerDef, outcomeScope, id, { requireDeclared });
+        checkPropertyRefs(row.draw?.repeatWhile, ownerDef, outcomeScope, id, { requireDeclared });
         for (const event of row.emits ?? []) checkEmission(event, id);
       }
       for (const row of resolved.outcomes ?? []) {
@@ -905,16 +923,40 @@ export function semanticValidate(document) {
               res.entries.map((e) => e.key).join(" or "),
             { owner: id, token: key },
           );
-        else if (res.status === "unknown")
-          error("property.unknown", id + " references unknown property " + key, { owner: id, token: key });
+        else if (res.status === "unknown" || res.status === "undeclared")
+          error("property.unknown", id + " must declare property " + key + " in properties", {
+            owner: id,
+            token: key,
+          });
+        else if (res.status === "ok") {
+          if (
+            field === "property" &&
+            (res.slot.spec.type !== "value" || !["dice", "list"].includes(res.slot.spec.valueType))
+          )
+            error("roll.property", id + " roll.property " + key + " must be a dice or list value", {
+              owner: id,
+              token: key,
+            });
+          if (
+            field === "adjustmentProperty" &&
+            (res.slot.spec.type !== "value" || res.slot.spec.valueType !== "integer")
+          )
+            error("roll.property", id + " roll.adjustmentProperty " + key + " must be an integer value", {
+              owner: id,
+              token: key,
+            });
+        }
       }
       checkRollConfig(resolved, d.roll, { requireOutcomes: false, sources: rollSources, ownerDef: d });
     }
-    if (d.capability?.roll) {
+    if (hasRollContract(d, definitions)) {
+      if (d.capability.relationshipChange)
+        error("action.kind", id + " cannot combine a relationship change with a roll");
+      const localRoll = d.capability.roll ?? {};
       const conflicted = new Set();
       const rollSources = {};
       const resolved = resolveRollConfig(
-        d.capability.roll,
+        localRoll,
         definitions,
         protocolsOf(d, definitions),
         (field, srcs) => {
@@ -923,7 +965,7 @@ export function semanticValidate(document) {
         },
         rollSources,
       );
-      checkRollConfig(resolved, d.capability.roll, {
+      checkRollConfig(resolved, localRoll, {
         requireOutcomes: true,
         sources: rollSources,
         ownerDef: d,
@@ -969,7 +1011,7 @@ export function semanticValidate(document) {
         if (c.actionRef === c.useRef)
           error("contribution.nested", id + " cannot target itself via useRef");
         const calledDef = requireDefinition(c.useRef, id, "capability");
-        if (calledDef?.capability?.roll || calledDef?.capability?.relationshipChange)
+        if (hasRollContract(calledDef, definitions) || calledDef?.capability?.relationshipChange)
           error("contribution.use", id + " useRef must be a local resource or cost capability");
         called = calledDef?.capability?.resourceAction;
         if (called) {
@@ -1060,12 +1102,12 @@ export function semanticValidate(document) {
           error("contribution.kind", id + " cannot use when or input without value");
         if (!rollStages.has(c.stage))
           error("contribution.stage", id + " requires a roll stage (beforeRoll, afterRoll, afterOutcome)");
-        if (c.actionRef && target && !target.capability?.roll)
+        if (c.actionRef && target && !hasRollContract(target, definitions))
           error("contribution.target", id + " targets " + c.actionRef + " which is not a roll capability");
         let bindingSets = null;
-        if (c.actionRef && target?.capability?.roll) {
+        if (c.actionRef && hasRollContract(target, definitions)) {
           const targetRoll = resolveRollConfig(
-            target.capability.roll,
+            target.capability.roll ?? {},
             definitions,
             protocolsOf(target, definitions),
             () => {},
@@ -1074,13 +1116,15 @@ export function semanticValidate(document) {
         } else if (c.protocolRef) {
           const conforming = Object.values(definitions).filter(
             (def) =>
-              def.kind === "capability" && def.capability?.roll && declares(def, c.protocolRef, definitions),
+              def.kind === "capability" &&
+              hasRollContract(def, definitions) &&
+              declares(def, c.protocolRef, definitions),
           );
           if (conforming.length) {
             bindingSets = conforming.map(
               (def) =>
                 resolveRollConfig(
-                  def.capability.roll,
+                  def.capability.roll ?? {},
                   definitions,
                   protocolsOf(def, definitions),
                   () => {},
@@ -1115,7 +1159,11 @@ export function semanticValidate(document) {
               error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
             checkSources,
           );
-          checkRollConfig(checkRoll, c.check, { requireOutcomes: true, sources: checkSources });
+          checkRollConfig(checkRoll, c.check, {
+            requireOutcomes: true,
+            sources: checkSources,
+            requireDeclared: false,
+          });
           check(c.check.dice);
           check(c.check.modifier);
           check(c.check.adjustment);
