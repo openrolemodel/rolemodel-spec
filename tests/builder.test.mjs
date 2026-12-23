@@ -1,7 +1,7 @@
 import { proposeUse } from "../src/events.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, describe, initializeState, selectOptions } from "../prototype/model.mjs";
+import { start, describe, initializeState, selectOptions } from "../src/model.mjs";
 import { validate } from "../src/library.mjs";
 import { resolve, applyProposal } from "../src/resolver.mjs";
 import rules from "./fixtures/starfarers.rolemodel.json" with { type: "json" };
@@ -48,8 +48,7 @@ test("Without presentation or steps, fields are inferred and calculated values s
   assert(!fields.find((f) => f.kind === "values").refs.includes("voyage.air"));
 });
 
-test("The loaded system defines supported mechanics, labels and group order", async () => {
-  const { sheetView } = await import("../prototype/views.mjs");
+test("The loaded system defines supported mechanics, labels and group order", () => {
   const file = structuredClone(rules);
   const defs = file.rules.definitions;
   const types = (defs["voyage.system"].mechanicTypes = [
@@ -73,11 +72,7 @@ test("The loaded system defines supported mechanics, labels and group order", as
   selectOptions(doc.character.build.advancement.selections, "voyage.job", ["voyage.scout"]);
   const result = resolve(initializeState(doc));
   assert.deepEqual(result.grantedBy["voyage.ping"], ["voyage.scout"]);
-  const render = () => sheetView(doc, describe(doc), result, false);
-  assert.match(render(), /Excursions.*Signals.*On contact.*Supplies/s);
-  assert.doesNotMatch(render(), /data-do="use"/);
   doc.rules.definitions["voyage.system"].mechanicTypes.reverse();
-  assert.match(render(), /Signals.*Excursions/s);
   walk.capability.activation = "voyage.supply";
   assert.throws(() => validate(file), /requires a declared capability/);
   types.push(types[0]);

@@ -690,4 +690,4 @@ rulesets are baked into `app.js`). Players can install rules from:
 - A published site URL (with version picker and SHA-256 integrity check).
 - A direct HTTPS `.rolemodel.json` / `.rolemodel.yaml` URL.
 - A minimal raw GitHub homebrew package (`github.com/owner/repo[/subpath]@<tag-or-sha>` with explicit `files:` — no CI or release site required).
-- A local `.rolemodel.json` / `.rolemodel.yaml` file (or local path when running `prototype/server.mjs`).
+- A local `.rolemodel.json` / `.rolemodel.yaml` file (or local path when running the standalone [Guidepost](https://guidepost.app/) app's local server).

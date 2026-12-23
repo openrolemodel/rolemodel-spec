@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markdown } from "../prototype/markdown.mjs";
+import { markdown } from "../src/markdown.mjs";
 
 test("Renders common Markdown blocks and emphasis", () => {
   assert.equal(

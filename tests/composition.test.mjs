@@ -1776,7 +1776,6 @@ test("Semantic validation reports invalid roll protocol, bindings, targets, and 
 
 test("Roll-and-keep protocol runs keep with step.condition, formats plan, and reselects on die operations", async () => {
   const { startOperation } = await import("../src/operations.mjs");
-  const { adjustmentHtml } = await import("../prototype/operations.mjs");
   const { doc, define, defs, owner } = setup();
   define("spell.pool", "value", { valueType: "dice", default: { kind: "dice", count: 0, faces: 6 } });
   define("spell.rollKeep", "protocol", {
@@ -1860,9 +1859,6 @@ test("Roll-and-keep protocol runs keep with step.condition, formats plan, and re
   validate(doc);
   const actor = resolve(doc);
   const op = startOperation(doc, actor, "dusk.flare", { situational: 3 });
-  const pre = op.preview();
-  const html = adjustmentHtml(pre, null, actor.subject, defs);
-  assert(html.includes("Roll 3d6 · keep the highest"), html);
   const afterRoll = op.advance({}, { request: () => [2, 6, 4] });
   assert.deepEqual(afterRoll.parts[0].rolls, [6]);
   // Apply Slip (sets chosen 6 -> 1) with reselect: true; keep re-runs so 4 becomes kept.
@@ -1872,8 +1868,6 @@ test("Roll-and-keep protocol runs keep with step.condition, formats plan, and re
   assert.equal(afterOutcome.total, 4);
   // 0-dice fallback branch rolls 2d6 keep lowest.
   const zeroOp = startOperation(doc, actor, "dusk.flare", { situational: 0 });
-  const zeroHtml = adjustmentHtml(zeroOp.preview(), null, actor.subject, defs);
-  assert(zeroHtml.includes("Roll 2d6 · keep the lowest"), zeroHtml);
   const zeroDone = zeroOp.advance({}, { request: () => [3, 5] }).advance();
   assert.deepEqual(zeroDone.parts[0].rolls, [3]);
 });

@@ -4,10 +4,17 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { icon } from "../prototype/art.mjs";
-import { markdown } from "../prototype/markdown.mjs";
+import { markdown } from "./markdown.mjs";
 import { stringifyRolemodel } from "./documents.mjs";
 import { compilePackage, readPackageManifest } from "./packages.mjs";
+
+const icons = {
+  logo: '<path d="M24 2 44 13v22L24 46 4 35V13ZM24 2 11 30h26ZM4 13l20 4 20-4M24 46V30M4 35l7-5m26 0 7 5M11 30l13-13 13 13"/>',
+  save: '<path d="M24 5v26m-10-9 10 10 10-10M6 31v9h36v-9"/>',
+};
+function icon(name, size = 24) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="${size < 25 ? 3.5 : 2.4}" stroke-linejoin="round" stroke-linecap="round">${icons[name] ?? icons.logo}</svg>`;
+}
 
 const execFileAsync = promisify(execFile);
 const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

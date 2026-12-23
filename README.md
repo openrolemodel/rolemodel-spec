@@ -187,8 +187,8 @@ recorded choices.
 
 - `npm test` checks schemas, positive and negative fixtures, actual level
   projections, ruleset composition, transitions, mocked HTTP and builder output.
-- `npm run test:browser` uses Playwright with installed Chrome and a temporary
-  loopback port. Set `BROWSER_CHANNEL` for another installed browser channel.
+- Browser SPA and Playwright checks live in the sibling `guidepost` repository
+  ([guidepost.app](https://guidepost.app/)).
 - `npm run test:pkl` requires the Pkl CLI and compares both rendered documents
   with the checked-in examples. To regenerate, run
   `node scripts/pkl-trial.mjs --write`.

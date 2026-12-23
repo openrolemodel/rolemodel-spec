@@ -1,8 +1,8 @@
-import { rankSources } from "../src/progressions.mjs";
-import { recordResources } from "../src/resources.mjs";
-import { flattenDefinitions } from "../src/semantic.mjs";
-import { resolve } from "../src/resolver.mjs";
-import { inspectPlan } from "../src/advancement.mjs";
+import { rankSources } from "./progressions.mjs";
+import { recordResources } from "./resources.mjs";
+import { flattenDefinitions } from "./semantic.mjs";
+import { resolve } from "./resolver.mjs";
+import { inspectPlan } from "./advancement.mjs";
 
 export function describe(doc) {
   const defs = flattenDefinitions(doc.rules.definitions).definitions;
