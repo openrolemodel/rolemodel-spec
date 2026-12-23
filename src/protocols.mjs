@@ -184,17 +184,22 @@ export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict, 
   ]);
   if (bindingIds.size) {
     const merged = [];
+    const bindingSources = {};
     for (const bid of bindingIds) {
       const own = local.bindings?.find((b) => b.id === bid);
       if (own) {
         merged.push(own);
+        bindingSources[bid] = undefined;
         continue;
       }
       const winners = maximal(protocols.filter((p) => p.roll.bindings?.some((b) => b.id === bid)));
-      if (winners.length === 1) merged.push(winners[0].roll.bindings.find((b) => b.id === bid));
-      else if (winners.length > 1) fail("bindings." + bid, winners);
+      if (winners.length === 1) {
+        merged.push(winners[0].roll.bindings.find((b) => b.id === bid));
+        bindingSources[bid] = winners[0].id;
+      } else if (winners.length > 1) fail("bindings." + bid, winners);
     }
     result.bindings = merged;
+    if (sources) sources.bindings = bindingSources;
   }
   return result;
 }

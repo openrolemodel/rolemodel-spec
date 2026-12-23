@@ -281,7 +281,8 @@ function checkSelfOutputs(table) {
             c.check?.modifier,
             c.check?.adjustment,
             ...Object.values(c.check?.properties ?? {}),
-            ...(c.check?.steps ?? []).map((s) => s?.count),
+            ...(c.check?.steps ?? []).flatMap((s) => [s?.count, s?.condition]),
+            ...(c.check?.bindings ?? []).map((b) => b?.when),
             ...(c.check?.outcomes ?? []).flatMap((o) => [o?.when, o?.draw?.repeatWhile]),
             ...Object.values(c.costs ?? {}),
           ])

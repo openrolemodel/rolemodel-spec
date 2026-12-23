@@ -347,9 +347,10 @@
       "type": "object",
       "required": ["operation", "group", "count"],
       "properties": {
-        "operation": { "enum": ["addDice", "drop"] },
+        "operation": { "enum": ["addDice", "drop", "keep"] },
         "group": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
         "count": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "orderBy": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
         "descending": { "type": "boolean" }
       },
@@ -357,7 +358,7 @@
     },
     "rollBinding": {
       "type": "object",
-      "required": ["id", "count"],
+      "required": ["id"],
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
         "name": { "type": "string", "minLength": 1 },
@@ -367,6 +368,7 @@
             "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }]
           }
         },
+        "when": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "orderBy": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
         "descending": { "type": "boolean" },
         "count": { "type": "integer", "minimum": 1, "maximum": 1000 }

@@ -106,12 +106,14 @@ protocol nimble.protocol.advantageRoll:
       - operation: drop
         group: base
         orderBy: result
-        count: =max(0, $roll.adjustment)
+        count: =abs($roll.adjustment)
+        condition: =$roll.adjustment > 0
       - operation: drop
         group: base
         orderBy: result
         descending: true
-        count: =max(0, -$roll.adjustment)
+        count: =abs($roll.adjustment)
+        condition: =$roll.adjustment < 0
     bindings:
       - id: primary
         name: Primary

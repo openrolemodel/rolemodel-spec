@@ -898,27 +898,41 @@ Resolution follows the protocol hierarchy:
 - `onOutcome` merges additively across conforming protocols and local
   overrides, deduplicating emitted events.
 - Each binding carries `id`, optional `name` (defaults to `id`), optional
-  `where`, `orderBy`, `descending` and required `count`. Selectors filter
-  by exact matches in `where`, optionally sort by `orderBy` (preserving
-  input order for ties), and take `count` items. A binding with
-  insufficient matches cannot resolve.
-- `steps` name a `group` and a `count` expression that may read
-  `rolemodel.context.roll.adjustment` as well as character values and bound
-  capability properties. `adjustmentInput` supplies `negative`, `neutral`
-  and `positive` display labels and enables a signed integer offset for this
-  invocation (requiring `steps`; `roll.input`).
+  `where`, optional `when`, `orderBy`, `descending` and optional `count`.
+  Selectors filter by exact matches in `where` and, when supplied, by the
+  boolean `when` expression evaluated per die against
+  `rolemodel.context.item.<field>` (`id`, `position`, `group`, `faces`,
+  `naturalResult`, `result` and `kept`), `rolemodel.context.roll.adjustment`,
+  bound capability properties and character values (unknown `$item.*` fields
+  emit `roll.binding`). They optionally sort by `orderBy` (preserving input
+  order for ties). When `count` is given, take exactly `count` items (a
+  binding with insufficient matches cannot resolve). When `count` is omitted,
+  the binding is variable-size: it matches zero or more dice and exposes
+  `rolemodel.context.roll.<id>.results` only (never single-die fields or
+  `draw.target`).
+- `steps` name a `group`, an `operation` (`addDice`, `drop` or `keep`), a
+  `count` expression, and an optional boolean `condition` expression. Both
+  `count` and `condition` may read `rolemodel.context.roll.adjustment` as well
+  as character values and bound capability properties. `adjustmentInput`
+  supplies `negative`, `neutral` and `positive` display labels and enables a
+  signed integer offset for this invocation (requiring `steps`; `roll.input`).
 - A roll config on a non-protocol emits `roll.definition`; a roll protocol
   whose `appliesTo` excludes `capability` emits `roll.kind`.
 - Semantic validation checks `rolemodel.context.roll.*` references
+  (`roll.binding`), `rolemodel.context.item.*` fields in `binding.when`
   (`roll.binding`), outcome `draw.target` (must match a single-die binding)
   and `dieOperations[].target` (`roll.target`), and `onOutcome` keys
   (`roll.outcome`).
 
-Sum all `addDice` counts into the size of the corresponding batch. Then
-apply `drop` steps in order to kept dice, using the same stable ordering.
-Counts must be nonnegative integers. Held dice retain their stored value
-and are excluded from these steps and bindings. Apply each fixed modifier
-once. The reference host limits the initial pool to 1,000 dice.
+Only steps whose `condition` is omitted or evaluates to true participate. Sum
+all active `addDice` counts into the size of the corresponding batch. Then
+apply active `drop` and `keep` steps in declared order to kept dice, using the
+same stable ordering. `drop` requires at least `count` kept dice; `keep`
+retains up to `count` currently-kept dice (keeping all when `count` meets or
+exceeds the kept count, and keeping none when `count` is zero). Counts must be
+nonnegative integers. Held dice retain their stored value and are excluded from
+these steps and bindings. Apply each fixed modifier once. The reference host
+limits the initial pool to 1,000 dice.
 
 A fresh die has a local ID, group, physical position, faces, naturalResult,
 result and kept flag. Manual faces follow physical order. Digital rolls
@@ -1010,7 +1024,9 @@ Each die operation targets a local binding. `set` and `add` use an integer
 the natural face. `clamp: true` bounds the result to 1 through the die
 size. `reroll` replaces both faces, unless `keep: "playerChoice"` allows
 the player to retain the original. Identity and selection stay fixed by
-default. `reselect: true` repeats dropping and selection. A targetless
+default. `reselect: true` repeats active `drop`/`keep` steps and selection.
+A die operation targeting a variable-size binding with zero matched dice is a
+no-op. A targetless
 `rerollAll` replaces the initial roll using its plan, including pre-roll
 contributions, without charging again or repeating prerequisite checks.
 

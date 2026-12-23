@@ -5463,15 +5463,25 @@
               "orderBy": "result",
               "count": {
                 "kind": "operator",
-                "operator": "max",
+                "operator": "abs",
                 "args": [
-                  {
-                    "kind": "literal",
-                    "value": 0
-                  },
                   {
                     "kind": "reference",
                     "valueRef": "rolemodel.context.roll.adjustment"
+                  }
+                ]
+              },
+              "condition": {
+                "kind": "operator",
+                "operator": "greaterThan",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.adjustment"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": 0
                   }
                 ]
               }
@@ -5483,25 +5493,25 @@
               "descending": true,
               "count": {
                 "kind": "operator",
-                "operator": "max",
+                "operator": "abs",
                 "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.adjustment"
+                  }
+                ]
+              },
+              "condition": {
+                "kind": "operator",
+                "operator": "lessThan",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.adjustment"
+                  },
                   {
                     "kind": "literal",
                     "value": 0
-                  },
-                  {
-                    "kind": "operator",
-                    "operator": "subtract",
-                    "args": [
-                      {
-                        "kind": "literal",
-                        "value": 0
-                      },
-                      {
-                        "kind": "reference",
-                        "valueRef": "rolemodel.context.roll.adjustment"
-                      }
-                    ]
                   }
                 ]
               }

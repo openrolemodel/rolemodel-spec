@@ -382,7 +382,7 @@ test("Weapon actions follow the attached instance, owner and preview", () => {
   const damage = attack().properties.damage.value;
   assert.deepEqual(damage, [{ kind: "dice", faces: 10, count: 1, modifier: -1, label: "Slashing" }]);
   assert.deepEqual(
-    roll(damage, () => 0.99).map(({ dice, drops, group, size, faces, ...summary }) => summary),
+    roll(damage, () => 0.99).map(({ dice, filters, group, size, faces, ...summary }) => summary),
     [{ rolls: [10], total: 9, modifier: -1, label: "Slashing" }],
   );
   assert(!rollable({ ...damage[0], count: 1001 }));

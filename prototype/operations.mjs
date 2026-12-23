@@ -115,12 +115,17 @@ export function adjustmentHtml(preview, baseRef, subject, defs) {
   const dice = group
     ? [
         "Roll " + group.size + "d" + group.faces,
-        ...group.drops
-          .filter((d) => d.n)
-          .map((d) =>
-            d.orderBy === "result"
-              ? "drop the " + (d.n === 1 ? "" : d.n + " ") + (d.descending ? "highest" : "lowest")
-              : "drop " + d.n,
+        ...(group.filters ?? [])
+          .filter((f) => (f.operation === "keep" ? f.n < group.size : f.n > 0))
+          .map((f) =>
+            f.n === 0
+              ? f.operation + " 0"
+              : f.orderBy === "result"
+                ? f.operation +
+                  " the " +
+                  (f.n === 1 ? "" : f.n + " ") +
+                  (f.descending ? "highest" : "lowest")
+                : f.operation + " " + f.n,
           ),
       ].join(" · ")
     : "";

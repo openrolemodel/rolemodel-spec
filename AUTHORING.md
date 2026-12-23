@@ -419,8 +419,8 @@ protocol game.advantageRoll:
     adjustmentInput: { negative: Disadvantage, neutral: Normal, positive: Advantage }
     steps:
       - { operation: addDice, group: base, count: =abs($roll.adjustment) }
-      - { operation: drop, group: base, orderBy: result, count: "=max(0, $roll.adjustment)" }
-      - { operation: drop, group: base, orderBy: result, descending: true, count: "=max(0, -$roll.adjustment)" }
+      - { operation: drop, group: base, orderBy: result, count: =abs($roll.adjustment), condition: =$roll.adjustment > 0 }
+      - { operation: drop, group: base, orderBy: result, descending: true, count: =abs($roll.adjustment), condition: =$roll.adjustment < 0 }
     bindings:
       - { id: primary, name: Primary, where: { group: base, kept: true }, orderBy: position, count: 1 }
 
@@ -448,6 +448,35 @@ capability game.assess:
   dc: game.assess.dc
   check: game.assess.check
   roll: true
+```
+
+Steps also support `operation: keep` with optional `condition` for roll-and-keep
+pools, and bindings can omit `count` and add a `when` predicate (using
+`$item.<field>`) for variable-size success pools:
+
+```yaml
+protocol game.rollAndKeep:
+  appliesTo: capability
+  roll:
+    groups: [pool]
+    steps:
+      - { operation: addDice, group: pool, count: =2, condition: =$roll.adjustment <= 0 }
+      - { operation: keep, group: pool, orderBy: result, count: 1, condition: =$roll.adjustment <= 0 }
+      - { operation: keep, group: pool, orderBy: result, descending: true, count: 1, condition: =$roll.adjustment > 0 }
+    bindings:
+      - { id: chosen, where: { group: pool, kept: true }, orderBy: position, count: 1 }
+
+protocol game.successPool:
+  appliesTo: capability
+  properties:
+    target: { type: value, valueType: integer }
+  roll:
+    groups: [pool]
+    bindings:
+      - { id: hits, when: "=$item.kept && $item.result >= $property.target" }
+    outcomes:
+      - { id: success, name: Success, when: "=count($roll.hits.results) > 0" }
+      - { id: failure, name: Failure }
 ```
 
 ## Formulas

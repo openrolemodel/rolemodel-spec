@@ -767,7 +767,16 @@ export function semanticValidate(document) {
       for (const expr of Object.values(action.outputs ?? {})) check(expr);
     }
     const rollPrefix = "rolemodel.context.roll.";
+    const itemPrefix = "rolemodel.context.item.";
     const singleDieFields = new Set(["result", "naturalResult", "faces", "position", "id"]);
+    const dieFields = new Set(["id", "position", "group", "faces", "naturalResult", "result", "kept"]);
+    function checkDieItemRefs(expr) {
+      for (const ref of expressionReferences(expr)) {
+        if (!ref.startsWith(itemPrefix)) continue;
+        if (!dieFields.has(ref.slice(itemPrefix.length)))
+          error("roll.binding", id + " references unknown die field " + ref);
+      }
+    }
     const bindingSupports = (bindings, bindingId, field) => {
       const b = bindings?.find((row) => row.id === bindingId);
       if (!b) return false;
@@ -779,7 +788,7 @@ export function semanticValidate(document) {
         const tail = ref.slice(rollPrefix.length);
         if (mode === "step") {
           if (tail !== "adjustment")
-            error("roll.binding", id + " step count cannot reference " + ref);
+            error("roll.binding", id + " roll step/binding cannot reference " + ref);
           continue;
         }
         if (mode === "beforeRoll") {
@@ -817,6 +826,23 @@ export function semanticValidate(document) {
         check(step.count);
         checkRollRefs(step.count, { mode: "step" });
         checkPropertyRefs(step.count, ownerDef, stepScope, id);
+        if (step.condition !== undefined) {
+          check(step.condition);
+          checkRollRefs(step.condition, { mode: "step" });
+          checkPropertyRefs(step.condition, ownerDef, stepScope, id);
+        }
+      }
+      for (const binding of local.bindings ?? []) {
+        if (binding.when === undefined) continue;
+        check(binding.when);
+        checkRollRefs(binding.when, { mode: "step" });
+        checkDieItemRefs(binding.when);
+        checkPropertyRefs(
+          binding.when,
+          ownerDef,
+          sources.bindings?.[binding.id] ?? (ownerDef?.kind === "protocol" ? ownerDef.id : undefined),
+          id,
+        );
       }
       if (resolved.adjustmentInput && !(resolved.steps?.length))
         error("roll.input", id + " requires roll steps for situational adjustments");
@@ -979,7 +1005,8 @@ export function semanticValidate(document) {
         c.check?.modifier,
         c.check?.adjustment,
         ...Object.values(c.check?.properties ?? {}),
-        ...(c.check?.steps ?? []).map((s) => s?.count),
+        ...(c.check?.steps ?? []).flatMap((s) => [s?.count, s?.condition]),
+        ...(c.check?.bindings ?? []).map((b) => b?.when),
         ...(c.check?.outcomes ?? []).flatMap((o) => [o?.when, o?.draw?.repeatWhile]),
         ...Object.values(c.costs ?? {}),
       ])
@@ -1079,14 +1106,16 @@ export function semanticValidate(document) {
             p = requireDefinition(c.check.protocolRef, id, "protocol");
             checkProtocolKind(id, c.check.protocolRef, "capability", id + " check protocol");
           }
+          const checkSources = {};
           const checkRoll = resolveRollConfig(
             c.check,
             definitions,
             p ? [c.check.protocolRef, ...protocolsOf(p, definitions)] : [],
             (field, srcs) =>
               error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
+            checkSources,
           );
-          checkRollConfig(checkRoll, c.check, { requireOutcomes: true });
+          checkRollConfig(checkRoll, c.check, { requireOutcomes: true, sources: checkSources });
           check(c.check.dice);
           check(c.check.modifier);
           check(c.check.adjustment);

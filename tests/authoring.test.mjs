@@ -397,6 +397,8 @@ test("checkSelfOutputs rejects $use.outputs.* inside contribution.check fields",
     "dice: =$use.outputs.bad",
     "properties: { dc: =$use.outputs.bad }",
     "groups: [base]\n        steps: [{ operation: addDice, group: base, count: =$use.outputs.bad }]",
+    "groups: [base]\n        steps: [{ operation: addDice, group: base, count: 1, condition: =$use.outputs.bad }]",
+    "groups: [base]\n        bindings: [{ id: hits, when: =$use.outputs.bad }]",
     "outcomes: [{ id: ok, name: OK, when: =$use.outputs.bad }, { id: no, name: No }]",
   ]) {
     const yaml = `
@@ -421,4 +423,69 @@ capability dusk.selfUse:
       (err) => err instanceof CompilationError && err.diagnostics.some((d) => d.code === "contribution.output"),
     );
   }
+});
+
+test("YAML keep, step.condition, and variable-size binding.when compile and round-trip cleanly", () => {
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+value dusk.poolDice:
+  valueType: dice
+  default: { kind: dice, count: 4, faces: 6 }
+value dusk.target:
+  valueType: integer
+  default: 5
+protocol dusk.successPool:
+  appliesTo: capability
+  properties:
+    target: { type: value, valueType: integer }
+  roll:
+    groups: [pool]
+    steps:
+      - operation: addDice
+        group: pool
+        count: 1
+        condition: =$roll.adjustment > 0
+      - operation: keep
+        group: pool
+        orderBy: result
+        descending: true
+        count: 3
+        condition: =$roll.adjustment >= 0
+    bindings:
+      - id: hits
+        when: "=$item.kept && $item.result >= $property.target"
+    outcomes:
+      - id: success
+        name: Success
+        when: "=count($roll.hits.results) > 0"
+      - id: failure
+        name: Failure
+capability dusk.testPool:
+  conformsTo: [dusk.successPool]
+  propertyRefs:
+    pool: dusk.poolDice
+    target: dusk.target
+  roll:
+    property: pool
+`;
+  const doc = compileModule(mage, yaml);
+  const proto = doc.rules.definitions["dusk.successPool"];
+  assert.equal(proto.roll.steps[1].operation, "keep");
+  assert.deepEqual(proto.roll.steps[1].condition, {
+    kind: "operator",
+    operator: "greaterThanOrEqual",
+    args: [
+      { kind: "reference", valueRef: "rolemodel.context.roll.adjustment" },
+      { kind: "literal", value: 0 },
+    ],
+  });
+  assert.equal(proto.roll.bindings[0].count, undefined);
+  assert.equal(proto.roll.bindings[0].when.operator, "and");
+
+  const exported = stringifyRolemodel(doc, "yaml");
+  assert(exported.includes("operation: keep"));
+  assert(exported.includes("$item.kept && $item.result >= $property.target"));
+  assert(exported.includes("count($roll.hits.results) > 0"));
+  assert.deepEqual(parseRolemodel(exported, "yaml"), doc);
 });

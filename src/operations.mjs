@@ -83,7 +83,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
     const values = {};
     for (const binding of bindings ?? []) {
       const selected = selectedDice(parts, binding.id);
-      if (selected.length === 1)
+      if (binding.count === 1 && selected.length === 1)
         for (const key of ["result", "naturalResult", "faces", "position", "id"])
           values[prefix + binding.id + "." + key] = selected[0][key];
       values[prefix + binding.id + ".results"] = selected.map((d) => d.result);
@@ -476,6 +476,18 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
     function advance(selected = {}, random = Math.random) {
       const { entries, required, adjustment, value } = preview(selected);
       if (required) throw new Error("Choose a required option");
+      const rollRead = (key, binding) =>
+        stepReader(
+          adjustment,
+          undefined,
+          reader(
+            undefined,
+            undefined,
+            [],
+            undefined,
+            binding ? ruleSources.bindings?.[binding.id] : ruleSources.steps,
+          ),
+        )(key);
       if (stageName === "beforeRoll") {
         const tested = entries.map((entry) => {
           const check = entry.check;
@@ -527,11 +539,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             random,
             adjustment,
             config(rule, {
-              read: stepReader(
-                adjustment,
-                undefined,
-                reader(parts, outcome, prior, undefined, ruleSources.steps),
-              ),
+              read: rollRead,
             }),
           ),
         );
@@ -547,11 +555,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
               random,
               adjustment,
               config(rule, {
-                read: stepReader(
-                  adjustment,
-                  undefined,
-                  reader(parts, outcome, prior, undefined, ruleSources.steps),
-                ),
+                read: rollRead,
               }),
             );
             changes.push({ name: c.name, before: sum(next), after: sum(fresh) });
@@ -559,7 +563,11 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             continue;
           }
           const targets = selectedDice(next, op.target);
-          if (!targets.length) throw new Error("Missing die selection " + op.target);
+          if (!targets.length) {
+            const binding = rule?.bindings?.find((b) => b.id === op.target);
+            if (!binding || binding.count !== undefined) throw new Error("Missing die selection " + op.target);
+            continue;
+          }
           for (const die of targets) {
             const before = die.result;
             if (op.operation === "reroll") {
@@ -586,7 +594,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             updatePart(next.find((p) => p.dice?.includes(die)));
             changes.push({ name: c.name, before, after: die.result });
           }
-          if (op.reselect) filterAndBind(next, rule.bindings ?? []);
+          if (op.reselect) filterAndBind(next, rule.bindings ?? [], rollRead);
         }
       }
       for (const c of entries.slice(prior.length)) {

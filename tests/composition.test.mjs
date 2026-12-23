@@ -1643,4 +1643,349 @@ test("Semantic validation reports invalid roll protocol, bindings, targets, and 
       defs["dusk.flare"].capability.roll.onOutcome = { hit: { emits: ["spell.watchEv"] } };
     }).includes("event.automatic"),
   );
+  // Unknown die field in binding.when
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.bindings.push({
+        id: "hits",
+        when: reference("rolemodel.context.item.bogus"),
+      });
+    }).includes("roll.binding"),
+  );
+  // Disallowed roll ref in binding.when and step.condition
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.bindings.push({
+        id: "hits",
+        when: reference("rolemodel.context.roll.total"),
+      });
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.steps = [
+        { operation: "addDice", group: "base", count: literal(1), condition: reference("rolemodel.context.roll.total") },
+      ];
+    }).includes("roll.binding"),
+  );
+  // Variable-size binding rejects single-die fields while allowing .results
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.bindings.push({
+        id: "hits",
+        when: {
+          kind: "operator",
+          operator: "greaterThanOrEqual",
+          args: [reference("rolemodel.context.item.result"), literal(4)],
+        },
+      });
+      defs["spell.rp"].roll.outcomes = [
+        { id: "hit", name: "Hit", when: reference("rolemodel.context.roll.hits.result") },
+        { id: "miss", name: "Miss" },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    !codes(({ defs }) => {
+      defs["spell.rp"].roll.bindings.push({
+        id: "hits",
+        when: {
+          kind: "operator",
+          operator: "greaterThanOrEqual",
+          args: [reference("rolemodel.context.item.result"), literal(4)],
+        },
+      });
+      defs["spell.rp"].roll.outcomes = [
+        {
+          id: "hit",
+          name: "Hit",
+          when: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [{ kind: "operator", operator: "count", args: [reference("rolemodel.context.roll.hits.results")] }, literal(0)],
+          },
+        },
+        { id: "miss", name: "Miss" },
+      ];
+    }).includes("roll.binding"),
+  );
+  // Variable-size binding rejected as draw.target
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.bindings.push({
+        id: "hits",
+        when: literal(true),
+      });
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: literal(true), draw: { target: "hits" } },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.target"),
+  );
+  // $use.outputs.* rejected in check.steps[].condition and check.bindings[].when
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "chk",
+          actionRef: "dusk.flare",
+          stage: "beforeRoll",
+          participation: "automatic",
+          check: {
+            dice: literal({ kind: "dice", count: 1, faces: 6 }),
+            groups: ["base"],
+            steps: [
+              {
+                operation: "addDice",
+                group: "base",
+                count: literal(1),
+                condition: reference("rolemodel.context.use.outputs.bad"),
+              },
+            ],
+            outcomes: [{ id: "ok", name: "OK" }],
+          },
+        },
+      ];
+    }).includes("contribution.output"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "chk",
+          actionRef: "dusk.flare",
+          stage: "beforeRoll",
+          participation: "automatic",
+          check: {
+            dice: literal({ kind: "dice", count: 1, faces: 6 }),
+            groups: ["base"],
+            bindings: [{ id: "hits", when: reference("rolemodel.context.use.outputs.bad") }],
+            outcomes: [{ id: "ok", name: "OK" }],
+          },
+        },
+      ];
+    }).includes("contribution.output"),
+  );
+});
+
+test("Roll-and-keep protocol runs keep with step.condition, formats plan, and reselects on die operations", async () => {
+  const { startOperation } = await import("../src/operations.mjs");
+  const { adjustmentHtml } = await import("../prototype/operations.mjs");
+  const { doc, define, defs, owner } = setup();
+  define("spell.pool", "value", { valueType: "dice", default: { kind: "dice", count: 0, faces: 6 } });
+  define("spell.rollKeep", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      groups: ["pool"],
+      adjustmentInput: { negative: "Zero", neutral: "Zero", positive: "Dice" },
+      steps: [
+        {
+          operation: "addDice",
+          group: "pool",
+          count: literal(2),
+          condition: {
+            kind: "operator",
+            operator: "lessThanOrEqual",
+            args: [reference("rolemodel.context.roll.adjustment"), literal(0)],
+          },
+        },
+        {
+          operation: "keep",
+          group: "pool",
+          orderBy: "result",
+          count: literal(1),
+          condition: {
+            kind: "operator",
+            operator: "lessThanOrEqual",
+            args: [reference("rolemodel.context.roll.adjustment"), literal(0)],
+          },
+        },
+        {
+          operation: "addDice",
+          group: "pool",
+          count: reference("rolemodel.context.roll.adjustment"),
+          condition: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [reference("rolemodel.context.roll.adjustment"), literal(0)],
+          },
+        },
+        {
+          operation: "keep",
+          group: "pool",
+          orderBy: "result",
+          descending: true,
+          count: literal(1),
+          condition: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [reference("rolemodel.context.roll.adjustment"), literal(0)],
+          },
+        },
+      ],
+      bindings: [{ id: "chosen", name: "Chosen", where: { group: "pool", kept: true }, orderBy: "position", count: 1 }],
+      outcomes: [
+        {
+          id: "crit",
+          name: "Critical",
+          when: {
+            kind: "operator",
+            operator: "equal",
+            args: [reference("rolemodel.context.roll.chosen.result"), literal(6)],
+          },
+        },
+        { id: "ok", name: "Done" },
+      ],
+    },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.rollKeep"];
+  defs["dusk.flare"].propertyRefs = { pool: "spell.pool" };
+  defs["dusk.flare"].capability.roll = { property: "pool", label: "Attempt" };
+  owner.contributions = [
+    {
+      id: "slip",
+      name: "Slip",
+      actionRef: "dusk.flare",
+      stage: "afterRoll",
+      participation: "optional",
+      dieOperations: [{ operation: "set", target: "chosen", value: literal(1), reselect: true }],
+    },
+  ];
+  validate(doc);
+  const actor = resolve(doc);
+  const op = startOperation(doc, actor, "dusk.flare", { situational: 3 });
+  const pre = op.preview();
+  const html = adjustmentHtml(pre, null, actor.subject, defs);
+  assert(html.includes("Roll 3d6 · keep the highest"), html);
+  const afterRoll = op.advance({}, { request: () => [2, 6, 4] });
+  assert.deepEqual(afterRoll.parts[0].rolls, [6]);
+  // Apply Slip (sets chosen 6 -> 1) with reselect: true; keep re-runs so 4 becomes kept.
+  const afterOutcome = afterRoll.advance({ "dusk.mage/slip": true });
+  assert.deepEqual(afterOutcome.parts[0].rolls, [4]);
+  assert.equal(afterOutcome.outcome.id, "ok");
+  assert.equal(afterOutcome.total, 4);
+  // 0-dice fallback branch rolls 2d6 keep lowest.
+  const zeroOp = startOperation(doc, actor, "dusk.flare", { situational: 0 });
+  const zeroHtml = adjustmentHtml(zeroOp.preview(), null, actor.subject, defs);
+  assert(zeroHtml.includes("Roll 2d6 · keep the lowest"), zeroHtml);
+  const zeroDone = zeroOp.advance({}, { request: () => [3, 5] }).advance();
+  assert.deepEqual(zeroDone.parts[0].rolls, [3]);
+});
+
+test("Success-counting dice pool scopes $property across clashes, supports 0 hits, and skips empty variable dieOperations", async () => {
+  const { startOperation } = await import("../src/operations.mjs");
+  const { doc, define, defs, owner } = setup();
+  define("spell.poolDice", "value", { valueType: "dice", default: { kind: "dice", count: 4, faces: 6 } });
+  define("spell.poolTarget", "value", { valueType: "integer", default: 5 });
+  define("spell.otherTarget", "value", { valueType: "integer", default: 99 });
+  define("spell.bonus", "value", { valueType: "integer", default: 0 });
+  define("spell.extraOnZero", "value", { valueType: "integer", default: 0 });
+  define("spell.successPool", "protocol", {
+    appliesTo: "capability",
+    properties: { target: { type: "value", valueType: "integer" } },
+    roll: {
+      groups: ["pool"],
+      steps: [
+        {
+          operation: "addDice",
+          group: "pool",
+          count: literal(1),
+          condition: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [reference("rolemodel.context.property.target"), literal(4)],
+          },
+        },
+      ],
+      bindings: [
+        {
+          id: "hits",
+          name: "Hit",
+          when: {
+            kind: "operator",
+            operator: "greaterThanOrEqual",
+            args: [reference("rolemodel.context.item.result"), reference("rolemodel.context.property.target")],
+          },
+        },
+        {
+          id: "ones",
+          name: "One",
+          when: {
+            kind: "operator",
+            operator: "equal",
+            args: [reference("rolemodel.context.item.result"), literal(1)],
+          },
+        },
+      ],
+      outcomes: [
+        {
+          id: "success",
+          name: "Success",
+          when: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [
+              { kind: "operator", operator: "count", args: [reference("rolemodel.context.roll.hits.results")] },
+              literal(0),
+            ],
+          },
+        },
+        { id: "failure", name: "Failure" },
+      ],
+    },
+  });
+  define("spell.unrelated", "protocol", {
+    appliesTo: "capability",
+    properties: { target: { type: "value", valueType: "integer" } },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.successPool", "spell.unrelated"];
+  defs["dusk.flare"].propertyRefs = {
+    pool: "spell.poolDice",
+    "spell.successPool.target": "spell.poolTarget",
+    "spell.unrelated.target": "spell.otherTarget",
+  };
+  defs["dusk.flare"].capability.roll = { property: "pool", label: "Pool" };
+  owner.contributions = [
+    {
+      id: "rerollOnes",
+      name: "Reroll ones",
+      actionRef: "dusk.flare",
+      stage: "afterRoll",
+      participation: "optional",
+      dieOperations: [{ operation: "reroll", target: "ones", reselect: true }],
+    },
+    {
+      id: "hitSumBonus",
+      name: "Hit sum",
+      actionRef: "dusk.flare",
+      stage: "afterOutcome",
+      participation: "automatic",
+      bonus: { kind: "operator", operator: "sum", args: [reference("rolemodel.context.roll.hits.results")] },
+    },
+  ];
+  validate(doc);
+  const actor = resolve(doc);
+
+  // Single hit + a 1: step.condition adds 1 die (4 -> 5), rerolling ones turns 1 into 6 (now 2 hits).
+  const oneHitOp = startOperation(doc, actor, "dusk.flare");
+  const afterRoll = oneHitOp.advance({}, { request: () => [1, 2, 3, 4, 5] });
+  assert.equal(afterRoll.parts[0].dice.length, 5);
+  // Single-die field hits.result MUST NOT be exposed on a variable-size binding even when 1 die matches.
+  assert.equal(afterRoll.preview().base.rollContext["rolemodel.context.roll.hits.result"], undefined);
+  assert.deepEqual(afterRoll.preview().base.rollContext["rolemodel.context.roll.hits.results"], [5]);
+  const rerolled = afterRoll.advance({ "dusk.mage/rerollOnes": true }, { request: () => [6] });
+  assert.equal(rerolled.outcome.id, "success");
+  assert.deepEqual(rerolled.preview().base.rollContext["rolemodel.context.roll.hits.results"], [6, 5]);
+  // Total = sum of dice (6+2+3+4+5 = 20) + bonus sum of hits (5+6 = 11) = 31.
+  const finished = rerolled.advance();
+  assert.equal(finished.total, 31);
+
+  // Zero hits and zero ones: rerollOnes is a clean no-op, failure outcome resolves without throwing.
+  const missOp = startOperation(doc, actor, "dusk.flare");
+  const missDone = missOp
+    .advance({}, { request: () => [2, 2, 3, 3, 4] })
+    .advance({ "dusk.mage/rerollOnes": true })
+    .advance();
+  assert.equal(missDone.outcome.id, "failure");
+  assert.deepEqual(missDone.preview().base.rollContext["rolemodel.context.roll.hits.results"], []);
 });

@@ -1,5 +1,15 @@
 import { selectItems } from "./selections.mjs";
-import { evaluate, typed } from "./expressions.mjs";
+import { boolean, evaluate, typed } from "./expressions.mjs";
+
+const itemPrefix = "rolemodel.context.item.";
+const dieFields = new Set(["id", "position", "group", "faces", "naturalResult", "result", "kept"]);
+function stepReader(adjustment, read) {
+  return (key, binding) => {
+    if (key === "rolemodel.context.roll.adjustment") return adjustment;
+    if (read) return read(key, binding);
+    throw new Error("Unknown roll plan input " + key);
+  };
+}
 // A host may supply a batch of physical results or a random source.
 export function requestDice(provider, faces, count = 1, purpose = "roll", label, adjustment = 0) {
   if (
@@ -51,26 +61,27 @@ export function planDice(value, adjustment = 0, config = {}) {
   if (!rollable(value, adjustment)) throw new Error("Unsupported roll");
   const { groups = [], steps = [], read } = config;
   if (adjustment && !steps.length) throw new Error("Missing roll plan for adjustment");
-  const number = (expr) =>
-    typed(
-      "integer",
-      evaluate(expr, (key) => {
-        if (key === "rolemodel.context.roll.adjustment") return adjustment;
-        if (read) return read(key);
-        throw new Error("Unknown roll plan input " + key);
-      }),
-    );
+  const readStep = stepReader(adjustment, read);
+  const number = (expr) => typed("integer", evaluate(expr, readStep));
+  const active = (step) => !step.condition || boolean(evaluate(step.condition, readStep));
   let budget = 1000;
   return [value].flat().map((die, i) => {
     if (die.kind === "rolledDie") return { held: true, total: die.result, label: "d" + die.faces };
     const { count, faces, modifier = 0, label } = die;
     const group = groups[i];
-    const local = steps.filter((step) => step.group === group);
+    const local = steps.filter((step) => step.group === group && active(step));
     const pending = local.map((s) => ({ ...s, n: number(s.count) }));
     if (pending.some((s) => s.n < 0)) throw new Error("Negative roll count");
     const size = pending.reduce((n, s) => (s.operation === "addDice" ? n + s.n : n), count);
     if ((budget -= size) < 0) throw new Error("Roll limit exceeded");
-    return { size, group, faces, modifier, label, drops: pending.filter((s) => s.operation === "drop") };
+    return {
+      size,
+      group,
+      faces,
+      modifier,
+      label,
+      filters: pending.filter((s) => s.operation === "drop" || s.operation === "keep"),
+    };
   });
 }
 export function roll(value, random = Math.random, adjustment = 0, config = {}) {
@@ -92,7 +103,7 @@ export function roll(value, random = Math.random, adjustment = 0, config = {}) {
     }));
     return { ...part, dice };
   });
-  filterAndBind(parts, config.bindings ?? []);
+  filterAndBind(parts, config.bindings ?? [], stepReader(adjustment, config.read));
   return parts;
 }
 
@@ -104,19 +115,31 @@ export function updatePart(part) {
   part.total = part.rolls.reduce((n, x) => n + x, part.modifier);
 }
 
-export function filterAndBind(parts, bindings = []) {
+export function filterAndBind(parts, bindings = [], read) {
   for (const part of parts) {
     if (!part.dice) continue;
     for (const d of part.dice) d.kept = true;
-    for (const s of part.drops) {
-      const dropped = selectItems(part.dice, {
-        where: { kept: true },
-        orderBy: s.orderBy,
-        descending: s.descending,
-        count: s.n,
-      });
-      if (dropped.length !== s.n) throw new Error("Insufficient dice to drop");
-      for (const d of dropped) d.kept = false;
+    for (const s of part.filters ?? []) {
+      if (s.operation === "keep") {
+        const kept = new Set(
+          selectItems(part.dice, {
+            where: { kept: true },
+            orderBy: s.orderBy,
+            descending: s.descending,
+            count: s.n,
+          }),
+        );
+        for (const d of part.dice) if (d.kept && !kept.has(d)) d.kept = false;
+      } else {
+        const dropped = selectItems(part.dice, {
+          where: { kept: true },
+          orderBy: s.orderBy,
+          descending: s.descending,
+          count: s.n,
+        });
+        if (dropped.length !== s.n) throw new Error("Insufficient dice to drop");
+        for (const d of dropped) d.kept = false;
+      }
     }
     updatePart(part);
   }
@@ -125,8 +148,23 @@ export function filterAndBind(parts, bindings = []) {
   for (const d of dice) d.selections = [];
   for (const binding of bindings) {
     const label = binding.name ?? binding.id;
-    const selected = selectItems(dice, binding);
-    if (selected.length !== binding.count) throw new Error("Missing dice for " + label);
+    const predicate = binding.when
+      ? (die) =>
+          boolean(
+            evaluate(binding.when, (key) => {
+              if (key.startsWith(itemPrefix)) {
+                const field = key.slice(itemPrefix.length);
+                if (dieFields.has(field) && Object.hasOwn(die, field)) return die[field];
+                throw new Error("Unknown die field " + field);
+              }
+              if (read) return read(key, binding);
+              throw new Error("Unknown binding input " + key);
+            }),
+          )
+      : undefined;
+    const selected = selectItems(dice, { ...binding, predicate });
+    if (binding.count !== undefined && selected.length !== binding.count)
+      throw new Error("Missing dice for " + label);
     for (const d of selected) d.selections.push({ id: binding.id, name: label });
   }
 }
