@@ -54,131 +54,71 @@ effect nimble.effect.offTurn:
       priority: 10
       value: 1
 
-value nimble.actions.current:
-  name: Actions
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.actions.maximum:
-  name: Maximum actions
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.actions.dying:
-  name: Actions while dying
-  valueType: integer
-  default: 1
-  presentation: { hidden: true }
 resource nimble.actions:
   name: Actions
   mechanicTypeRef: nimble.pool
   presentation: { order: -2, shortName: Action }
-  resource:
-    currentValueRef: nimble.actions.current
-    maximumValueRef: nimble.actions.maximum
-    initial: maximum
-    display: primary
-  on:
-    - { eventRef: nimble.event.turnEnd, resourceRef: nimble.actions }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.actions }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.actions }
-    - { eventRef: nimble.event.encounterEnd, resourceRef: nimble.actions }
+  initial: maximum
+  display: primary
+  resetsOn: [nimble.event.turnEnd, nimble.event.encounter, nimble.event.safeRest, nimble.event.encounterEnd]
+  definitions:
+    value Maximum:
+      name: Maximum actions
+      valueType: integer
+      presentation: { hidden: true }
+    value Dying:
+      name: Actions while dying
+      valueType: integer
+      default: 1
+      presentation: { hidden: true }
 
-value nimble.attacks.current:
-  name: Attacks this turn
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.attacks:
   name: Attacks this turn
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.attacks.current
-    initial: empty
-    display: hidden
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.attacks }
-    - { eventRef: nimble.event.turnEnd, resourceRef: nimble.attacks }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.attacks }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.attacks }
-    - { eventRef: nimble.event.encounterEnd, resourceRef: nimble.attacks }
+  initial: empty
+  display: hidden
+  resetsOn: [nimble.event.turn, nimble.event.turnEnd, nimble.event.encounter, nimble.event.safeRest, nimble.event.encounterEnd]
 
-value nimble.opportunity.current:
-  name: Opportunity Attack uses
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.opportunity.maximum:
-  name: Maximum Opportunity Attacks
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.opportunity:
   name: Opportunity Attack uses
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.opportunity.current
-    maximumValueRef: nimble.opportunity.maximum
-    initial: maximum
-    display: inline
-  on:
-    - { eventRef: nimble.event.turnEnd, resourceRef: nimble.opportunity }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.opportunity }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.opportunity }
-    - { eventRef: nimble.event.encounterEnd, resourceRef: nimble.opportunity }
+  initial: maximum
+  display: inline
+  resetsOn: [nimble.event.turnEnd, nimble.event.encounter, nimble.event.safeRest, nimble.event.encounterEnd]
+  definitions:
+    value Maximum:
+      name: Maximum Opportunity Attacks
+      valueType: integer
+      presentation: { hidden: true }
 
-value nimble.hp.current:
-  name: Hit points
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hp.maximum:
-  name: Maximum HP
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.hp:
   name: Hit points
   mechanicTypeRef: nimble.pool
   presentation: { shortName: HP, order: -1 }
-  resource:
-    currentValueRef: nimble.hp.current
-    maximumValueRef: nimble.hp.maximum
-    initial: maximum
-    display: primary
-  on:
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hp }
+  initial: maximum
+  display: primary
+  resetsOn: [nimble.event.safeRest]
+  definitions:
+    value Maximum:
+      name: Maximum HP
+      valueType: integer
+      presentation: { hidden: true }
 
-value nimble.hitDice.current:
-  name: Hit Dice
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hitDice.maximum:
-  name: Maximum Hit Dice
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.hitDice:
   name: Hit Dice
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.hitDice.current
-    maximumValueRef: nimble.hitDice.maximum
-    initial: maximum
-    display: primary
-  on:
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hitDice }
+  initial: maximum
+  display: primary
+  resetsOn: [nimble.event.safeRest]
 
-value nimble.wounds.current:
-  name: Wounds
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.wounds.maximum:
-  name: Maximum Wounds
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.wounds:
   name: Wounds
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.wounds.current
-    maximumValueRef: nimble.wounds.maximum
-    initial: empty
-    display: primary
+  initial: empty
+  maximum: true
+  display: primary
   on:
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.wounds, amount: -1 }
+    - { eventRef: nimble.event.safeRest, resourceRef: self, amount: -1 }
 
 value nimble.speed:
   name: Speed

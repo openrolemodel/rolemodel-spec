@@ -2,16 +2,17 @@
 sourceRef: nimble.book.core
 activation: nimble.activation.action
 
-value nimble.move.terrain.options:
-  name: Terrain options
-  valueType: list
-  default: [Normal, Difficult or climbing]
-  presentation: { hidden: true }
 value nimble.move.terrain:
   name: Terrain
   valueType: enum
-  selectFromRef: nimble.move.terrain.options
+  selectFromRef: Options
   presentation: { hidden: true }
+  definitions:
+    value Options:
+      name: Terrain options
+      valueType: list
+      default: [Normal, Difficult or climbing]
+      presentation: { hidden: true }
 value nimble.move.distance:
   name: Spaces
   valueType: number
@@ -27,37 +28,23 @@ capability nimble.action.move:
   derive:
     nimble.move.distance: '=if(nimble.move.terrain == "Normal", nimble.speed, nimble.speed / 2)'
 
-value nimble.action.free.uses.current:
-  name: Free Action uses
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.action.free.uses.maximum:
-  name: Maximum Free Action uses
-  valueType: integer
-  presentation: { hidden: true }
-resource nimble.action.free.uses:
-  name: Free Action uses
-  mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.action.free.uses.current
-    maximumValueRef: nimble.action.free.uses.maximum
-    initial: maximum
-    capacityPolicy: spent
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.action.free.uses }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.action.free.uses }
-  derive:
-    nimble.action.free.uses.maximum: 1
-
 capability nimble.action.free:
   name: Free Action
   activation: nimble.activation.freeAction
   trigger: Perform one simple task on your turn.
   rulesText: For example, open an unlocked door, shout a short phrase, drop an item or end concentration.
-  grants: [nimble.action.free.uses]
+  grants: [Uses]
   costs:
-    nimble.action.free.uses.current: 1
+    Uses.Current: 1
+  definitions:
+    resource Uses:
+      name: Free Action uses
+      mechanicTypeRef: nimble.pool
+      initial: maximum
+      maximum: 1
+      capacityPolicy: spent
+      display: inline
+      resetsOn: [nimble.event.turn, nimble.event.encounter]
 
 # Core Rules p. 33. Worn armor can replace the unarmored base and add a proficiency cost.
 value nimble.armor.base:
@@ -268,16 +255,17 @@ value nimble.assess.check:
   name: Skill check
   valueType: list
   presentation: { hidden: true }
-value nimble.assess.intent.options:
-  name: Purpose options
-  valueType: list
-  default: [Ask a Question, Create an Opening, Anticipate Danger]
-  presentation: { hidden: true }
 value nimble.assess.intent:
   name: Purpose
   valueType: enum
-  selectFromRef: nimble.assess.intent.options
+  selectFromRef: Options
   presentation: { hidden: true }
+  definitions:
+    value Options:
+      name: Purpose options
+      valueType: list
+      default: [Ask a Question, Create an Opening, Anticipate Danger]
+      presentation: { hidden: true }
 value nimble.assess.effect:
   name: On success
   valueType: enum
@@ -287,30 +275,23 @@ value nimble.assess.skills:
   valueType: list
   default: [Might, Finesse, Stealth, Arcana, Examination, Lore, Influence, Insight, Naturecraft, Perception]
   presentation: { hidden: true }
-value nimble.assess.skill.options:
-  name: Skill options
-  valueType: list
-  presentation: { hidden: true }
 value nimble.assess.skill:
   name: Skill
   valueType: enum
-  selectFromRef: nimble.assess.skill.options
+  selectFromRef: Options
   presentation: { hidden: true }
-value nimble.assess.used.current:
-  name: Assess skills used
-  valueType: set
-  presentation: { hidden: true }
+  definitions:
+    value Options:
+      name: Skill options
+      valueType: list
+      presentation: { hidden: true }
 resource nimble.assess.used:
   name: Assess skills used
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.assess.used.current
-    initial: empty
-    display: hidden
-  on:
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.assess.used }
-    - { eventRef: nimble.event.encounterEnd, resourceRef: nimble.assess.used }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.assess.used }
+  valueType: set
+  initial: empty
+  display: hidden
+  resetsOn: [nimble.event.encounter, nimble.event.encounterEnd, nimble.event.safeRest]
 
 capability nimble.action.assess:
   name: Assess

@@ -9,6 +9,16 @@ import { flattenDefinitions } from "./semantic.mjs";
 import { mergeAliases, validate } from "./library.mjs";
 
 const kinds = new Set([...schema.$defs.definition.properties.kind.enum, "equipment"]);
+const resourceKeys = [
+  "initial",
+  "currentValueRef",
+  "maximumValueRef",
+  "display",
+  "capacityPolicy",
+  "dice",
+  "valueType",
+  "maximum",
+];
 const qualified = new RegExp(expressionSchema.$defs.identifier.pattern);
 const local = /^[A-Za-z][A-Za-z0-9_]*$/;
 const operation = "rolemodel.context.operation.";
@@ -86,6 +96,42 @@ function readSource(source, options) {
   }
   register(rows, tree);
   if (!declarations.length) throw new Error("Expected at least one declaration");
+  for (const { id, body } of [...declarations]) {
+    if (
+      result[id].kind !== "resource" ||
+      Object.hasOwn(body, "resource") ||
+      (body.initial === undefined && body.currentValueRef === undefined)
+    )
+      continue;
+    const addChild = (childName, childBody) => {
+      const cid = childId(id, childName);
+      if (Object.hasOwn(result, cid) || Object.hasOwn(definitions, cid)) return;
+      result[cid] = (result[id].definitions ??= {})[cid] = {
+        id: cid,
+        kind: "value",
+        name: childBody.name,
+      };
+      declarations.push({ key: "value " + childName, body: childBody, id: cid, parent: id });
+    };
+    const originField = body.sourceRef !== undefined ? { sourceRef: body.sourceRef } : {};
+    if (body.currentValueRef === undefined)
+      addChild("Current", {
+        name: result[id].name,
+        valueType: body.valueType ?? (body.dice ? "list" : "integer"),
+        presentation: { hidden: true },
+        ...originField,
+      });
+    if (
+      body.maximumValueRef === undefined &&
+      (body.initial === "maximum" || (body.maximum !== undefined && body.maximum !== false))
+    )
+      addChild("Maximum", {
+        name: "Maximum " + result[id].name,
+        valueType: "integer",
+        presentation: { hidden: true },
+        ...originField,
+      });
+  }
   const scope = { ...definitions, ...result };
   const known = new Set(Object.keys(scope));
   const lexical = new Map();
@@ -195,7 +241,78 @@ function readSource(source, options) {
         Object.assign(definition, metadata);
         capability = cap;
       } else {
-        Object.assign(definition, base, fields, { name }, origin && { sourceRef: ref(origin) });
+        if (Object.hasOwn(fields, "resetsOn")) {
+          if (kind !== "resource") throw new Error("resetsOn is only valid on resource declarations");
+          const resetsOn = fields.resetsOn;
+          delete fields.resetsOn;
+          if (!Array.isArray(resetsOn)) throw new Error("Expected a resetsOn list");
+          const on = [...(base?.on ?? []), ...(fields.on ?? [])];
+          for (const ev of resetsOn) {
+            const eventRef = ref(ev);
+            if (
+              !on.some(
+                (r) =>
+                  r.eventRef === eventRef &&
+                  (r.resourceRef === id || r.resourceRef === "self") &&
+                  Object.keys(r).length === 2,
+              )
+            )
+              on.push({ eventRef, resourceRef: id });
+          }
+          fields.on = on;
+        }
+        if (kind === "resource" && resourceKeys.some((k) => Object.hasOwn(fields, k))) {
+          if (Object.hasOwn(fields, "resource"))
+            throw new Error("Specify resource fields either inline or under resource");
+          const {
+            initial,
+            currentValueRef,
+            maximumValueRef,
+            display,
+            capacityPolicy,
+            dice,
+            valueType,
+            maximum,
+            ...restFields
+          } = fields;
+          if (initial === undefined) throw new Error("Specify initial for resource " + id);
+          if (valueType !== undefined && currentValueRef !== undefined)
+            throw new Error("Cannot combine valueType with explicit currentValueRef on " + id);
+          if (maximum === false && initial === "maximum")
+            throw new Error("Resource " + id + " with initial maximum requires a maximum value");
+          const currentRef = currentValueRef ? ref(currentValueRef) : childId(id, "Current");
+          const maxChild = childId(id, "Maximum");
+          const hasMax = Boolean(
+            maximumValueRef ||
+              initial === "maximum" ||
+              (maximum !== undefined && maximum !== false) ||
+              Object.hasOwn(result, maxChild) ||
+              Object.hasOwn(definitions, maxChild),
+          );
+          const maxRef = maximumValueRef ? ref(maximumValueRef) : hasMax ? maxChild : undefined;
+          const resourceObj = {
+            currentValueRef: currentRef,
+            ...(maxRef && { maximumValueRef: maxRef }),
+            initial,
+            ...(capacityPolicy !== undefined && { capacityPolicy }),
+            ...(display !== undefined && { display }),
+          };
+          if (dice !== undefined) {
+            const diceSpec = mapping(dice, "dice");
+            resourceObj.dice = {
+              facesRef: ref(diceSpec.facesRef),
+              ...(diceSpec.minimumRef !== undefined && { minimumRef: ref(diceSpec.minimumRef) }),
+            };
+          }
+          if (maximum !== undefined && typeof maximum !== "boolean") {
+            if (mechanics.some((m) => m.kind === "derive" && m.valueRef === maxRef))
+              throw new Error("Duplicate derivation " + maxRef);
+            mechanics.push({ kind: "derive", valueRef: maxRef, expression: formula(maximum) });
+          }
+          Object.assign(definition, base, restFields, { name, resource: resourceObj }, origin && { sourceRef: ref(origin) });
+        } else {
+          Object.assign(definition, base, fields, { name }, origin && { sourceRef: ref(origin) });
+        }
       }
       if (propertyRefs) {
         const expandedRefs = {};

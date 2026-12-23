@@ -297,19 +297,21 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
         (key === "property" || key === "adjustmentProperty")) ||
         (schema.properties?.kind?.const === "modify" && key === "property") ||
         (schema.properties?.key && schema.properties?.equals && key === "key"));
-    const mapped =
-      schema === rules.$defs.contributions.items && key === "useRef"
-        ? encode
-          ? item === innerSelfId
-            ? "self"
-            : bindings.shorten(item)
-          : item === "self"
-            ? (innerSelfId ??
-              (() => {
-                throw new Error("Cannot resolve self useRef at " + path + ".useRef");
-              })())
-            : bindings.expand(item)
-        : isPropertyField
+    const isSelfRef =
+      (schema === rules.$defs.contributions.items && key === "useRef") ||
+      (schema === rules.$defs.response && key === "resourceRef");
+    const mapped = isSelfRef
+      ? encode
+        ? item === innerSelfId
+          ? "self"
+          : bindings.shorten(item)
+        : item === "self"
+          ? (innerSelfId ??
+            (() => {
+              throw new Error("Cannot resolve self " + key + " at " + path + "." + key);
+            })())
+          : bindings.expand(item)
+      : isPropertyField
           ? mapPropertyKey(item)
           : schema === rules.$defs.capability && key === "activation"
             ? reference(item)

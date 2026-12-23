@@ -61,42 +61,16 @@ capability nimble.monster.retryAttack:
   propertyRefs: { save: nimble.monster.save }
   roll: { label: Retry save }
 
-value nimble.monster.movement.current:
-  name: Movement
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.monster.movement.maximum:
-  name: Maximum movement
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.monster.movement:
   name: Movement
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.monster.movement.current
-    maximumValueRef: nimble.monster.movement.maximum
-    initial: maximum
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.monster.movement }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.monster.movement }
+  initial: maximum
+  display: inline
+  resetsOn: [nimble.event.turn, nimble.event.encounter]
 
-value nimble.monster.attack.current:
-  name: Attack
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.monster.attack.maximum:
-  name: Maximum attack
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.monster.attack:
   name: Attack
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.monster.attack.current
-    maximumValueRef: nimble.monster.attack.maximum
-    initial: maximum
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.monster.attack }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.monster.attack }
+  initial: maximum
+  display: inline
+  resetsOn: [nimble.event.turn, nimble.event.encounter]

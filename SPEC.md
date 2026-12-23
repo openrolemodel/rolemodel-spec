@@ -1174,6 +1174,8 @@ into a resource action or roll, declare a `contributions` entry specifying
 `useRef` to invoke a local or owner resource or cost capability in the same
 transaction. On the capability itself, JSON and YAML accept `useRef: "self"`,
 which expands to the enclosing definition's ID and compacts back to `self`.
+Similarly, `on[].resourceRef` accepts `"self"` to refer to the enclosing
+definition's ID in both JSON and YAML.
 Self-targeting `useRef` contributions are omitted from available choices
 when the enclosing capability is unavailable; external `useRef`
 contributions remain visible as unavailable.

@@ -1,7 +1,7 @@
 # Hand-authored class feature mechanics for the full Nimble catalogue.
 sourceRef: nimble.book.heroes
 
-feature nimble.hero.berserker.abilitysavagearsenal.option9:
+feature nimble.hero.berserker.abilitysavagearsenal.unstoppableForce:
   modify:
     - targetValueRef: nimble.dying.reduction
       phase: add
@@ -9,7 +9,7 @@ feature nimble.hero.berserker.abilitysavagearsenal.option9:
       priority: 10
       value: =nimble.raging
 
-feature nimble.hero.stormshifter.level8.feature2:
+feature nimble.hero.stormshifter.level8.stormborn:
   contributions:
     - id: lightningResistance
       actionRef: nimble.action.damage
@@ -19,12 +19,8 @@ feature nimble.hero.stormshifter.level8.feature2:
       when: '=$item.type == "Lightning"'
       value: =floor($operation.value / 2)
 
-capability nimble.hero.hunter.level1.feature0.use:
-  name: Hunter's Mark
-  activation: nimble.activation.action
-  automation: { coverage: partial }
-feature nimble.hero.hunter.level1.feature0:
-  grants: [nimble.hero.hunter.level1.feature0.use]
+feature nimble.hero.hunter.level1.huntersMark:
+  grants: [Use]
   contributions:
     - id: advantage
       name: Hunter’s Mark · Advantage
@@ -42,45 +38,27 @@ feature nimble.hero.hunter.level1.feature0:
       group: nimble.huntersMark
       description: Only against your marked quarry.
       bonus: =$characterLevel
+  definitions:
+    capability Use:
+      name: Hunter's Mark
+      activation: nimble.activation.action
+      automation: { coverage: partial }
 
-capability nimble.hero.oathsworn.level1.feature0.use:
-  name: Radiant Judgment
-  activation: nimble.activation.triggered
-  trigger: When attacked with no Judgment Dice
-  automation: { coverage: partial }
-feature nimble.hero.oathsworn.level1.feature0:
-  grants: [nimble.hero.oathsworn.level1.feature0.use]
+feature nimble.hero.oathsworn.level1.radiantJudgment:
+  grants: [Use]
+  definitions:
+    capability Use:
+      name: Radiant Judgment
+      activation: nimble.activation.triggered
+      trigger: When attacked with no Judgment Dice
+      automation: { coverage: partial }
 
-feature nimble.hero.commander.vanguard.level11.feature0:
+feature nimble.hero.commander.vanguard.level11.surveyTheBattlefield:
   on:
     - { eventRef: nimble.event.initiative, resourceRef: nimble.hero.commander.order.strike.reserve, amount: 1 }
 
-value nimble.hero.thecheat.level1.feature0.uses.current:
-  sourceRef: nimble.book.core
-  name: Sneak Attack uses
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.thecheat.level1.feature0.uses.maximum:
-  sourceRef: nimble.book.core
-  name: Maximum Sneak Attack uses
-  valueType: integer
-  presentation: { hidden: true }
-resource nimble.hero.thecheat.level1.feature0.uses:
-  name: Sneak Attack uses
-  mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.hero.thecheat.level1.feature0.uses.current
-    maximumValueRef: nimble.hero.thecheat.level1.feature0.uses.maximum
-    initial: maximum
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hero.thecheat.level1.feature0.uses }
-feature nimble.hero.thecheat.level1.feature0:
-  grants: [nimble.hero.thecheat.level1.feature0.uses]
-  derive:
-    nimble.hero.thecheat.level1.feature0.uses.maximum: 1
+feature nimble.hero.thecheat.level1.sneakAttack:
+  grants: [Uses]
   contributions:
     - id: sneak
       name: Sneak Attack
@@ -88,36 +66,21 @@ feature nimble.hero.thecheat.level1.feature0:
       stage: afterOutcome
       protocolRef: nimble.protocol.attack
       costs:
-        $owner.nimble.hero.thecheat.level1.feature0.uses.current: 1
-      condition: '=$roll.outcome == "critical" && $owner.nimble.hero.thecheat.level1.feature0.uses.current > 0'
+        $owner.Uses.Current: 1
+      condition: '=$roll.outcome == "critical" && $owner.Uses.Current > 0'
       extraDice: '=1d6["Sneak Attack"]'
+  definitions:
+    resource Uses:
+      sourceRef: nimble.book.core
+      name: Sneak Attack uses
+      mechanicTypeRef: nimble.pool
+      initial: maximum
+      maximum: 1
+      display: inline
+      resetsOn: [nimble.event.turn, nimble.event.encounter, nimble.event.safeRest]
 
-value nimble.hero.thecheat.level1.feature1.uses.current:
-  sourceRef: nimble.book.core
-  name: Vicious Opportunist uses
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.thecheat.level1.feature1.uses.maximum:
-  sourceRef: nimble.book.core
-  name: Maximum Vicious Opportunist uses
-  valueType: integer
-  presentation: { hidden: true }
-resource nimble.hero.thecheat.level1.feature1.uses:
-  name: Vicious Opportunist uses
-  mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.hero.thecheat.level1.feature1.uses.current
-    maximumValueRef: nimble.hero.thecheat.level1.feature1.uses.maximum
-    initial: maximum
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
-    - { eventRef: nimble.event.encounter, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.hero.thecheat.level1.feature1.uses }
-feature nimble.hero.thecheat.level1.feature1:
-  grants: [nimble.hero.thecheat.level1.feature1.uses]
-  derive:
-    nimble.hero.thecheat.level1.feature1.uses.maximum: 1
+feature nimble.hero.thecheat.level1.viciousOpportunist:
+  grants: [Uses]
   contributions:
     - id: opportunist
       name: Vicious Opportunist
@@ -126,7 +89,16 @@ feature nimble.hero.thecheat.level1.feature1:
       stage: afterRoll
       protocolRef: nimble.protocol.meleeAttack
       costs:
-        $owner.nimble.hero.thecheat.level1.feature1.uses.current: 1
+        $owner.Uses.Current: 1
       condition: =$roll.primary.result > 1
       dieOperations:
         - { operation: set, target: primary, input: true, clamp: true }
+  definitions:
+    resource Uses:
+      sourceRef: nimble.book.core
+      name: Vicious Opportunist uses
+      mechanicTypeRef: nimble.pool
+      initial: maximum
+      maximum: 1
+      display: inline
+      resetsOn: [nimble.event.turn, nimble.event.encounter, nimble.event.safeRest]

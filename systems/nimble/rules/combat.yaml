@@ -195,10 +195,6 @@ type nimble.hero:
     nimble.unarmed.onHit: '=1 + lookup(nimble.unarmed.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
     nimble.unarmed.damage: =list(1d4)
 
-value nimble.action.unarmed.adjustment:
-  name: Rushed attack
-  valueType: integer
-  presentation: { hidden: true }
 capability nimble.action.unarmed:
   name: Unarmed Strike
   activation: nimble.activation.action
@@ -214,17 +210,18 @@ capability nimble.action.unarmed:
     attackStat: nimble.unarmed.stat
     distance: nimble.unarmed.distance
     actionCost: nimble.unarmed.cost
-    netAdvantage: nimble.action.unarmed.adjustment
+    netAdvantage: Adjustment
     damage: nimble.unarmed.damage
     onHit: nimble.unarmed.onHit
   derive:
-    nimble.action.unarmed.adjustment: =0 - nimble.attacks.current
+    Adjustment: =0 - nimble.attacks.current
   roll: { label: Strike }
+  definitions:
+    value Adjustment:
+      name: Rushed attack
+      valueType: integer
+      presentation: { hidden: true }
 
-value nimble.action.unarmedOpportunity.adjustment:
-  name: Opportunity attack
-  valueType: integer
-  presentation: { hidden: true }
 capability nimble.action.unarmedOpportunity:
   name: Opportunity Attack · Unarmed
   activation: nimble.activation.reaction
@@ -241,14 +238,19 @@ capability nimble.action.unarmedOpportunity:
     attackStat: nimble.unarmed.stat
     distance: nimble.unarmed.distance
     actionCost: nimble.unarmed.cost
-    netAdvantage: nimble.action.unarmedOpportunity.adjustment
+    netAdvantage: Adjustment
     damage: nimble.unarmed.damage
     onHit: nimble.unarmed.onHit
   costs:
     nimble.opportunity.current: 1
   derive:
-    nimble.action.unarmedOpportunity.adjustment: -1
+    Adjustment: -1
   roll: { label: Strike }
+  definitions:
+    value Adjustment:
+      name: Opportunity attack
+      valueType: integer
+      presentation: { hidden: true }
 
 # Shared weapon specs, combat helpers, supply pools and attack capabilities.
 value nimble.weapon.die:
@@ -299,10 +301,6 @@ value nimble.weapon.melee.actionCost:
   name: Action cost
   valueType: integer
   default: 1
-  presentation: { hidden: true }
-value nimble.weapon.attack.adjustment:
-  name: Rushed attack
-  valueType: integer
   presentation: { hidden: true }
 value nimble.weapon.opportunity.adjustment:
   name: Opportunity attack
@@ -355,58 +353,38 @@ feature nimble.weapon.rangedCombat:
     nimble.weapon.ranged.damage: =list(addDiceModifier(nimble.weapon.die, nimble.weapon.ranged.bonus))
     nimble.weapon.ranged.adjustment: =0 - $owner.nimble.attacks.current
 
-value nimble.weapon.ammo.current:
-  name: Ammunition
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.weapon.ammo.maximum:
-  name: Maximum ammunition
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.weapon.ammo:
   name: Ammunition
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.weapon.ammo.current
-    maximumValueRef: nimble.weapon.ammo.maximum
-    initial: maximum
-    display: primary
-  grants: [nimble.weapon.ammo.restock]
-capability nimble.weapon.ammo.restock:
-  name: Restock
-  activation: nimble.activation.spend
-  availability: =nimble.weapon.ammo.current < nimble.weapon.ammo.maximum
-  resourceRef: nimble.weapon.ammo
-  inputs:
-    amount: { type: integer, name: Amount to add, minimum: 1 }
-  changes:
-    - { resourceRef: nimble.weapon.ammo, operation: add, value: =amount }
+  initial: maximum
+  display: primary
+  grants: [Restock]
+  definitions:
+    capability Restock:
+      name: Restock
+      activation: nimble.activation.spend
+      availability: =Current < Maximum
+      resourceRef: nimble.weapon.ammo
+      inputs:
+        amount: { type: integer, name: Amount to add, minimum: 1 }
+      changes:
+        - { resourceRef: nimble.weapon.ammo, operation: add, value: =amount }
 
-value nimble.weapon.thrown.supply.current:
-  name: Thrown weapon
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.weapon.thrown.supply.maximum:
-  name: Maximum thrown weapon
-  valueType: integer
-  default: 1
-  presentation: { hidden: true }
 resource nimble.weapon.thrown.supply:
   name: Thrown weapon
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.weapon.thrown.supply.current
-    maximumValueRef: nimble.weapon.thrown.supply.maximum
-    initial: maximum
-    display: primary
-  grants: [nimble.weapon.thrown.supply.recover]
-capability nimble.weapon.thrown.supply.recover:
-  name: Recover
-  activation: nimble.activation.spend
-  availability: =nimble.weapon.thrown.supply.current < nimble.weapon.thrown.supply.maximum
-  resourceRef: nimble.weapon.thrown.supply
-  changes:
-    - { resourceRef: nimble.weapon.thrown.supply, operation: add, value: 1 }
+  initial: maximum
+  maximum: 1
+  display: primary
+  grants: [Recover]
+  definitions:
+    capability Recover:
+      name: Recover
+      activation: nimble.activation.spend
+      availability: =Current < Maximum
+      resourceRef: nimble.weapon.thrown.supply
+      changes:
+        - { resourceRef: nimble.weapon.thrown.supply, operation: add, value: 1 }
 
 capability nimble.weapon.attack:
   name: Attack
@@ -419,13 +397,18 @@ capability nimble.weapon.attack:
     - nimble.protocol.turnAttack
   availability: =nimble.weapon.available
   propertyRefs:
-    netAdvantage: nimble.weapon.attack.adjustment
+    netAdvantage: Adjustment
     attackStat: nimble.weapon.melee.attackStat
     allowedAttackStats: nimble.weapon.melee.allowedAttackStats
     damage: nimble.weapon.melee.damage
     bonus: nimble.weapon.melee.bonus
     distance: nimble.weapon.reach
     actionCost: nimble.weapon.melee.actionCost
+  definitions:
+    value Adjustment:
+      name: Rushed attack
+      valueType: integer
+      presentation: { hidden: true }
 
 capability nimble.weapon.opportunityAttack:
   name: Opportunity Attack

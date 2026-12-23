@@ -12,7 +12,7 @@ feature nimble.dying:
       protocolRef: nimble.protocol.attack
       stage: beforeRoll
       participation: automatic
-      condition: =$owner.nimble.dying.ignoreSave == 0
+      condition: =$owner.IgnoreSave == 0
       check:
         protocolRef: nimble.protocol.skillCheck
         dice: =1d20
@@ -22,6 +22,17 @@ feature nimble.dying:
           dc: 10
         onOutcome:
           failure: { emits: [nimble.event.failedDyingSave] }
+  definitions:
+    value IgnoreSave:
+      name: Ignore Dying save
+      valueType: integer
+      default: 0
+      presentation: { hidden: true }
+    value Reduction:
+      name: Wounds prevented while dying
+      valueType: integer
+      default: 0
+      presentation: { hidden: true }
 
 feature nimble.dead:
   name: Dead
@@ -36,16 +47,6 @@ value nimble.strSave:
   name: STR save advantage
   valueType: integer
   presentation: { hidden: true }
-value nimble.dying.ignoreSave:
-  name: Ignore Dying save
-  valueType: integer
-  default: 0
-  presentation: { hidden: true }
-value nimble.dying.reduction:
-  name: Wounds prevented while dying
-  valueType: integer
-  default: 0
-  presentation: { hidden: true }
 
 event nimble.event.failedDyingSave:
   name: Failed Dying save
@@ -54,19 +55,12 @@ event nimble.event.zeroHP:
   name: Dropped to zero HP
   watch: { resourceRef: nimble.hp, change: empty }
 
-value nimble.temporary.current:
-  name: Temporary HP
-  valueType: integer
-  presentation: { hidden: true }
 resource nimble.temporary:
   name: Temporary HP
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.temporary.current
-    initial: empty
-    display: primary
-  on:
-    - { eventRef: nimble.event.safeRest, resourceRef: nimble.temporary }
+  initial: empty
+  display: primary
+  resetsOn: [nimble.event.safeRest]
   grants: [nimble.action.temporary]
 
 resource nimble.hp:

@@ -44,82 +44,66 @@ effect nimble.effect.raging:
       condition: =$progressionLevel.nimble.hero.berserker < 18
       emitRef: nimble.event.endRage
 
-value nimble.hero.berserker.furyDice.current:
-  sourceRef: nimble.book.core
-  name: Held Fury Dice
-  valueType: list
-  presentation: { hidden: true }
-value nimble.hero.berserker.furyDice.faces:
-  sourceRef: nimble.book.core
-  name: Fury die size
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.berserker.furyDice.minimum:
-  sourceRef: nimble.book.core
-  name: Minimum Fury result
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.berserker.furyDice.maximum:
-  sourceRef: nimble.book.core
-  name: Maximum Fury Dice
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.berserker.furyDice.gain:
-  sourceRef: nimble.book.core
-  name: Rage gain
-  valueType: integer
-  presentation: { hidden: true }
-value Reduction:
-  sourceRef: nimble.book.core
-  name: Damage reduction per die
-  valueType: integer
-  presentation: { hidden: true }
-
 resource FuryDice:
   name: Fury Dice
   mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.hero.berserker.furyDice.current
-    maximumValueRef: nimble.hero.berserker.furyDice.maximum
-    initial: empty
-    display: primary
-    dice:
-      facesRef: nimble.hero.berserker.furyDice.faces
-      minimumRef: nimble.hero.berserker.furyDice.minimum
-
-value nimble.hero.berserker.rage.uses.current:
-  sourceRef: nimble.book.core
-  name: Rage uses
-  valueType: integer
-  presentation: { hidden: true }
-value nimble.hero.berserker.rage.uses.maximum:
-  sourceRef: nimble.book.core
-  name: Maximum Rage uses
-  valueType: integer
-  presentation: { hidden: true }
-resource nimble.hero.berserker.rage.uses:
-  name: Rage uses
-  mechanicTypeRef: nimble.pool
-  resource:
-    currentValueRef: nimble.hero.berserker.rage.uses.current
-    maximumValueRef: nimble.hero.berserker.rage.uses.maximum
-    initial: maximum
-    capacityPolicy: spent
-    display: inline
-  on:
-    - { eventRef: nimble.event.turn, resourceRef: nimble.hero.berserker.rage.uses }
-  derive:
-    nimble.hero.berserker.rage.uses.maximum: 1
+  initial: empty
+  maximum: true
+  display: primary
+  dice:
+    facesRef: Faces
+    minimumRef: Minimum
+  definitions:
+    value Current:
+      sourceRef: nimble.book.core
+      name: Held Fury Dice
+      valueType: list
+      presentation: { hidden: true }
+    value Faces:
+      sourceRef: nimble.book.core
+      name: Fury die size
+      valueType: integer
+      presentation: { hidden: true }
+    value Minimum:
+      sourceRef: nimble.book.core
+      name: Minimum Fury result
+      valueType: integer
+      presentation: { hidden: true }
+    value Maximum:
+      sourceRef: nimble.book.core
+      name: Maximum Fury Dice
+      valueType: integer
+      presentation: { hidden: true }
+    value Gain:
+      sourceRef: nimble.book.core
+      name: Rage gain
+      valueType: integer
+      presentation: { hidden: true }
+    value Reduction:
+      sourceRef: nimble.book.core
+      name: Damage reduction per die
+      valueType: integer
+      presentation: { hidden: true }
 
 capability Rage:
   name: Rage
   activation: nimble.activation.action
-  grants: [nimble.hero.berserker.rage.uses]
+  grants: [Uses]
   costs:
-    nimble.hero.berserker.rage.uses.current: 1
+    Uses.Current: 1
   gains:
     nimble.hero.berserker.furyDice.current: =nimble.hero.berserker.furyDice.gain
   emits: [nimble.event.rage]
+  definitions:
+    resource Uses:
+      sourceRef: nimble.book.core
+      name: Rage uses
+      mechanicTypeRef: nimble.pool
+      initial: maximum
+      maximum: 1
+      capacityPolicy: spent
+      display: inline
+      resetsOn: [nimble.event.turn]
 
 capability SpendFuryDice:
   name: Spend Fury Dice
@@ -149,7 +133,7 @@ capability SpendFuryDice:
   outputs:
     damageReduction: =count(spend) * max(0, Reduction)
 
-feature nimble.hero.berserker.level1.feature0:
+feature nimble.hero.berserker.level1.rage:
   grants: [Rage, FuryDice]
   derive:
     nimble.hero.berserker.furyDice.maximum: =max(0, STR, DEX)
@@ -188,5 +172,5 @@ feature nimble.hero.berserker.level1.feature0:
   on:
     - { eventRef: nimble.event.rage, startRef: nimble.effect.raging }
 
-feature nimble.hero.berserker.level1.feature1:
+feature nimble.hero.berserker.level1.thatAllYouGot:
   grants: [SpendFuryDice]

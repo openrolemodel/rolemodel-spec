@@ -40,6 +40,17 @@ const slug = (name) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, 80);
+const camel = (name) => {
+  const words = name
+    .replace(/['’]/g, "")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  if (!words.length) return "feature";
+  const s = words
+    .map((w, i) => (i ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
+    .join("");
+  return (/^[0-9]/.test(s) ? "f" + s : s).slice(0, 80);
+};
 const ref = (valueRef) => ({ kind: "reference", valueRef });
 const lit = (value) => ({ kind: "literal", value });
 const op = (operator, ...args) => ({ kind: "operator", operator, args });
@@ -214,10 +225,23 @@ export function compileSystem(books) {
   const core = "nimble.book.core",
     heroes = "nimble.book.heroes";
   const definitions = {};
+  const uniqueId = (base) => {
+    if (!definitions[base]) return base;
+    let n = 2;
+    while (definitions[base + n]) n++;
+    return base + n;
+  };
   const aliases = Object.fromEntries(Object.keys(stats).map((s) => [s, statId(s)]));
+  function mergeDefinitions(target, table) {
+    for (const [id, def] of Object.entries(table)) {
+      const { definitions: children, ...rest } = def;
+      target[id] = rest;
+      if (children) mergeDefinitions(target, children);
+    }
+  }
   function addModule(source) {
     const compiled = compileSource(source, { definitions, aliases });
-    Object.assign(definitions, compiled.definitions);
+    mergeDefinitions(definitions, compiled.definitions);
     Object.assign(aliases, compiled.aliases);
   }
   function define(id, kind, name, body = {}, sourceRef = heroes) {
@@ -458,7 +482,7 @@ export function compileSystem(books) {
       },
     ],
   };
-  Object.assign(definitions, compileSource(ruleSource("weapons"), { definitions, aliases }).definitions);
+  mergeDefinitions(definitions, compileSource(ruleSource("weapons"), { definitions, aliases }).definitions);
   const weapons = new Map(
     Object.values(definitions)
       .filter((d) => d.kind === "type" && d.id.startsWith("nimble.weapon."))
@@ -551,8 +575,8 @@ export function compileSystem(books) {
     function features(prefix, abilities) {
       return abilities
         .filter((f) => f.name !== "Subclass")
-        .map((f, i) => {
-          const feature = define(prefix + ".feature" + i, "feature", f.name, {
+        .map((f) => {
+          const feature = define(uniqueId(prefix + "." + camel(f.name)), "feature", f.name, {
             rulesText: f.description ?? "",
           });
           annotate(feature);
@@ -614,8 +638,8 @@ export function compileSystem(books) {
         if (key.startsWith("ability") || level === 20) choice.distinctGroup = category;
         define(choiceRef, "choice", title, { choice });
         row.choiceRefs.push(choiceRef);
-        items.forEach((name, i) => {
-          const optionId = key === "path" ? id + "." + slug(name) : category + ".option" + i;
+        items.forEach((name) => {
+          const optionId = key === "path" ? id + "." + slug(name) : category + "." + camel(name);
           if (definitions[optionId]) return;
           const detail = hero.abilityLists.flatMap((x) => x.items).find((x) => x.name === name);
           const option = define(optionId, key === "path" ? "progression" : "feature", name, {
@@ -641,14 +665,14 @@ export function compileSystem(books) {
   }
   if (definitions["nimble.hero.berserker"]) {
     const berserker = compileSource(ruleSource("berserker"), { definitions, aliases });
-    Object.assign(definitions, berserker.definitions);
+    mergeDefinitions(definitions, berserker.definitions);
     const { Reduction, incomingDamage, TakeDamage } = berserker.aliases;
     aliases.TakeDamage = TakeDamage;
     definitions["nimble.hero.berserker"].aliases = { Reduction, incomingDamage };
   }
   if (!books.sample) {
     const extras = compileSource(ruleSource("class-features"), { definitions, aliases });
-    Object.assign(definitions, extras.definitions);
+    mergeDefinitions(definitions, extras.definitions);
   }
   for (const d of Object.values(definitions)) {
     if (!d.capability || d.capability.relationshipChange || d.conformsTo?.includes("nimble.protocol.priced"))
@@ -671,14 +695,12 @@ export function compileSystem(books) {
   const root = {};
   for (const [id, def] of Object.entries(definitions)) {
     let parent;
-    if (id.startsWith("nimble.hero.") || id.startsWith("nimble.monster.")) {
-      let prefix = id;
-      while (prefix.includes(".")) {
-        prefix = prefix.slice(0, prefix.lastIndexOf("."));
-        if (definitions[prefix]) {
-          parent = definitions[prefix];
-          break;
-        }
+    let prefix = id;
+    while (prefix.includes(".")) {
+      prefix = prefix.slice(0, prefix.lastIndexOf("."));
+      if (definitions[prefix]) {
+        parent = definitions[prefix];
+        break;
       }
     }
     if (parent) (parent.definitions ??= {})[id] = def;

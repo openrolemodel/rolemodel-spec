@@ -850,46 +850,6 @@
           }
         ]
       },
-      "nimble.actions.current": {
-        "id": "nimble.actions.current",
-        "kind": "value",
-        "name": "Actions",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.actions.maximum": {
-        "id": "nimble.actions.maximum",
-        "kind": "value",
-        "name": "Maximum actions",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.actions.dying": {
-        "id": "nimble.actions.dying",
-        "kind": "value",
-        "name": "Actions while dying",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "default": 1,
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.actions": {
         "id": "nimble.actions",
         "kind": "resource",
@@ -902,12 +862,6 @@
         "presentation": {
           "order": -2,
           "shortName": "Action"
-        },
-        "resource": {
-          "currentValueRef": "nimble.actions.current",
-          "maximumValueRef": "nimble.actions.maximum",
-          "initial": "maximum",
-          "display": "primary"
         },
         "on": [
           {
@@ -926,19 +880,54 @@
             "eventRef": "nimble.event.encounterEnd",
             "resourceRef": "nimble.actions"
           }
-        ]
-      },
-      "nimble.attacks.current": {
-        "id": "nimble.attacks.current",
-        "kind": "value",
-        "name": "Attacks this turn",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
+        ],
+        "resource": {
+          "currentValueRef": "nimble.actions.current",
+          "maximumValueRef": "nimble.actions.maximum",
+          "initial": "maximum",
+          "display": "primary"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        "definitions": {
+          "nimble.actions.maximum": {
+            "id": "nimble.actions.maximum",
+            "kind": "value",
+            "name": "Maximum actions",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.actions.dying": {
+            "id": "nimble.actions.dying",
+            "kind": "value",
+            "name": "Actions while dying",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "default": 1,
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.actions.current": {
+            "id": "nimble.actions.current",
+            "kind": "value",
+            "name": "Actions",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.attacks": {
@@ -950,11 +939,6 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.attacks.current",
-          "initial": "empty",
-          "display": "hidden"
-        },
         "on": [
           {
             "eventRef": "nimble.event.turn",
@@ -976,32 +960,26 @@
             "eventRef": "nimble.event.encounterEnd",
             "resourceRef": "nimble.attacks"
           }
-        ]
-      },
-      "nimble.opportunity.current": {
-        "id": "nimble.opportunity.current",
-        "kind": "value",
-        "name": "Opportunity Attack uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
+        ],
+        "resource": {
+          "currentValueRef": "nimble.attacks.current",
+          "initial": "empty",
+          "display": "hidden"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.opportunity.maximum": {
-        "id": "nimble.opportunity.maximum",
-        "kind": "value",
-        "name": "Maximum Opportunity Attacks",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        "definitions": {
+          "nimble.attacks.current": {
+            "id": "nimble.attacks.current",
+            "kind": "value",
+            "name": "Attacks this turn",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.opportunity": {
@@ -1013,12 +991,6 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.opportunity.current",
-          "maximumValueRef": "nimble.opportunity.maximum",
-          "initial": "maximum",
-          "display": "inline"
-        },
         "on": [
           {
             "eventRef": "nimble.event.turnEnd",
@@ -1036,32 +1008,40 @@
             "eventRef": "nimble.event.encounterEnd",
             "resourceRef": "nimble.opportunity"
           }
-        ]
-      },
-      "nimble.hp.current": {
-        "id": "nimble.hp.current",
-        "kind": "value",
-        "name": "Hit points",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
+        ],
+        "resource": {
+          "currentValueRef": "nimble.opportunity.current",
+          "maximumValueRef": "nimble.opportunity.maximum",
+          "initial": "maximum",
+          "display": "inline"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.hp.maximum": {
-        "id": "nimble.hp.maximum",
-        "kind": "value",
-        "name": "Maximum HP",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        "definitions": {
+          "nimble.opportunity.maximum": {
+            "id": "nimble.opportunity.maximum",
+            "kind": "value",
+            "name": "Maximum Opportunity Attacks",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.opportunity.current": {
+            "id": "nimble.opportunity.current",
+            "kind": "value",
+            "name": "Opportunity Attack uses",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.hp": {
@@ -1077,18 +1057,18 @@
           "shortName": "HP",
           "order": -1
         },
-        "resource": {
-          "currentValueRef": "nimble.hp.current",
-          "maximumValueRef": "nimble.hp.maximum",
-          "initial": "maximum",
-          "display": "primary"
-        },
         "on": [
           {
             "eventRef": "nimble.event.safeRest",
             "resourceRef": "nimble.hp"
           }
         ],
+        "resource": {
+          "currentValueRef": "nimble.hp.current",
+          "maximumValueRef": "nimble.hp.maximum",
+          "initial": "maximum",
+          "display": "primary"
+        },
         "mechanics": [
           {
             "definitionRef": "nimble.action.damage",
@@ -1102,32 +1082,34 @@
             "definitionRef": "nimble.action.restore",
             "kind": "grant"
           }
-        ]
-      },
-      "nimble.hitDice.current": {
-        "id": "nimble.hitDice.current",
-        "kind": "value",
-        "name": "Hit Dice",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.hitDice.maximum": {
-        "id": "nimble.hitDice.maximum",
-        "kind": "value",
-        "name": "Maximum Hit Dice",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        ],
+        "definitions": {
+          "nimble.hp.maximum": {
+            "id": "nimble.hp.maximum",
+            "kind": "value",
+            "name": "Maximum HP",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.hp.current": {
+            "id": "nimble.hp.current",
+            "kind": "value",
+            "name": "Hit points",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.hitDice": {
@@ -1139,18 +1121,18 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.hitDice.current",
-          "maximumValueRef": "nimble.hitDice.maximum",
-          "initial": "maximum",
-          "display": "primary"
-        },
         "on": [
           {
             "eventRef": "nimble.event.safeRest",
             "resourceRef": "nimble.hitDice"
           }
         ],
+        "resource": {
+          "currentValueRef": "nimble.hitDice.current",
+          "maximumValueRef": "nimble.hitDice.maximum",
+          "initial": "maximum",
+          "display": "primary"
+        },
         "mechanics": [
           {
             "definitionRef": "nimble.action.spendHitDice",
@@ -1164,32 +1146,34 @@
             "definitionRef": "nimble.action.recover",
             "kind": "grant"
           }
-        ]
-      },
-      "nimble.wounds.current": {
-        "id": "nimble.wounds.current",
-        "kind": "value",
-        "name": "Wounds",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.wounds.maximum": {
-        "id": "nimble.wounds.maximum",
-        "kind": "value",
-        "name": "Maximum Wounds",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        ],
+        "definitions": {
+          "nimble.hitDice.current": {
+            "id": "nimble.hitDice.current",
+            "kind": "value",
+            "name": "Hit Dice",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.hitDice.maximum": {
+            "id": "nimble.hitDice.maximum",
+            "kind": "value",
+            "name": "Maximum Hit Dice",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.wounds": {
@@ -1201,12 +1185,6 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.wounds.current",
-          "maximumValueRef": "nimble.wounds.maximum",
-          "initial": "empty",
-          "display": "primary"
-        },
         "on": [
           {
             "eventRef": "nimble.event.safeRest",
@@ -1217,6 +1195,12 @@
             }
           }
         ],
+        "resource": {
+          "currentValueRef": "nimble.wounds.current",
+          "maximumValueRef": "nimble.wounds.maximum",
+          "initial": "empty",
+          "display": "primary"
+        },
         "mechanics": [
           {
             "definitionRef": "nimble.action.gainWound",
@@ -1226,7 +1210,35 @@
             "definitionRef": "nimble.action.healWound",
             "kind": "grant"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.wounds.current": {
+            "id": "nimble.wounds.current",
+            "kind": "value",
+            "name": "Wounds",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.wounds.maximum": {
+            "id": "nimble.wounds.maximum",
+            "kind": "value",
+            "name": "Maximum Wounds",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
+        }
       },
       "nimble.speed": {
         "id": "nimble.speed",
@@ -1252,6 +1264,35 @@
         "valueType": "integer",
         "presentation": {
           "group": "Adventuring"
+        },
+        "definitions": {
+          "nimble.initiative.advantages": {
+            "id": "nimble.initiative.advantages",
+            "kind": "value",
+            "name": "Initiative advantages",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "default": 0,
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.initiative.advantage": {
+            "id": "nimble.initiative.advantage",
+            "kind": "value",
+            "name": "Advantage on Initiative",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "boolean",
+            "presentation": {
+              "group": "Adventuring"
+            }
+          }
         }
       },
       "nimble.armor.adjustment": {
@@ -1276,33 +1317,6 @@
           "coverage": "complete"
         },
         "valueType": "integer",
-        "presentation": {
-          "group": "Adventuring"
-        }
-      },
-      "nimble.initiative.advantages": {
-        "id": "nimble.initiative.advantages",
-        "kind": "value",
-        "name": "Initiative advantages",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "default": 0,
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.initiative.advantage": {
-        "id": "nimble.initiative.advantage",
-        "kind": "value",
-        "name": "Advantage on Initiative",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "boolean",
         "presentation": {
           "group": "Adventuring"
         }
@@ -2558,8 +2572,8 @@
               {
                 "level": 1,
                 "grantRefs": [
-                  "nimble.hero.berserker.level1.feature0",
-                  "nimble.hero.berserker.level1.feature1"
+                  "nimble.hero.berserker.level1.rage",
+                  "nimble.hero.berserker.level1.thatAllYouGot"
                 ]
               },
               {
@@ -2576,7 +2590,7 @@
               {
                 "level": 4,
                 "grantRefs": [
-                  "nimble.hero.berserker.level4.feature0"
+                  "nimble.hero.berserker.level4.keyStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level4.stat.choose"
@@ -2585,7 +2599,7 @@
               {
                 "level": 5,
                 "grantRefs": [
-                  "nimble.hero.berserker.level5.feature0"
+                  "nimble.hero.berserker.level5.secondaryStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level5.stat.choose"
@@ -2628,7 +2642,7 @@
               {
                 "level": 8,
                 "grantRefs": [
-                  "nimble.hero.berserker.level8.feature0"
+                  "nimble.hero.berserker.level8.keyStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level8.stat.choose"
@@ -2637,7 +2651,7 @@
               {
                 "level": 9,
                 "grantRefs": [
-                  "nimble.hero.berserker.level9.feature0"
+                  "nimble.hero.berserker.level9.secondaryStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level9.stat.choose"
@@ -2667,7 +2681,7 @@
               {
                 "level": 12,
                 "grantRefs": [
-                  "nimble.hero.berserker.level12.feature0"
+                  "nimble.hero.berserker.level12.keyStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level12.stat.choose"
@@ -2676,7 +2690,7 @@
               {
                 "level": 13,
                 "grantRefs": [
-                  "nimble.hero.berserker.level13.feature0"
+                  "nimble.hero.berserker.level13.secondaryStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level13.stat.choose"
@@ -2706,7 +2720,7 @@
               {
                 "level": 16,
                 "grantRefs": [
-                  "nimble.hero.berserker.level16.feature0"
+                  "nimble.hero.berserker.level16.keyStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level16.stat.choose"
@@ -2715,7 +2729,7 @@
               {
                 "level": 17,
                 "grantRefs": [
-                  "nimble.hero.berserker.level17.feature0"
+                  "nimble.hero.berserker.level17.secondaryStatIncrease"
                 ],
                 "choiceRefs": [
                   "nimble.hero.berserker.level17.stat.choose"
@@ -2847,8 +2861,8 @@
                   "nimble.protocol.portable"
                 ]
               },
-              "nimble.hero.berserker.level1.feature0": {
-                "id": "nimble.hero.berserker.level1.feature0",
+              "nimble.hero.berserker.level1.rage": {
+                "id": "nimble.hero.berserker.level1.rage",
                 "kind": "feature",
                 "name": "Rage",
                 "sourceRef": "nimble.book.heroes",
@@ -3003,8 +3017,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level1.feature1": {
-                "id": "nimble.hero.berserker.level1.feature1",
+              "nimble.hero.berserker.level1.thatAllYouGot": {
+                "id": "nimble.hero.berserker.level1.thatAllYouGot",
                 "kind": "feature",
                 "name": "That all you got?!",
                 "sourceRef": "nimble.book.heroes",
@@ -3055,8 +3069,8 @@
                 },
                 "milestones": []
               },
-              "nimble.hero.berserker.level4.feature0": {
-                "id": "nimble.hero.berserker.level4.feature0",
+              "nimble.hero.berserker.level4.keyStatIncrease": {
+                "id": "nimble.hero.berserker.level4.keyStatIncrease",
                 "kind": "feature",
                 "name": "Key Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3082,8 +3096,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level4.stat.option0": {
-                "id": "nimble.hero.berserker.level4.stat.option0",
+              "nimble.hero.berserker.level4.stat.str": {
+                "id": "nimble.hero.berserker.level4.stat.str",
                 "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
@@ -3105,8 +3119,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level4.stat.option1": {
-                "id": "nimble.hero.berserker.level4.stat.option1",
+              "nimble.hero.berserker.level4.stat.dex": {
+                "id": "nimble.hero.berserker.level4.stat.dex",
                 "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
@@ -3128,8 +3142,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level5.feature0": {
-                "id": "nimble.hero.berserker.level5.feature0",
+              "nimble.hero.berserker.level5.secondaryStatIncrease": {
+                "id": "nimble.hero.berserker.level5.secondaryStatIncrease",
                 "kind": "feature",
                 "name": "Secondary Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3155,8 +3169,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level5.stat.option0": {
-                "id": "nimble.hero.berserker.level5.stat.option0",
+              "nimble.hero.berserker.level5.stat.int": {
+                "id": "nimble.hero.berserker.level5.stat.int",
                 "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
@@ -3178,8 +3192,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level5.stat.option1": {
-                "id": "nimble.hero.berserker.level5.stat.option1",
+              "nimble.hero.berserker.level5.stat.wil": {
+                "id": "nimble.hero.berserker.level5.stat.wil",
                 "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
@@ -3201,8 +3215,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level8.feature0": {
-                "id": "nimble.hero.berserker.level8.feature0",
+              "nimble.hero.berserker.level8.keyStatIncrease": {
+                "id": "nimble.hero.berserker.level8.keyStatIncrease",
                 "kind": "feature",
                 "name": "Key Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3228,8 +3242,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level8.stat.option0": {
-                "id": "nimble.hero.berserker.level8.stat.option0",
+              "nimble.hero.berserker.level8.stat.str": {
+                "id": "nimble.hero.berserker.level8.stat.str",
                 "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
@@ -3251,8 +3265,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level8.stat.option1": {
-                "id": "nimble.hero.berserker.level8.stat.option1",
+              "nimble.hero.berserker.level8.stat.dex": {
+                "id": "nimble.hero.berserker.level8.stat.dex",
                 "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
@@ -3274,8 +3288,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level9.feature0": {
-                "id": "nimble.hero.berserker.level9.feature0",
+              "nimble.hero.berserker.level9.secondaryStatIncrease": {
+                "id": "nimble.hero.berserker.level9.secondaryStatIncrease",
                 "kind": "feature",
                 "name": "Secondary Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3301,8 +3315,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level9.stat.option0": {
-                "id": "nimble.hero.berserker.level9.stat.option0",
+              "nimble.hero.berserker.level9.stat.int": {
+                "id": "nimble.hero.berserker.level9.stat.int",
                 "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
@@ -3324,8 +3338,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level9.stat.option1": {
-                "id": "nimble.hero.berserker.level9.stat.option1",
+              "nimble.hero.berserker.level9.stat.wil": {
+                "id": "nimble.hero.berserker.level9.stat.wil",
                 "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
@@ -3347,8 +3361,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level12.feature0": {
-                "id": "nimble.hero.berserker.level12.feature0",
+              "nimble.hero.berserker.level12.keyStatIncrease": {
+                "id": "nimble.hero.berserker.level12.keyStatIncrease",
                 "kind": "feature",
                 "name": "Key Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3374,8 +3388,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level12.stat.option0": {
-                "id": "nimble.hero.berserker.level12.stat.option0",
+              "nimble.hero.berserker.level12.stat.str": {
+                "id": "nimble.hero.berserker.level12.stat.str",
                 "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
@@ -3397,8 +3411,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level12.stat.option1": {
-                "id": "nimble.hero.berserker.level12.stat.option1",
+              "nimble.hero.berserker.level12.stat.dex": {
+                "id": "nimble.hero.berserker.level12.stat.dex",
                 "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
@@ -3420,8 +3434,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level13.feature0": {
-                "id": "nimble.hero.berserker.level13.feature0",
+              "nimble.hero.berserker.level13.secondaryStatIncrease": {
+                "id": "nimble.hero.berserker.level13.secondaryStatIncrease",
                 "kind": "feature",
                 "name": "Secondary Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3447,8 +3461,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level13.stat.option0": {
-                "id": "nimble.hero.berserker.level13.stat.option0",
+              "nimble.hero.berserker.level13.stat.int": {
+                "id": "nimble.hero.berserker.level13.stat.int",
                 "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
@@ -3470,8 +3484,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level13.stat.option1": {
-                "id": "nimble.hero.berserker.level13.stat.option1",
+              "nimble.hero.berserker.level13.stat.wil": {
+                "id": "nimble.hero.berserker.level13.stat.wil",
                 "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
@@ -3493,8 +3507,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level16.feature0": {
-                "id": "nimble.hero.berserker.level16.feature0",
+              "nimble.hero.berserker.level16.keyStatIncrease": {
+                "id": "nimble.hero.berserker.level16.keyStatIncrease",
                 "kind": "feature",
                 "name": "Key Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3520,8 +3534,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level16.stat.option0": {
-                "id": "nimble.hero.berserker.level16.stat.option0",
+              "nimble.hero.berserker.level16.stat.str": {
+                "id": "nimble.hero.berserker.level16.stat.str",
                 "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
@@ -3543,8 +3557,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level16.stat.option1": {
-                "id": "nimble.hero.berserker.level16.stat.option1",
+              "nimble.hero.berserker.level16.stat.dex": {
+                "id": "nimble.hero.berserker.level16.stat.dex",
                 "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
@@ -3566,8 +3580,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level17.feature0": {
-                "id": "nimble.hero.berserker.level17.feature0",
+              "nimble.hero.berserker.level17.secondaryStatIncrease": {
+                "id": "nimble.hero.berserker.level17.secondaryStatIncrease",
                 "kind": "feature",
                 "name": "Secondary Stat Increase",
                 "sourceRef": "nimble.book.heroes",
@@ -3593,8 +3607,8 @@
                   }
                 }
               },
-              "nimble.hero.berserker.level17.stat.option0": {
-                "id": "nimble.hero.berserker.level17.stat.option0",
+              "nimble.hero.berserker.level17.stat.int": {
+                "id": "nimble.hero.berserker.level17.stat.int",
                 "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
@@ -3616,8 +3630,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level17.stat.option1": {
-                "id": "nimble.hero.berserker.level17.stat.option1",
+              "nimble.hero.berserker.level17.stat.wil": {
+                "id": "nimble.hero.berserker.level17.stat.wil",
                 "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
@@ -3657,8 +3671,8 @@
                   "distinctGroup": "nimble.hero.berserker.level20.stat"
                 }
               },
-              "nimble.hero.berserker.level20.stat.option0": {
-                "id": "nimble.hero.berserker.level20.stat.option0",
+              "nimble.hero.berserker.level20.stat.str": {
+                "id": "nimble.hero.berserker.level20.stat.str",
                 "kind": "feature",
                 "name": "STR",
                 "sourceRef": "nimble.book.heroes",
@@ -3680,8 +3694,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level20.stat.option1": {
-                "id": "nimble.hero.berserker.level20.stat.option1",
+              "nimble.hero.berserker.level20.stat.dex": {
+                "id": "nimble.hero.berserker.level20.stat.dex",
                 "kind": "feature",
                 "name": "DEX",
                 "sourceRef": "nimble.book.heroes",
@@ -3703,8 +3717,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level20.stat.option2": {
-                "id": "nimble.hero.berserker.level20.stat.option2",
+              "nimble.hero.berserker.level20.stat.int": {
+                "id": "nimble.hero.berserker.level20.stat.int",
                 "kind": "feature",
                 "name": "INT",
                 "sourceRef": "nimble.book.heroes",
@@ -3726,8 +3740,8 @@
                   }
                 ]
               },
-              "nimble.hero.berserker.level20.stat.option3": {
-                "id": "nimble.hero.berserker.level20.stat.option3",
+              "nimble.hero.berserker.level20.stat.wil": {
+                "id": "nimble.hero.berserker.level20.stat.wil",
                 "kind": "feature",
                 "name": "WIL",
                 "sourceRef": "nimble.book.heroes",
@@ -3907,11 +3921,17 @@
                     "id": "nimble.hero.berserker.rage.uses",
                     "kind": "resource",
                     "name": "Rage uses",
-                    "sourceRef": "nimble.book.heroes",
+                    "sourceRef": "nimble.book.core",
                     "automation": {
                       "coverage": "complete"
                     },
                     "mechanicTypeRef": "nimble.pool",
+                    "on": [
+                      {
+                        "eventRef": "nimble.event.turn",
+                        "resourceRef": "nimble.hero.berserker.rage.uses"
+                      }
+                    ],
                     "resource": {
                       "currentValueRef": "nimble.hero.berserker.rage.uses.current",
                       "maximumValueRef": "nimble.hero.berserker.rage.uses.maximum",
@@ -3919,12 +3939,6 @@
                       "capacityPolicy": "spent",
                       "display": "inline"
                     },
-                    "on": [
-                      {
-                        "eventRef": "nimble.event.turn",
-                        "resourceRef": "nimble.hero.berserker.rage.uses"
-                      }
-                    ],
                     "mechanics": [
                       {
                         "kind": "derive",
@@ -4148,7 +4162,37 @@
               }
             }
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.dying.ignoreSave": {
+            "id": "nimble.dying.ignoreSave",
+            "kind": "value",
+            "name": "Ignore Dying save",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "default": 0,
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.dying.reduction": {
+            "id": "nimble.dying.reduction",
+            "kind": "value",
+            "name": "Wounds prevented while dying",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "default": 0,
+            "presentation": {
+              "hidden": true
+            }
+          }
+        }
       },
       "nimble.dead": {
         "id": "nimble.dead",
@@ -4187,34 +4231,6 @@
           "hidden": true
         }
       },
-      "nimble.dying.ignoreSave": {
-        "id": "nimble.dying.ignoreSave",
-        "kind": "value",
-        "name": "Ignore Dying save",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "default": 0,
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.dying.reduction": {
-        "id": "nimble.dying.reduction",
-        "kind": "value",
-        "name": "Wounds prevented while dying",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "default": 0,
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.event.failedDyingSave": {
         "id": "nimble.event.failedDyingSave",
         "kind": "event",
@@ -4240,19 +4256,6 @@
           "change": "empty"
         }
       },
-      "nimble.temporary.current": {
-        "id": "nimble.temporary.current",
-        "kind": "value",
-        "name": "Temporary HP",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.temporary": {
         "id": "nimble.temporary",
         "kind": "resource",
@@ -4262,23 +4265,38 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.temporary.current",
-          "initial": "empty",
-          "display": "primary"
-        },
         "on": [
           {
             "eventRef": "nimble.event.safeRest",
             "resourceRef": "nimble.temporary"
           }
         ],
+        "resource": {
+          "currentValueRef": "nimble.temporary.current",
+          "initial": "empty",
+          "display": "primary"
+        },
         "mechanics": [
           {
             "definitionRef": "nimble.action.temporary",
             "kind": "grant"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.temporary.current": {
+            "id": "nimble.temporary.current",
+            "kind": "value",
+            "name": "Temporary HP",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
+        }
       },
       "nimble.action.temporary": {
         "id": "nimble.action.temporary",
@@ -5760,19 +5778,6 @@
           "hidden": true
         }
       },
-      "nimble.action.unarmed.adjustment": {
-        "id": "nimble.action.unarmed.adjustment",
-        "kind": "value",
-        "name": "Rushed attack",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.action.unarmed": {
         "id": "nimble.action.unarmed",
         "kind": "capability",
@@ -5823,19 +5828,21 @@
           "roll": {
             "label": "Strike"
           }
-        }
-      },
-      "nimble.action.unarmedOpportunity.adjustment": {
-        "id": "nimble.action.unarmedOpportunity.adjustment",
-        "kind": "value",
-        "name": "Opportunity attack",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
+        "definitions": {
+          "nimble.action.unarmed.adjustment": {
+            "id": "nimble.action.unarmed.adjustment",
+            "kind": "value",
+            "name": "Rushed attack",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.action.unarmedOpportunity": {
@@ -5885,6 +5892,21 @@
             "label": "Strike"
           },
           "trigger": "An adjacent enemy willingly moves away."
+        },
+        "definitions": {
+          "nimble.action.unarmedOpportunity.adjustment": {
+            "id": "nimble.action.unarmedOpportunity.adjustment",
+            "kind": "value",
+            "name": "Opportunity attack",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.weapon.die": {
@@ -6030,19 +6052,6 @@
         },
         "valueType": "integer",
         "default": 1,
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.weapon.attack.adjustment": {
-        "id": "nimble.weapon.attack.adjustment",
-        "kind": "value",
-        "name": "Rushed attack",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
         "presentation": {
           "hidden": true
         }
@@ -6327,32 +6336,6 @@
           }
         ]
       },
-      "nimble.weapon.ammo.current": {
-        "id": "nimble.weapon.ammo.current",
-        "kind": "value",
-        "name": "Ammunition",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.weapon.ammo.maximum": {
-        "id": "nimble.weapon.ammo.maximum",
-        "kind": "value",
-        "name": "Maximum ammunition",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.weapon.ammo": {
         "id": "nimble.weapon.ammo",
         "kind": "resource",
@@ -6373,80 +6356,81 @@
             "definitionRef": "nimble.weapon.ammo.restock",
             "kind": "grant"
           }
-        ]
-      },
-      "nimble.weapon.ammo.restock": {
-        "id": "nimble.weapon.ammo.restock",
-        "kind": "capability",
-        "name": "Restock",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "capability": {
-          "activation": "nimble.activation.spend",
-          "availability": {
-            "kind": "operator",
-            "operator": "lessThan",
-            "args": [
-              {
-                "kind": "reference",
-                "valueRef": "nimble.weapon.ammo.current"
+        ],
+        "definitions": {
+          "nimble.weapon.ammo.restock": {
+            "id": "nimble.weapon.ammo.restock",
+            "kind": "capability",
+            "name": "Restock",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "nimble.activation.spend",
+              "availability": {
+                "kind": "operator",
+                "operator": "lessThan",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "nimble.weapon.ammo.current"
+                  },
+                  {
+                    "kind": "reference",
+                    "valueRef": "nimble.weapon.ammo.maximum"
+                  }
+                ]
               },
-              {
-                "kind": "reference",
-                "valueRef": "nimble.weapon.ammo.maximum"
-              }
-            ]
-          },
-          "resourceAction": {
-            "resourceRef": "nimble.weapon.ammo",
-            "inputs": [
-              {
-                "id": "amount",
-                "type": "integer",
-                "name": "Amount to add",
-                "minimum": 1
-              }
-            ],
-            "changes": [
-              {
+              "resourceAction": {
                 "resourceRef": "nimble.weapon.ammo",
-                "operation": "add",
-                "value": {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.operation.amount"
-                }
+                "inputs": [
+                  {
+                    "id": "amount",
+                    "type": "integer",
+                    "name": "Amount to add",
+                    "minimum": 1
+                  }
+                ],
+                "changes": [
+                  {
+                    "resourceRef": "nimble.weapon.ammo",
+                    "operation": "add",
+                    "value": {
+                      "kind": "reference",
+                      "valueRef": "rolemodel.context.operation.amount"
+                    }
+                  }
+                ]
               }
-            ]
+            }
+          },
+          "nimble.weapon.ammo.current": {
+            "id": "nimble.weapon.ammo.current",
+            "kind": "value",
+            "name": "Ammunition",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.weapon.ammo.maximum": {
+            "id": "nimble.weapon.ammo.maximum",
+            "kind": "value",
+            "name": "Maximum Ammunition",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
           }
-        }
-      },
-      "nimble.weapon.thrown.supply.current": {
-        "id": "nimble.weapon.thrown.supply.current",
-        "kind": "value",
-        "name": "Thrown weapon",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.weapon.thrown.supply.maximum": {
-        "id": "nimble.weapon.thrown.supply.maximum",
-        "kind": "value",
-        "name": "Maximum thrown weapon",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "default": 1,
-        "presentation": {
-          "hidden": true
         }
       },
       "nimble.weapon.thrown.supply": {
@@ -6468,45 +6452,81 @@
           {
             "definitionRef": "nimble.weapon.thrown.supply.recover",
             "kind": "grant"
-          }
-        ]
-      },
-      "nimble.weapon.thrown.supply.recover": {
-        "id": "nimble.weapon.thrown.supply.recover",
-        "kind": "capability",
-        "name": "Recover",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "capability": {
-          "activation": "nimble.activation.spend",
-          "availability": {
-            "kind": "operator",
-            "operator": "lessThan",
-            "args": [
-              {
-                "kind": "reference",
-                "valueRef": "nimble.weapon.thrown.supply.current"
-              },
-              {
-                "kind": "reference",
-                "valueRef": "nimble.weapon.thrown.supply.maximum"
-              }
-            ]
           },
-          "resourceAction": {
-            "resourceRef": "nimble.weapon.thrown.supply",
-            "changes": [
-              {
+          {
+            "kind": "derive",
+            "valueRef": "nimble.weapon.thrown.supply.maximum",
+            "expression": {
+              "kind": "literal",
+              "value": 1
+            }
+          }
+        ],
+        "definitions": {
+          "nimble.weapon.thrown.supply.recover": {
+            "id": "nimble.weapon.thrown.supply.recover",
+            "kind": "capability",
+            "name": "Recover",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "capability": {
+              "activation": "nimble.activation.spend",
+              "availability": {
+                "kind": "operator",
+                "operator": "lessThan",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "nimble.weapon.thrown.supply.current"
+                  },
+                  {
+                    "kind": "reference",
+                    "valueRef": "nimble.weapon.thrown.supply.maximum"
+                  }
+                ]
+              },
+              "resourceAction": {
                 "resourceRef": "nimble.weapon.thrown.supply",
-                "operation": "add",
-                "value": {
-                  "kind": "literal",
-                  "value": 1
-                }
+                "changes": [
+                  {
+                    "resourceRef": "nimble.weapon.thrown.supply",
+                    "operation": "add",
+                    "value": {
+                      "kind": "literal",
+                      "value": 1
+                    }
+                  }
+                ]
               }
-            ]
+            }
+          },
+          "nimble.weapon.thrown.supply.current": {
+            "id": "nimble.weapon.thrown.supply.current",
+            "kind": "value",
+            "name": "Thrown weapon",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
+          },
+          "nimble.weapon.thrown.supply.maximum": {
+            "id": "nimble.weapon.thrown.supply.maximum",
+            "kind": "value",
+            "name": "Maximum Thrown weapon",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
           }
         }
       },
@@ -6539,6 +6559,21 @@
           "availability": {
             "kind": "reference",
             "valueRef": "nimble.weapon.available"
+          }
+        },
+        "definitions": {
+          "nimble.weapon.attack.adjustment": {
+            "id": "nimble.weapon.attack.adjustment",
+            "kind": "value",
+            "name": "Rushed attack",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            }
           }
         }
       },
@@ -6649,23 +6684,6 @@
           }
         }
       },
-      "nimble.move.terrain.options": {
-        "id": "nimble.move.terrain.options",
-        "kind": "value",
-        "name": "Terrain options",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "default": [
-          "Normal",
-          "Difficult or climbing"
-        ],
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.move.terrain": {
         "id": "nimble.move.terrain",
         "kind": "value",
@@ -6678,6 +6696,25 @@
         "selectFromRef": "nimble.move.terrain.options",
         "presentation": {
           "hidden": true
+        },
+        "definitions": {
+          "nimble.move.terrain.options": {
+            "id": "nimble.move.terrain.options",
+            "kind": "value",
+            "name": "Terrain options",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "list",
+            "default": [
+              "Normal",
+              "Difficult or climbing"
+            ],
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.move.distance": {
@@ -6755,69 +6792,6 @@
           "nimble.protocol.action"
         ]
       },
-      "nimble.action.free.uses.current": {
-        "id": "nimble.action.free.uses.current",
-        "kind": "value",
-        "name": "Free Action uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.free.uses.maximum": {
-        "id": "nimble.action.free.uses.maximum",
-        "kind": "value",
-        "name": "Maximum Free Action uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.free.uses": {
-        "id": "nimble.action.free.uses",
-        "kind": "resource",
-        "name": "Free Action uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.action.free.uses.current",
-          "maximumValueRef": "nimble.action.free.uses.maximum",
-          "initial": "maximum",
-          "capacityPolicy": "spent",
-          "display": "inline"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.turn",
-            "resourceRef": "nimble.action.free.uses"
-          },
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.action.free.uses"
-          }
-        ],
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.action.free.uses.maximum",
-            "expression": {
-              "kind": "literal",
-              "value": 1
-            }
-          }
-        ]
-      },
       "nimble.action.free": {
         "id": "nimble.action.free",
         "kind": "capability",
@@ -6845,7 +6819,74 @@
         },
         "conformsTo": [
           "nimble.protocol.onTurn"
-        ]
+        ],
+        "definitions": {
+          "nimble.action.free.uses": {
+            "id": "nimble.action.free.uses",
+            "kind": "resource",
+            "name": "Free Action uses",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "mechanicTypeRef": "nimble.pool",
+            "on": [
+              {
+                "eventRef": "nimble.event.turn",
+                "resourceRef": "nimble.action.free.uses"
+              },
+              {
+                "eventRef": "nimble.event.encounter",
+                "resourceRef": "nimble.action.free.uses"
+              }
+            ],
+            "resource": {
+              "currentValueRef": "nimble.action.free.uses.current",
+              "maximumValueRef": "nimble.action.free.uses.maximum",
+              "initial": "maximum",
+              "capacityPolicy": "spent",
+              "display": "inline"
+            },
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "nimble.action.free.uses.maximum",
+                "expression": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            ],
+            "definitions": {
+              "nimble.action.free.uses.current": {
+                "id": "nimble.action.free.uses.current",
+                "kind": "value",
+                "name": "Free Action uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "nimble.action.free.uses.maximum": {
+                "id": "nimble.action.free.uses.maximum",
+                "kind": "value",
+                "name": "Maximum Free Action uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              }
+            }
+          }
+        }
       },
       "nimble.armor.base": {
         "id": "nimble.armor.base",
@@ -6921,7 +6962,82 @@
             "kind": "grant",
             "definitionRef": "nimble.action.defend.reaction"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.action.defend.reaction": {
+            "id": "nimble.action.defend.reaction",
+            "kind": "resource",
+            "name": "Defend uses",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "resource": {
+              "currentValueRef": "nimble.action.defend.reaction.current",
+              "maximumValueRef": "nimble.action.defend.reaction.maximum",
+              "initial": "maximum",
+              "display": "inline",
+              "capacityPolicy": "spent"
+            },
+            "on": [
+              {
+                "eventRef": "nimble.event.turnEnd",
+                "resourceRef": "nimble.action.defend.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounter",
+                "resourceRef": "nimble.action.defend.reaction"
+              },
+              {
+                "eventRef": "nimble.event.safeRest",
+                "resourceRef": "nimble.action.defend.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounterEnd",
+                "resourceRef": "nimble.action.defend.reaction"
+              }
+            ],
+            "mechanicTypeRef": "nimble.pool",
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "nimble.action.defend.reaction.maximum",
+                "expression": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            ],
+            "definitions": {
+              "nimble.action.defend.reaction.current": {
+                "id": "nimble.action.defend.reaction.current",
+                "kind": "value",
+                "name": "Defend uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "nimble.action.defend.reaction.maximum": {
+                "id": "nimble.action.defend.reaction.maximum",
+                "kind": "value",
+                "name": "Maximum Defend uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              }
+            }
+          }
+        }
       },
       "nimble.interpose.range": {
         "id": "nimble.interpose.range",
@@ -6967,7 +7083,82 @@
             "kind": "grant",
             "definitionRef": "nimble.action.interpose.reaction"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.action.interpose.reaction": {
+            "id": "nimble.action.interpose.reaction",
+            "kind": "resource",
+            "name": "Interpose uses",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "resource": {
+              "currentValueRef": "nimble.action.interpose.reaction.current",
+              "maximumValueRef": "nimble.action.interpose.reaction.maximum",
+              "initial": "maximum",
+              "display": "inline",
+              "capacityPolicy": "spent"
+            },
+            "on": [
+              {
+                "eventRef": "nimble.event.turnEnd",
+                "resourceRef": "nimble.action.interpose.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounter",
+                "resourceRef": "nimble.action.interpose.reaction"
+              },
+              {
+                "eventRef": "nimble.event.safeRest",
+                "resourceRef": "nimble.action.interpose.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounterEnd",
+                "resourceRef": "nimble.action.interpose.reaction"
+              }
+            ],
+            "mechanicTypeRef": "nimble.pool",
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "nimble.action.interpose.reaction.maximum",
+                "expression": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            ],
+            "definitions": {
+              "nimble.action.interpose.reaction.current": {
+                "id": "nimble.action.interpose.reaction.current",
+                "kind": "value",
+                "name": "Interpose uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "nimble.action.interpose.reaction.maximum": {
+                "id": "nimble.action.interpose.reaction.maximum",
+                "kind": "value",
+                "name": "Maximum Interpose uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              }
+            }
+          }
+        }
       },
       "nimble.help.advantage": {
         "id": "nimble.help.advantage",
@@ -7013,7 +7204,82 @@
             "kind": "grant",
             "definitionRef": "nimble.action.help.reaction"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.action.help.reaction": {
+            "id": "nimble.action.help.reaction",
+            "kind": "resource",
+            "name": "Help uses",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "resource": {
+              "currentValueRef": "nimble.action.help.reaction.current",
+              "maximumValueRef": "nimble.action.help.reaction.maximum",
+              "initial": "maximum",
+              "display": "inline",
+              "capacityPolicy": "spent"
+            },
+            "on": [
+              {
+                "eventRef": "nimble.event.turnEnd",
+                "resourceRef": "nimble.action.help.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounter",
+                "resourceRef": "nimble.action.help.reaction"
+              },
+              {
+                "eventRef": "nimble.event.safeRest",
+                "resourceRef": "nimble.action.help.reaction"
+              },
+              {
+                "eventRef": "nimble.event.encounterEnd",
+                "resourceRef": "nimble.action.help.reaction"
+              }
+            ],
+            "mechanicTypeRef": "nimble.pool",
+            "mechanics": [
+              {
+                "kind": "derive",
+                "valueRef": "nimble.action.help.reaction.maximum",
+                "expression": {
+                  "kind": "literal",
+                  "value": 1
+                }
+              }
+            ],
+            "definitions": {
+              "nimble.action.help.reaction.current": {
+                "id": "nimble.action.help.reaction.current",
+                "kind": "value",
+                "name": "Help uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              },
+              "nimble.action.help.reaction.maximum": {
+                "id": "nimble.action.help.reaction.maximum",
+                "kind": "value",
+                "name": "Maximum Help uses",
+                "sourceRef": "nimble.book.core",
+                "automation": {
+                  "coverage": "complete"
+                },
+                "valueType": "integer",
+                "presentation": {
+                  "hidden": true
+                }
+              }
+            }
+          }
+        }
       },
       "nimble.grapple.stats": {
         "id": "nimble.grapple.stats",
@@ -7630,24 +7896,6 @@
           "hidden": true
         }
       },
-      "nimble.assess.intent.options": {
-        "id": "nimble.assess.intent.options",
-        "kind": "value",
-        "name": "Purpose options",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "default": [
-          "Ask a Question",
-          "Create an Opening",
-          "Anticipate Danger"
-        ],
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.assess.intent": {
         "id": "nimble.assess.intent",
         "kind": "value",
@@ -7660,6 +7908,26 @@
         "selectFromRef": "nimble.assess.intent.options",
         "presentation": {
           "hidden": true
+        },
+        "definitions": {
+          "nimble.assess.intent.options": {
+            "id": "nimble.assess.intent.options",
+            "kind": "value",
+            "name": "Purpose options",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "list",
+            "default": [
+              "Ask a Question",
+              "Create an Opening",
+              "Anticipate Danger"
+            ],
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.assess.effect": {
@@ -7700,19 +7968,6 @@
           "hidden": true
         }
       },
-      "nimble.assess.skill.options": {
-        "id": "nimble.assess.skill.options",
-        "kind": "value",
-        "name": "Skill options",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "list",
-        "presentation": {
-          "hidden": true
-        }
-      },
       "nimble.assess.skill": {
         "id": "nimble.assess.skill",
         "kind": "value",
@@ -7725,19 +7980,21 @@
         "selectFromRef": "nimble.assess.skill.options",
         "presentation": {
           "hidden": true
-        }
-      },
-      "nimble.assess.used.current": {
-        "id": "nimble.assess.used.current",
-        "kind": "value",
-        "name": "Assess skills used",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "set",
-        "presentation": {
-          "hidden": true
+        "definitions": {
+          "nimble.assess.skill.options": {
+            "id": "nimble.assess.skill.options",
+            "kind": "value",
+            "name": "Skill options",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "list",
+            "presentation": {
+              "hidden": true
+            }
+          }
         }
       },
       "nimble.assess.used": {
@@ -7749,11 +8006,6 @@
           "coverage": "complete"
         },
         "mechanicTypeRef": "nimble.pool",
-        "resource": {
-          "currentValueRef": "nimble.assess.used.current",
-          "initial": "empty",
-          "display": "hidden"
-        },
         "on": [
           {
             "eventRef": "nimble.event.encounter",
@@ -7767,7 +8019,27 @@
             "eventRef": "nimble.event.safeRest",
             "resourceRef": "nimble.assess.used"
           }
-        ]
+        ],
+        "resource": {
+          "currentValueRef": "nimble.assess.used.current",
+          "initial": "empty",
+          "display": "hidden"
+        },
+        "definitions": {
+          "nimble.assess.used.current": {
+            "id": "nimble.assess.used.current",
+            "kind": "value",
+            "name": "Assess skills used",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "valueType": "set",
+            "presentation": {
+              "hidden": true
+            }
+          }
+        }
       },
       "nimble.action.assess": {
         "id": "nimble.action.assess",
@@ -8175,12 +8447,6 @@
               "coverage": "complete"
             },
             "mechanicTypeRef": "nimble.pool",
-            "resource": {
-              "currentValueRef": "nimble.monster.movement.current",
-              "maximumValueRef": "nimble.monster.movement.maximum",
-              "initial": "maximum",
-              "display": "inline"
-            },
             "on": [
               {
                 "eventRef": "nimble.event.turn",
@@ -8191,6 +8457,12 @@
                 "resourceRef": "nimble.monster.movement"
               }
             ],
+            "resource": {
+              "currentValueRef": "nimble.monster.movement.current",
+              "maximumValueRef": "nimble.monster.movement.maximum",
+              "initial": "maximum",
+              "display": "inline"
+            },
             "definitions": {
               "nimble.monster.movement.current": {
                 "id": "nimble.monster.movement.current",
@@ -8208,7 +8480,7 @@
               "nimble.monster.movement.maximum": {
                 "id": "nimble.monster.movement.maximum",
                 "kind": "value",
-                "name": "Maximum movement",
+                "name": "Maximum Movement",
                 "sourceRef": "nimble.book.gmg",
                 "automation": {
                   "coverage": "complete"
@@ -8229,12 +8501,6 @@
               "coverage": "complete"
             },
             "mechanicTypeRef": "nimble.pool",
-            "resource": {
-              "currentValueRef": "nimble.monster.attack.current",
-              "maximumValueRef": "nimble.monster.attack.maximum",
-              "initial": "maximum",
-              "display": "inline"
-            },
             "on": [
               {
                 "eventRef": "nimble.event.turn",
@@ -8245,6 +8511,12 @@
                 "resourceRef": "nimble.monster.attack"
               }
             ],
+            "resource": {
+              "currentValueRef": "nimble.monster.attack.current",
+              "maximumValueRef": "nimble.monster.attack.maximum",
+              "initial": "maximum",
+              "display": "inline"
+            },
             "definitions": {
               "nimble.monster.attack.current": {
                 "id": "nimble.monster.attack.current",
@@ -8262,7 +8534,7 @@
               "nimble.monster.attack.maximum": {
                 "id": "nimble.monster.attack.maximum",
                 "kind": "value",
-                "name": "Maximum attack",
+                "name": "Maximum Attack",
                 "sourceRef": "nimble.book.gmg",
                 "automation": {
                   "coverage": "complete"
@@ -8345,54 +8617,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Dwarvish."
-        }
-      },
-      "nimble.language.dwarvish.grants": {
-        "id": "nimble.language.dwarvish.grants",
-        "kind": "value",
-        "name": "Dwarvish grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.dwarvish.learn": {
-        "id": "nimble.language.dwarvish.learn",
-        "kind": "feature",
-        "name": "Dwarvish",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.dwarvish.grants"
+        "definitions": {
+          "nimble.language.dwarvish.grants": {
+            "id": "nimble.language.dwarvish.grants",
+            "kind": "value",
+            "name": "Dwarvish grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.dwarvish"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.dwarvish.learn": {
+            "id": "nimble.language.dwarvish.learn",
+            "kind": "feature",
+            "name": "Dwarvish",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.dwarvish.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.dwarvish"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.elvish": {
         "id": "nimble.language.elvish",
@@ -8405,54 +8679,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Elvish."
-        }
-      },
-      "nimble.language.elvish.grants": {
-        "id": "nimble.language.elvish.grants",
-        "kind": "value",
-        "name": "Elvish grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.elvish.learn": {
-        "id": "nimble.language.elvish.learn",
-        "kind": "feature",
-        "name": "Elvish",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.elvish.grants"
+        "definitions": {
+          "nimble.language.elvish.grants": {
+            "id": "nimble.language.elvish.grants",
+            "kind": "value",
+            "name": "Elvish grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.elvish"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.elvish.learn": {
+            "id": "nimble.language.elvish.learn",
+            "kind": "feature",
+            "name": "Elvish",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.elvish.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.elvish"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.goblin": {
         "id": "nimble.language.goblin",
@@ -8465,54 +8741,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Goblin."
-        }
-      },
-      "nimble.language.goblin.grants": {
-        "id": "nimble.language.goblin.grants",
-        "kind": "value",
-        "name": "Goblin grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.goblin.learn": {
-        "id": "nimble.language.goblin.learn",
-        "kind": "feature",
-        "name": "Goblin",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.goblin.grants"
+        "definitions": {
+          "nimble.language.goblin.grants": {
+            "id": "nimble.language.goblin.grants",
+            "kind": "value",
+            "name": "Goblin grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.goblin"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.goblin.learn": {
+            "id": "nimble.language.goblin.learn",
+            "kind": "feature",
+            "name": "Goblin",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.goblin.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.goblin"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.infernal": {
         "id": "nimble.language.infernal",
@@ -8525,54 +8803,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Infernal."
-        }
-      },
-      "nimble.language.infernal.grants": {
-        "id": "nimble.language.infernal.grants",
-        "kind": "value",
-        "name": "Infernal grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.infernal.learn": {
-        "id": "nimble.language.infernal.learn",
-        "kind": "feature",
-        "name": "Infernal",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.infernal.grants"
+        "definitions": {
+          "nimble.language.infernal.grants": {
+            "id": "nimble.language.infernal.grants",
+            "kind": "value",
+            "name": "Infernal grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.infernal"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.infernal.learn": {
+            "id": "nimble.language.infernal.learn",
+            "kind": "feature",
+            "name": "Infernal",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.infernal.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.infernal"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.thievescant": {
         "id": "nimble.language.thievescant",
@@ -8585,54 +8865,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Thieves' Cant."
-        }
-      },
-      "nimble.language.thievescant.grants": {
-        "id": "nimble.language.thievescant.grants",
-        "kind": "value",
-        "name": "Thieves' Cant grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.thievescant.learn": {
-        "id": "nimble.language.thievescant.learn",
-        "kind": "feature",
-        "name": "Thieves' Cant",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.thievescant.grants"
+        "definitions": {
+          "nimble.language.thievescant.grants": {
+            "id": "nimble.language.thievescant.grants",
+            "kind": "value",
+            "name": "Thieves' Cant grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.thievescant"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.thievescant.learn": {
+            "id": "nimble.language.thievescant.learn",
+            "kind": "feature",
+            "name": "Thieves' Cant",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.thievescant.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.thievescant"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.celestial": {
         "id": "nimble.language.celestial",
@@ -8645,54 +8927,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Celestial."
-        }
-      },
-      "nimble.language.celestial.grants": {
-        "id": "nimble.language.celestial.grants",
-        "kind": "value",
-        "name": "Celestial grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.celestial.learn": {
-        "id": "nimble.language.celestial.learn",
-        "kind": "feature",
-        "name": "Celestial",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.celestial.grants"
+        "definitions": {
+          "nimble.language.celestial.grants": {
+            "id": "nimble.language.celestial.grants",
+            "kind": "value",
+            "name": "Celestial grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.celestial"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.celestial.learn": {
+            "id": "nimble.language.celestial.learn",
+            "kind": "feature",
+            "name": "Celestial",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.celestial.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.celestial"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.draconic": {
         "id": "nimble.language.draconic",
@@ -8705,54 +8989,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Draconic."
-        }
-      },
-      "nimble.language.draconic.grants": {
-        "id": "nimble.language.draconic.grants",
-        "kind": "value",
-        "name": "Draconic grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.draconic.learn": {
-        "id": "nimble.language.draconic.learn",
-        "kind": "feature",
-        "name": "Draconic",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.draconic.grants"
+        "definitions": {
+          "nimble.language.draconic.grants": {
+            "id": "nimble.language.draconic.grants",
+            "kind": "value",
+            "name": "Draconic grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.draconic"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.draconic.learn": {
+            "id": "nimble.language.draconic.learn",
+            "kind": "feature",
+            "name": "Draconic",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.draconic.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.draconic"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.primordial": {
         "id": "nimble.language.primordial",
@@ -8765,54 +9051,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Primordial."
-        }
-      },
-      "nimble.language.primordial.grants": {
-        "id": "nimble.language.primordial.grants",
-        "kind": "value",
-        "name": "Primordial grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.primordial.learn": {
-        "id": "nimble.language.primordial.learn",
-        "kind": "feature",
-        "name": "Primordial",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.primordial.grants"
+        "definitions": {
+          "nimble.language.primordial.grants": {
+            "id": "nimble.language.primordial.grants",
+            "kind": "value",
+            "name": "Primordial grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.primordial"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.primordial.learn": {
+            "id": "nimble.language.primordial.learn",
+            "kind": "feature",
+            "name": "Primordial",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.primordial.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.primordial"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.deepspeak": {
         "id": "nimble.language.deepspeak",
@@ -8825,54 +9113,56 @@
         "mechanicTypeRef": "nimble.language",
         "presentation": {
           "summary": "You speak Deep Speak."
-        }
-      },
-      "nimble.language.deepspeak.grants": {
-        "id": "nimble.language.deepspeak.grants",
-        "kind": "value",
-        "name": "Deep Speak grants",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
         },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        },
-        "default": 0
-      },
-      "nimble.language.deepspeak.learn": {
-        "id": "nimble.language.deepspeak.learn",
-        "kind": "feature",
-        "name": "Deep Speak",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "category": "nimble.language.elective",
-        "presentation": {
-          "hidden": true
-        },
-        "requirements": {
-          "kind": "operator",
-          "operator": "equal",
-          "args": [
-            {
-              "kind": "reference",
-              "valueRef": "nimble.language.deepspeak.grants"
+        "definitions": {
+          "nimble.language.deepspeak.grants": {
+            "id": "nimble.language.deepspeak.grants",
+            "kind": "value",
+            "name": "Deep Speak grants",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
             },
-            {
-              "kind": "literal",
-              "value": 0
-            }
-          ]
-        },
-        "mechanics": [
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.deepspeak"
+            "valueType": "integer",
+            "presentation": {
+              "hidden": true
+            },
+            "default": 0
+          },
+          "nimble.language.deepspeak.learn": {
+            "id": "nimble.language.deepspeak.learn",
+            "kind": "feature",
+            "name": "Deep Speak",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "category": "nimble.language.elective",
+            "presentation": {
+              "hidden": true
+            },
+            "requirements": {
+              "kind": "operator",
+              "operator": "equal",
+              "args": [
+                {
+                  "kind": "reference",
+                  "valueRef": "nimble.language.deepspeak.grants"
+                },
+                {
+                  "kind": "literal",
+                  "value": 0
+                }
+              ]
+            },
+            "mechanics": [
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.deepspeak"
+              }
+            ]
           }
-        ]
+        }
       },
       "nimble.language.elective.1": {
         "id": "nimble.language.elective.1",
@@ -9162,140 +9452,6 @@
           "distinctGroup": "nimble.language.elective"
         }
       },
-      "nimble.ancestry.human.trait": {
-        "id": "nimble.ancestry.human.trait",
-        "kind": "feature",
-        "name": "Tenacious",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "rulesText": "+1 to all skills and Initiative.",
-        "mechanics": [
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.initiative",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Might",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Finesse",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Stealth",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Arcana",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Examination",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Lore",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Influence",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Insight",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Naturecraft",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.skill.Perception",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          }
-        ],
-        "mechanicTypeRef": "nimble.passive"
-      },
       "nimble.ancestry.human": {
         "id": "nimble.ancestry.human",
         "kind": "type",
@@ -9310,98 +9466,143 @@
             "kind": "grant",
             "definitionRef": "nimble.ancestry.human.trait"
           }
-        ]
-      },
-      "nimble.ancestry.dwarf.trait": {
-        "id": "nimble.ancestry.dwarf.trait",
-        "kind": "feature",
-        "name": "Stout",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "rulesText": "Two extra Hit Dice, one extra maximum Wound and one less Speed. Speak Dwarvish at INT 0 or higher.",
-        "mechanics": [
-          {
-            "kind": "modify",
-            "definitionRef": "nimble.hitDice",
-            "property": "maximum",
-            "phase": "add",
-            "operation": "add",
-            "value": {
-              "kind": "literal",
-              "value": 2
-            },
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "definitionRef": "nimble.wounds",
-            "property": "maximum",
-            "phase": "add",
-            "operation": "add",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "priority": 10
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.speed",
-            "value": {
-              "kind": "literal",
-              "value": -1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10
-          },
-          {
-            "kind": "grant",
-            "definitionRef": "nimble.language.dwarvish",
-            "condition": {
-              "kind": "operator",
-              "operator": "greaterThanOrEqual",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "nimble.stat.INT"
-                },
-                {
-                  "kind": "literal",
-                  "value": 0
-                }
-              ]
-            }
-          },
-          {
-            "kind": "modify",
-            "targetValueRef": "nimble.language.dwarvish.grants",
-            "value": {
-              "kind": "literal",
-              "value": 1
-            },
-            "phase": "add",
-            "operation": "add",
-            "priority": 10,
-            "condition": {
-              "kind": "operator",
-              "operator": "greaterThanOrEqual",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "nimble.stat.INT"
-                },
-                {
-                  "kind": "literal",
-                  "value": 0
-                }
-              ]
-            }
-          }
         ],
-        "mechanicTypeRef": "nimble.passive"
+        "definitions": {
+          "nimble.ancestry.human.trait": {
+            "id": "nimble.ancestry.human.trait",
+            "kind": "feature",
+            "name": "Tenacious",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "rulesText": "+1 to all skills and Initiative.",
+            "mechanics": [
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.initiative",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Might",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Finesse",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Stealth",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Arcana",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Examination",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Lore",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Influence",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Insight",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Naturecraft",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.skill.Perception",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              }
+            ],
+            "mechanicTypeRef": "nimble.passive"
+          }
+        }
       },
       "nimble.ancestry.dwarf": {
         "id": "nimble.ancestry.dwarf",
@@ -9417,7 +9618,100 @@
             "kind": "grant",
             "definitionRef": "nimble.ancestry.dwarf.trait"
           }
-        ]
+        ],
+        "definitions": {
+          "nimble.ancestry.dwarf.trait": {
+            "id": "nimble.ancestry.dwarf.trait",
+            "kind": "feature",
+            "name": "Stout",
+            "sourceRef": "nimble.book.core",
+            "automation": {
+              "coverage": "complete"
+            },
+            "rulesText": "Two extra Hit Dice, one extra maximum Wound and one less Speed. Speak Dwarvish at INT 0 or higher.",
+            "mechanics": [
+              {
+                "kind": "modify",
+                "definitionRef": "nimble.hitDice",
+                "property": "maximum",
+                "phase": "add",
+                "operation": "add",
+                "value": {
+                  "kind": "literal",
+                  "value": 2
+                },
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "definitionRef": "nimble.wounds",
+                "property": "maximum",
+                "phase": "add",
+                "operation": "add",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "priority": 10
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.speed",
+                "value": {
+                  "kind": "literal",
+                  "value": -1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10
+              },
+              {
+                "kind": "grant",
+                "definitionRef": "nimble.language.dwarvish",
+                "condition": {
+                  "kind": "operator",
+                  "operator": "greaterThanOrEqual",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.INT"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "modify",
+                "targetValueRef": "nimble.language.dwarvish.grants",
+                "value": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "phase": "add",
+                "operation": "add",
+                "priority": 10,
+                "condition": {
+                  "kind": "operator",
+                  "operator": "greaterThanOrEqual",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "nimble.stat.INT"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "mechanicTypeRef": "nimble.passive"
+          }
+        }
       },
       "nimble.background.wanderer": {
         "id": "nimble.background.wanderer",
@@ -10157,219 +10451,6 @@
             "kind": "modify"
           }
         ]
-      },
-      "nimble.action.defend.reaction": {
-        "id": "nimble.action.defend.reaction",
-        "kind": "resource",
-        "name": "Defend uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.action.defend.reaction.current",
-          "maximumValueRef": "nimble.action.defend.reaction.maximum",
-          "initial": "maximum",
-          "display": "inline",
-          "capacityPolicy": "spent"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.turnEnd",
-            "resourceRef": "nimble.action.defend.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.action.defend.reaction"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.action.defend.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.action.defend.reaction"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool",
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.action.defend.reaction.maximum",
-            "expression": {
-              "kind": "literal",
-              "value": 1
-            }
-          }
-        ]
-      },
-      "nimble.action.defend.reaction.current": {
-        "id": "nimble.action.defend.reaction.current",
-        "kind": "value",
-        "name": "Defend uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.defend.reaction.maximum": {
-        "id": "nimble.action.defend.reaction.maximum",
-        "kind": "value",
-        "name": "Maximum Defend uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.interpose.reaction": {
-        "id": "nimble.action.interpose.reaction",
-        "kind": "resource",
-        "name": "Interpose uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.action.interpose.reaction.current",
-          "maximumValueRef": "nimble.action.interpose.reaction.maximum",
-          "initial": "maximum",
-          "display": "inline",
-          "capacityPolicy": "spent"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.turnEnd",
-            "resourceRef": "nimble.action.interpose.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.action.interpose.reaction"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.action.interpose.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.action.interpose.reaction"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool",
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.action.interpose.reaction.maximum",
-            "expression": {
-              "kind": "literal",
-              "value": 1
-            }
-          }
-        ]
-      },
-      "nimble.action.interpose.reaction.current": {
-        "id": "nimble.action.interpose.reaction.current",
-        "kind": "value",
-        "name": "Interpose uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.interpose.reaction.maximum": {
-        "id": "nimble.action.interpose.reaction.maximum",
-        "kind": "value",
-        "name": "Maximum Interpose uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.help.reaction": {
-        "id": "nimble.action.help.reaction",
-        "kind": "resource",
-        "name": "Help uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "resource": {
-          "currentValueRef": "nimble.action.help.reaction.current",
-          "maximumValueRef": "nimble.action.help.reaction.maximum",
-          "initial": "maximum",
-          "display": "inline",
-          "capacityPolicy": "spent"
-        },
-        "on": [
-          {
-            "eventRef": "nimble.event.turnEnd",
-            "resourceRef": "nimble.action.help.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounter",
-            "resourceRef": "nimble.action.help.reaction"
-          },
-          {
-            "eventRef": "nimble.event.safeRest",
-            "resourceRef": "nimble.action.help.reaction"
-          },
-          {
-            "eventRef": "nimble.event.encounterEnd",
-            "resourceRef": "nimble.action.help.reaction"
-          }
-        ],
-        "mechanicTypeRef": "nimble.pool",
-        "mechanics": [
-          {
-            "kind": "derive",
-            "valueRef": "nimble.action.help.reaction.maximum",
-            "expression": {
-              "kind": "literal",
-              "value": 1
-            }
-          }
-        ]
-      },
-      "nimble.action.help.reaction.current": {
-        "id": "nimble.action.help.reaction.current",
-        "kind": "value",
-        "name": "Help uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
-      },
-      "nimble.action.help.reaction.maximum": {
-        "id": "nimble.action.help.reaction.maximum",
-        "kind": "value",
-        "name": "Maximum Help uses",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "valueType": "integer",
-        "presentation": {
-          "hidden": true
-        }
       }
     },
     "pins": {

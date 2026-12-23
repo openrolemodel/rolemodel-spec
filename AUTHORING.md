@@ -319,6 +319,47 @@ into a resource action.
 - `derive` maps value references to formulas. `propertyRefs` publishes values
   on a capability. Naming a derived value lets other rules modify it.
 
+## Resource shorthand
+
+On a `resource` declaration, authors can write `initial`, `display`,
+`capacityPolicy`, `dice`, `valueType`, `maximum`, `currentValueRef` and
+`maximumValueRef` directly instead of repeating a nested `resource:` block and
+hidden child values (do not combine flat fields with an explicit `resource:`
+object).
+
+- Omitting `currentValueRef` auto-synthesizes a hidden child `value Current`
+  (`<id>.current`, defaulting to `list` when `dice` is set or `integer`
+  otherwise; override with `valueType:`). Explicit `value Current` or
+  `value Maximum` declarations always take precedence.
+- Setting `initial: maximum` or `maximum:` (other than `false`)
+  auto-synthesizes a hidden child `value Maximum` (`<id>.maximum`). A number or
+  formula in `maximum:` also emits a `derive` rule for `Maximum`; `maximum: true`
+  synthesizes the value without deriving it.
+- `resetsOn: [event1, event2]` appends `{ eventRef, resourceRef: <self> }` to
+  `on:` (deduplicated). For custom responses in `on:`, JSON and YAML accept
+  `resourceRef: self`.
+
+```yaml
+feature game.backstab:
+  grants: [Uses]
+  contributions:
+    - id: bonus
+      protocolRef: game.attack
+      stage: afterOutcome
+      participation: automatic
+      costs:
+        $owner.Uses.Current: 1
+      condition: =$owner.Uses.Current > 0
+      bonus: 4
+  definitions:
+    resource Uses:
+      name: Backstab uses
+      initial: maximum
+      maximum: 1
+      display: inline
+      resetsOn: [game.event.turn, game.event.rest]
+```
+
 ## Contributions
 
 Definitions hook into rolls and resource actions through a single

@@ -212,3 +212,24 @@ capability dusk.ward:
   assert.match(yaml, /value: =\$total/);
   assert.deepEqual(parseRolemodel(yaml, "yaml"), doc);
 });
+
+test("JSON and YAML losslessly round-trip on[].resourceRef self without altering external refs", () => {
+  const doc = structuredClone(mage);
+  const pool = doc.rules.definitions["dusk.system"].definitions["dusk.magic"];
+  pool.on = [
+    { eventRef: "dusk.rest", resourceRef: "dusk.magic" },
+    { eventRef: "dusk.rest", resourceRef: "dusk.flare.uses" },
+  ];
+  const json = stringifyRolemodel(doc, "json");
+  const jsonPool = JSON.parse(json).rules.definitions["dusk.system"].definitions["dusk.magic"];
+  assert.deepEqual(jsonPool.on, [
+    { eventRef: "dusk.rest", resourceRef: "self" },
+    { eventRef: "dusk.rest", resourceRef: "dusk.flare.uses" },
+  ]);
+  assert.deepEqual(parseRolemodel(json, "json"), doc);
+
+  const yaml = stringifyRolemodel(doc, "yaml");
+  assert.match(yaml, /resourceRef: self/);
+  assert.match(yaml, /resourceRef: dusk\.flare\.uses/);
+  assert.deepEqual(parseRolemodel(yaml, "yaml"), doc);
+});

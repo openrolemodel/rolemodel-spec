@@ -111,7 +111,7 @@ if (!books.sample)
     assert.equal(preview.progressionLevels[id], 1);
     assert.equal(preview.progressionLevels["nimble.hero.berserker.mountainheart"], 3);
     assert.equal(preview.values[maxHp], 37);
-    assert(preview.active.includes(id + ".level1.feature0"));
+    assert(preview.active.includes(id + ".level1.coordinatedStrike"));
     assert.deepEqual(preview.gaps, [[4, 4]]);
     assert.deepEqual(doc, first);
     const clash = structuredClone(first);
@@ -122,7 +122,7 @@ if (!books.sample)
     const warned = resolve(clash, { level: 5 });
     assert(warned.diagnostics.some((w) => w.code === "advancement.rankConflict" && w.severity === "warning"));
     assert.equal(warned.progressionLevels[id], 1);
-    assert(!warned.active.includes(id + ".level2.feature0"));
+    assert(!warned.active.includes(id + ".level2.commandersOrders"));
     assert.equal(clash.character.build.advancement.steps.at(-1).progressionLevel, 1);
     const fixed = structuredClone(clash);
     add(fixed, 4, "Mage", 6, "Lore");
@@ -817,8 +817,8 @@ if (!books.sample) {
     assert.equal(changed.outcome.id, "critical");
     assert.equal(changed.parts.at(-1).total, 4);
     const next = resolve(applyProposal(doc, actor, changed.preview().propose()));
-    for (const i of [0, 1])
-      assert.equal(next.values["nimble.hero.thecheat.level1.feature" + i + ".uses.current"], 0);
+    for (const name of ["sneakAttack", "viciousOpportunist"])
+      assert.equal(next.values["nimble.hero.thecheat.level1." + name + ".uses.current"], 0);
     assert.equal(next.values["nimble.actions.current"], 2);
   });
 }
@@ -1531,6 +1531,10 @@ test("Portable YAML preserves the whole ruleset and a character with a stored Fu
     assert(yaml.includes('1d10["Slashing"]'));
     assert(yaml.includes("=list(addDiceModifier(1d20, nimble.skill.Stealth))"));
     assert(yaml.includes("lookup("));
+    assert(yaml.includes("resourceRef: self"));
+    assert(yaml.includes("resource Uses:"));
+    assert(yaml.includes("value Current:"));
+    assert(yaml.includes("value Maximum:"));
   }
 });
 

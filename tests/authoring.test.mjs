@@ -605,3 +605,107 @@ type dusk.holder:
   assert(outJson.includes('"modifier": 2'), outJson);
   assert.deepEqual(parseRolemodel(outJson, "json"), doc);
 });
+
+test("Resource authoring shorthand synthesizes nested Current/Maximum, resetsOn, and validates conflicts", () => {
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+event dusk.ev.turn: { name: Turn }
+event dusk.ev.rest: { name: Rest }
+value dusk.faces: { valueType: integer, default: 6 }
+value dusk.minDie: { valueType: integer, default: 1 }
+protocol dusk.atk: { appliesTo: capability }
+feature dusk.trick:
+  grants: [Uses]
+  contributions:
+    - id: bonus
+      protocolRef: dusk.atk
+      stage: afterOutcome
+      participation: automatic
+      costs:
+        $owner.Uses.Current: 1
+      condition: =$owner.Uses.Current > 0
+      bonus: 2
+  definitions:
+    resource Uses:
+      name: Trick uses
+      initial: maximum
+      maximum: 1
+      display: inline
+      resetsOn: [dusk.ev.turn, dusk.ev.rest]
+resource dusk.uncapped:
+  name: Uncapped
+  initial: empty
+resource dusk.tags:
+  name: Tags
+  valueType: set
+  initial: empty
+resource dusk.cappedElsewhere:
+  name: Capped Elsewhere
+  initial: empty
+  maximum: true
+resource dusk.dicePool:
+  name: Fury
+  initial: empty
+  maximum: true
+  display: primary
+  dice: { facesRef: dusk.faces, minimumRef: dusk.minDie }
+  definitions:
+    value Current:
+      name: Held Fury Dice
+      valueType: list
+      presentation: { hidden: true }
+`;
+  const doc = compileModule(mage, yaml);
+  const trick = doc.rules.definitions["dusk.trick"];
+  const uses = trick.definitions["dusk.trick.uses"];
+  assert.equal(uses.resource.currentValueRef, "dusk.trick.uses.current");
+  assert.equal(uses.resource.maximumValueRef, "dusk.trick.uses.maximum");
+  assert.equal(uses.definitions["dusk.trick.uses.current"].valueType, "integer");
+  assert.equal(uses.definitions["dusk.trick.uses.maximum"].name, "Maximum Trick uses");
+  assert.deepEqual(uses.mechanics, [
+    { kind: "derive", valueRef: "dusk.trick.uses.maximum", expression: { kind: "literal", value: 1 } },
+  ]);
+  assert.deepEqual(uses.on, [
+    { eventRef: "dusk.ev.turn", resourceRef: "dusk.trick.uses" },
+    { eventRef: "dusk.ev.rest", resourceRef: "dusk.trick.uses" },
+  ]);
+  assert.equal(
+    trick.contributions[0].costs["rolemodel.context.owner.dusk.trick.uses.current"].value,
+    1,
+  );
+  assert.equal(doc.rules.definitions["dusk.uncapped"].resource.maximumValueRef, undefined);
+  assert.equal(
+    doc.rules.definitions["dusk.tags"].definitions["dusk.tags.current"].valueType,
+    "set",
+  );
+  assert.equal(
+    doc.rules.definitions["dusk.cappedElsewhere"].resource.maximumValueRef,
+    "dusk.cappedElsewhere.maximum",
+  );
+  assert.equal(doc.rules.definitions["dusk.cappedElsewhere"].mechanics, undefined);
+  const pool = doc.rules.definitions["dusk.dicePool"];
+  assert.equal(pool.definitions["dusk.dicePool.current"].name, "Held Fury Dice");
+  assert.deepEqual(pool.resource.dice, { facesRef: "dusk.faces", minimumRef: "dusk.minDie" });
+
+  // Extending an existing resource with resetsOn preserves its existing resource block.
+  const extended = compileModule(
+    doc,
+    `sourceRef: dusk.source\nevent dusk.ev.dawn: { name: Dawn }\nresource dusk.uncapped:\n  resetsOn: [dusk.ev.dawn]\n`,
+  );
+  assert.equal(extended.rules.definitions["dusk.uncapped"].resource.currentValueRef, "dusk.uncapped.current");
+  assert.deepEqual(extended.rules.definitions["dusk.uncapped"].on, [
+    { eventRef: "dusk.ev.dawn", resourceRef: "dusk.uncapped" },
+  ]);
+
+  // Conflict and validation checks.
+  for (const bad of [
+    "resource dusk.bad:\n  initial: empty\n  resource: { currentValueRef: dusk.slots, initial: empty }\n",
+    "resource dusk.bad:\n  maximum: 1\n",
+    "resource dusk.bad:\n  initial: empty\n  valueType: set\n  currentValueRef: dusk.slots\n",
+    "resource dusk.bad:\n  initial: maximum\n  maximum: false\n",
+    "feature dusk.bad:\n  resetsOn: [dusk.rest]\n",
+  ]) {
+    assert.throws(() => compileModule(mage, "sourceRef: dusk.source\n" + bad), bad);
+  }
+});
