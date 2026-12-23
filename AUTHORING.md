@@ -87,13 +87,21 @@ A definition can then use `"availability": "=Will > 0 && Slots > 0"`. Its own
 `aliases` block takes precedence inside that definition and its children.
 Sibling definitions keep their own bindings. You can always use the full ID.
 
-Input names in changes and outputs are automatic. For example, the Channel
-module exports `=min(amount, Will)` because it declares an input named
-`amount`. Selection inputs also expose `spend.results`. Contribution formulas refer to an invoked operation's declared outputs as
-`use.outputs.damageReduction` and, in component-scoped formulas, to the
-current item as `item.<field>` (unless shadowed by a known ID or alias).
-These local names take precedence in their formulas and do not affect
-fields such as `resourceRef`.
+Input names in changes and outputs are automatic and bare. For example, the
+Channel module exports `=min(amount, Will)` because it declares an input named
+`amount`. Selection inputs also expose `spend.results`. A contribution's own
+declared `input.id` also stays bare in `value` and `when` (compiling to
+`rolemodel.context.operation.selection`).
+
+Implicit Rolemodel runtime context uses a `$` prefix everywhere and compiles
+1:1 to `rolemodel.context.*`: `$roll.<field>`, `$property.<name>`,
+`$use.outputs.<name>`, `$item.<field>`, `$operation.<field>`, `$total` (the
+sum of a `components` input in operation changes/outputs), `$characterLevel`,
+`$attached`, and alias-aware roots `$owner.<id>`, `$linked.<id>`,
+`$progressionLevel.<id>`, `$before.<id>` and `$after.<id>`. Because IDs and
+aliases start with a letter, `$` references never collide with definitions.
+`$owner.`, `$linked.`, `$progressionLevel.`, `$before.` and `$after.` also
+work in identifier-keyed maps such as `costs:` and `gains:`.
 
 Alias targets must be full IDs. A short name must start with a letter,
 contain only letters, digits or underscores and be distinct from a qualified
@@ -154,7 +162,7 @@ use a conditional grant.
 equipment dusk.sword:
   grants:
     - definitionRef: dusk.parry
-      condition: =rolemodel.context.linked.dusk.boundTo
+      condition: =$linked.dusk.boundTo
 ```
 
 The relationship and capability must exist in the assembled document.
@@ -294,10 +302,11 @@ into a resource action.
 - In changes and outputs, input names bind to the operation's local values.
   For a dice selection, `count(spend)` counts selected IDs and
   `sum(spend.results)` sums their stored faces.
-- In `contributions` formulas, `use.outputs.result` reads the invoked
-  capability's declared output named `result`, and `item.<field>` reads the
+- In `contributions` formulas, `$use.outputs.result` reads the invoked
+  capability's declared output named `result`, and `$item.<field>` reads the
   current component item. A module can alias
-  `rolemodel.context.operation.value` to a domain name for the incoming value.
+  `rolemodel.context.operation.value` to a domain name for the incoming value,
+  or write `$operation.value` directly.
 - `derive` maps value references to formulas. `propertyRefs` publishes values
   on a capability. Naming a derived value lets other rules modify it.
 
@@ -319,7 +328,7 @@ Definitions hook into rolls and resource actions through a single
   entries are hidden when the enclosing capability is unavailable, while
   external `useRef` entries remain visible as unavailable.
 - Resource-stage hooks include `value` and target a stage ID declared in
-  `resourceAction.stages`. They may also set `when` (`item.<field>` filter)
+  `resourceAction.stages`. They may also set `when` (`$item.<field>` filter)
   and `input` (requires non-`automatic` participation).
 - Roll-stage hooks omit `value` (and cannot use `when` or `input`) and target
   `beforeRoll`, `afterRoll`, or `afterOutcome`. They may set `adjustment` or
@@ -347,7 +356,7 @@ capability game.shieldBlock:
       stage: mitigate
       participation: optional
       useRef: self
-      value: =incomingDamage - use.outputs.damageReduction
+      value: =incomingDamage - $use.outputs.damageReduction
 ```
 
 A component-scoped resistance hook filters each item with `when`:
@@ -362,7 +371,7 @@ feature game.stormWard:
       actionRef: game.takeDamage
       stage: components
       participation: automatic
-      when: '=item.type == "Lightning"'
+      when: '=$item.type == "Lightning"'
       value: =floor(incomingDamage / 2)
 ```
 
@@ -380,7 +389,56 @@ feature game.luckyBreak:
       dieOperations:
         - { operation: reroll, target: focus }
       costs:
-        rolemodel.context.owner.game.energy: 1
+        $owner.game.energy: 1
+```
+
+## Roll protocols
+
+Rolling configuration lives on protocols with `roll:` (`property`,
+`adjustmentProperty`, `groups`, `steps`, `adjustmentInput`, inline
+`bindings`, `outcomes` and additive `onOutcome`) so capabilities compose
+shared mechanics without separate roll-rule, plan or selection definitions.
+Capabilities can override any field inline, omit `label` to default to the
+capability's `name`, attach per-outcome events via `onOutcome`, or write
+`roll: true` when everything is inherited:
+
+```yaml
+protocol game.advantageRoll:
+  appliesTo: capability
+  roll:
+    groups: [base]
+    adjustmentInput: { negative: Disadvantage, neutral: Normal, positive: Advantage }
+    steps:
+      - { operation: addDice, group: base, count: =abs($roll.adjustment) }
+      - { operation: drop, group: base, orderBy: result, count: "=max(0, $roll.adjustment)" }
+      - { operation: drop, group: base, orderBy: result, descending: true, count: "=max(0, -$roll.adjustment)" }
+    bindings:
+      - { id: primary, name: Primary, where: { group: base, kept: true }, orderBy: position, count: 1 }
+
+protocol game.skillCheck:
+  conformsTo: [game.advantageRoll]
+  properties:
+    dc: { type: value, valueType: integer }
+    check: { type: value, valueType: list }
+  roll:
+    property: check
+    outcomes:
+      - { id: success, name: Success, when: "=$roll.primary.result != 1 && $roll.total >= $property.dc" }
+      - { id: failure, name: Failure }
+
+capability game.hide:
+  conformsTo: [game.skillCheck]
+  dc: game.hide.dc
+  check: game.hide.check
+  roll:
+    onOutcome:
+      success: { emits: [game.event.hidden] }
+
+capability game.assess:
+  conformsTo: [game.skillCheck]
+  dc: game.assess.dc
+  check: game.assess.check
+  roll: true
 ```
 
 ## Formulas
@@ -415,7 +473,7 @@ following operators in descending precedence.
 | `\|\|` | Or |
 
 Functions use the existing [expression operators](schema/expression.schema.json),
-including `count`, `sum`, `min`, `max`, `floor`, `ceil`, `contains` and `list`.
+including `count`, `sum`, `min`, `max`, `floor`, `ceil`, `abs`, `contains` and `list`.
 For example, `=count(spend) * max(0, STR + DEX)` uses two aliases and one input.
 Use a simple alias for IDs containing hyphens to avoid subtraction. To
 compare against a string, preserve its double quotes inside the YAML scalar,

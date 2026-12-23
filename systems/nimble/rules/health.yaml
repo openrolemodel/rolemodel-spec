@@ -12,16 +12,16 @@ feature nimble.dying:
       protocolRef: nimble.protocol.attack
       stage: beforeRoll
       participation: automatic
-      condition: =rolemodel.context.owner.nimble.dying.ignoreSave == 0
+      condition: =$owner.nimble.dying.ignoreSave == 0
       check:
-        faces: 20
-        planRef: nimble.plan.advantage
-        groups: [base]
-        target: 10
-        naturalExtremes: true
-        modifier: =rolemodel.context.owner.nimble.stat.STR
-        adjustment: =rolemodel.context.owner.nimble.strSave
-        failureRef: nimble.event.failedDyingSave
+        protocolRef: nimble.protocol.skillCheck
+        dice: { kind: literal, value: { kind: dice, count: 1, faces: 20 } }
+        modifier: =$owner.STR
+        adjustment: =$owner.nimble.strSave
+        properties:
+          dc: 10
+        onOutcome:
+          failure: { emits: [nimble.event.failedDyingSave] }
 
 feature nimble.dead:
   name: Dead
@@ -126,15 +126,15 @@ capability nimble.action.damage:
     - { id: vulnerability, scope: each }
     - { id: reduction, scope: total }
   changes:
-    - { resourceRef: nimble.temporary, operation: subtract, value: =total }
-    - { resourceRef: nimble.hp, operation: subtract, value: "=max(0, total - nimble.temporary.current)" }
+    - { resourceRef: nimble.temporary, operation: subtract, value: =$total }
+    - { resourceRef: nimble.hp, operation: subtract, value: "=max(0, $total - nimble.temporary.current)" }
     - resourceRef: nimble.wounds
       operation: add
       value: =max(0, if(critical, 3, 2) - nimble.dying.reduction)
-      condition: =nimble.wounds.current < nimble.wounds.maximum && nimble.hp.current == 0 && max(0, total - nimble.temporary.current) > 0
+      condition: =nimble.wounds.current < nimble.wounds.maximum && nimble.hp.current == 0 && max(0, $total - nimble.temporary.current) > 0
   outputs:
-    absorbed: =min(total, nimble.temporary.current)
-    remaining: =max(0, total - nimble.temporary.current)
+    absorbed: =min($total, nimble.temporary.current)
+    remaining: =max(0, $total - nimble.temporary.current)
   contributions:
     - id: defend
       actionRef: nimble.action.damage
@@ -149,7 +149,7 @@ capability nimble.action.damage:
         name: Armor
         minimum: 0
         initial: =nimble.armor.total
-      value: =rolemodel.context.operation.value - rolemodel.context.operation.selection
+      value: =$operation.value - amount
 
 capability nimble.action.heal:
   name: Heal

@@ -56,16 +56,11 @@ test("Selectors preserve item references and stable ties outside dice", () => {
 
 test("A binding can reselect after a change, separately from editing a kept die", async () => {
   const { filterAndBind } = await import("../src/rolls.mjs");
-  const bindings = [{ id: "top", selectionRef: "test.top" }];
-  const defs = {
-    "test.top": {
-      name: "Top",
-      selection: { where: { kept: true }, orderBy: "result", descending: true, count: 1 },
-    },
-  };
+  const bindings = [
+    { id: "top", name: "Top", where: { kept: true }, orderBy: "result", descending: true, count: 1 },
+  ];
   const config = {
     bindings,
-    defs,
     groups: ["pool"],
     steps: [{ operation: "drop", group: "pool", orderBy: "result", count: { kind: "literal", value: 1 } }],
   };
@@ -73,8 +68,36 @@ test("A binding can reselect after a change, separately from editing a kept die"
   const [low, mid, high] = parts[0].dice;
   high.result = 1;
   assert.equal(high.selections[0].id, "top");
-  filterAndBind(parts, bindings, defs);
+  filterAndBind(parts, bindings);
   assert.equal(high.kept, false);
   assert.equal(low.kept, true);
   assert.equal(mid.selections[0].id, "top");
+});
+
+test("planDice reads external values when config.read is provided", async () => {
+  const { planDice } = await import("../src/rolls.mjs");
+  const config = {
+    groups: ["base"],
+    steps: [
+      {
+        operation: "addDice",
+        group: "base",
+        count: {
+          kind: "operator",
+          operator: "add",
+          args: [
+            { kind: "reference", valueRef: "rolemodel.context.roll.adjustment" },
+            { kind: "reference", valueRef: "demo.bonusDice" },
+          ],
+        },
+      },
+    ],
+  };
+  const die = { kind: "dice", count: 1, faces: 6 };
+  assert.throws(() => planDice(die, 1, config), /Unknown roll plan input demo\.bonusDice/);
+  const parts = planDice(die, 1, {
+    ...config,
+    read: (key) => (key === "demo.bonusDice" ? 2 : undefined),
+  });
+  assert.equal(parts[0].size, 4);
 });

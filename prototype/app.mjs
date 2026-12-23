@@ -1,5 +1,6 @@
 import { dicePrompt } from "./dice.mjs";
 import { settings, picker, preferred, withDice } from "./rolling.mjs";
+import { resolveRollConfig } from "../src/protocols.mjs";
 import { startOperation } from "../src/operations.mjs";
 import { adjustmentHtml, optionsHtml, resultHtml, updateSelection } from "./operations.mjs";
 import { overrideDialog, resourceDialog } from "./resources.mjs";
@@ -393,7 +394,10 @@ function action(
   const { defs } = model;
   const spec = defs[key].capability?.roll;
   const props = result.capabilities[key]?.properties;
-  const rollRef = spec ? props[spec.property].ref : undefined;
+  const rollConfig = spec
+    ? resolveRollConfig(spec, defs, Object.keys(result.conformances[key] ?? {}))
+    : undefined;
+  const rollRef = rollConfig?.property ? props?.[rollConfig.property]?.ref : undefined;
   const stage = spec ? startOperation(doc, result, key, { situational }) : undefined;
   const preview = stage?.preview(selected);
   if (!stage && !ready)
@@ -534,7 +538,10 @@ function action(
           ? formatValue(preview.value, names) +
             (preview.bonus ? (preview.bonus > 0 ? " + " : " − ") + Math.abs(preview.bonus) : "")
           : formatValue(value, names);
-      if ((stage?.choices.length || preview?.adjustmentInput) && ref === props[spec.adjustmentProperty]?.ref)
+      if (
+        (stage?.choices.length || preview?.adjustmentInput) &&
+        ref === props?.[rollConfig?.adjustmentProperty]?.ref
+      )
         return "";
       const control =
         ref !== rollRef && rollable(value)
@@ -551,7 +558,7 @@ function action(
     d.name,
     (stage
       ? optionsHtml(stage, selected, preview) +
-        adjustmentHtml(preview, props[spec.adjustmentProperty]?.ref, result.subject, defs)
+        adjustmentHtml(preview, props?.[rollConfig?.adjustmentProperty]?.ref, result.subject, defs)
       : html) +
       properties +
       (d.capability?.trigger ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +
@@ -563,7 +570,9 @@ function action(
     consequences.length || spec ? commit : null,
     preview?.firstGroup
       ? `Roll ${preview.firstGroup.size}d${preview.firstGroup.faces}`
-      : esc(spec?.label ?? "Apply"),
+      : spec
+        ? esc(spec.label ?? d.name)
+        : "Apply",
     true,
     stage ? method : null,
   );

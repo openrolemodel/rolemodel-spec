@@ -1,4 +1,4 @@
-import { valueBindings } from "./protocols.mjs";
+import { resolveRollConfig, valueBindings } from "./protocols.mjs";
 import { matches, rankOf, rankSources } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
@@ -545,9 +545,10 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const spec = d.capability.roll;
       if (spec && capability.operation) {
-        const value = capability.properties?.[spec.property]?.value;
-        const adjustment = spec.adjustmentProperty
-          ? capability.properties?.[spec.adjustmentProperty]?.value
+        const rollConfig = resolveRollConfig(spec, defs, Object.keys(effective.conformances[id] ?? {}));
+        const value = rollConfig.property ? capability.properties?.[rollConfig.property]?.value : undefined;
+        const adjustment = rollConfig.adjustmentProperty
+          ? capability.properties?.[rollConfig.adjustmentProperty]?.value
           : 0;
         if (adjustment === undefined || !rollable(value, adjustment)) {
           capability.operation = null;

@@ -10,6 +10,46 @@ import { ajv } from "./schema.mjs";
 
 const validAliases = ajv.getSchema(rules.$id + "#/$defs/aliases");
 
+const contextPrefix = "rolemodel.context.";
+const contextRefRoots = new Set(["owner", "linked", "progressionLevel", "before", "after"]);
+const contextFieldRoots = new Set(["roll", "property", "use", "item", "operation", "input"]);
+const contextScalarRoots = new Set(["characterLevel", "attached"]);
+const allContextRoots = [...contextRefRoots, ...contextFieldRoots, ...contextScalarRoots].map(
+  (r) => "$" + r,
+);
+
+export function expandContext(name, resolveTarget) {
+  if (typeof name !== "string" || !name.startsWith("$")) return undefined;
+  const body = name.slice(1);
+  const dot = body.indexOf(".");
+  const root = dot === -1 ? body : body.slice(0, dot);
+  const rest = dot === -1 ? "" : body.slice(dot + 1);
+  if (contextScalarRoots.has(root) && dot === -1) return contextPrefix + root;
+  if (contextRefRoots.has(root) && rest) return contextPrefix + root + "." + resolveTarget(rest);
+  if (contextFieldRoots.has(root) && rest) return contextPrefix + root + "." + rest;
+  throw Object.assign(new Error("Unknown context reference " + name), {
+    issue: {
+      code: "reference.unknown",
+      token: name,
+      help:
+        suggestion("$" + root, allContextRoots) ??
+        "Use a Rolemodel context root such as $roll, $property, $use, $item, $operation, $owner, $linked, $progressionLevel, or $characterLevel.",
+    },
+  });
+}
+
+export function compactContext(id, shortenTarget) {
+  if (typeof id !== "string" || !id.startsWith(contextPrefix)) return undefined;
+  const body = id.slice(contextPrefix.length);
+  const dot = body.indexOf(".");
+  const root = dot === -1 ? body : body.slice(0, dot);
+  const rest = dot === -1 ? "" : body.slice(dot + 1);
+  if (contextScalarRoots.has(root) && dot === -1) return "$" + root;
+  if (contextRefRoots.has(root) && rest) return "$" + root + "." + shortenTarget(rest);
+  if (contextFieldRoots.has(root) && rest) return "$" + root + "." + rest;
+  return undefined;
+}
+
 // Keep local names separate: they are valid in formulas only, never in a resourceRef.
 function scope(aliases = new Map(), locals = new Map(), known = new Set(), explicit = aliases) {
   const names = new Map();
@@ -17,31 +57,37 @@ function scope(aliases = new Map(), locals = new Map(), known = new Set(), expli
   const formulaNames = new Map();
   for (const [name, id] of aliases) if (!locals.has(name)) formulaNames.set(id, name);
   for (const [name, id] of locals) formulaNames.set(id, name);
+  const shortenId = (id) => names.get(id) ?? id;
+  function resolvePlain(name) {
+    if (aliases.has(name)) return aliases.get(name);
+    if (!name.includes(".") && !name.includes("_") && !name.includes("-")) {
+      checkAmbiguity(name, known);
+      const help =
+        suggestion(name, [...locals.keys(), ...aliases.keys()]) ??
+        "Declare this name in aliases or use a qualified ID.";
+      throw Object.assign(new Error("Unknown reference " + name), {
+        issue: { code: "reference.unknown", token: name, help },
+      });
+    }
+    return name;
+  }
   return {
     aliases,
     known,
     explicit,
     expand: (name) => {
+      if (typeof name === "string" && name.startsWith("$")) return expandContext(name, resolvePlain);
       if (aliases.has(name)) return aliases.get(name);
       checkAmbiguity(name, known);
       return name;
     },
-    shorten: (id) => names.get(id) ?? id,
+    shorten: (id) => names.get(id) ?? compactContext(id, shortenId) ?? id,
     resolve: (name) => {
       if (locals.has(name)) return locals.get(name);
-      if (aliases.has(name)) return aliases.get(name);
-      if (!name.includes(".") && !name.includes("_")) {
-        checkAmbiguity(name, known);
-        const help =
-          suggestion(name, [...locals.keys(), ...aliases.keys()]) ??
-          "Declare this name in aliases or use a qualified ID.";
-        throw Object.assign(new Error("Unknown reference " + name), {
-          issue: { code: "reference.unknown", token: name, help },
-        });
-      }
-      return name;
+      if (name.startsWith("$")) return expandContext(name, resolvePlain);
+      return resolvePlain(name);
     },
-    nameOf: (id) => formulaNames.get(id) ?? id,
+    nameOf: (id) => formulaNames.get(id) ?? compactContext(id, shortenId) ?? id,
   };
 }
 
@@ -73,45 +119,19 @@ function operationScope(parent, action) {
       if (input.type === "selection") locals.set(input.id + ".results", id + ".results");
     }
     if (action.inputs.some((f) => f?.type === "components"))
-      locals.set("total", "rolemodel.context.operation.total");
+      locals.set("$total", "rolemodel.context.operation.total");
   }
   return scope(parent.aliases, locals, parent.known, parent.explicit);
 }
 
-const contributionFormulas = new Set([
-  "condition",
-  "when",
-  "value",
-  "adjustment",
-  "bonus",
-  "extraDice",
-  "check",
-  "dieOperations",
-]);
-
-function contributionScope(parent) {
-  const usePrefix = "use.outputs.";
-  const itemPrefix = "item.";
-  const ctxUse = "rolemodel.context.use.outputs.";
-  const ctxItem = "rolemodel.context.item.";
-  return {
-    aliases: parent.aliases,
-    known: parent.known,
-    explicit: parent.explicit,
-    expand: parent.expand,
-    shorten: parent.shorten,
-    resolve: (name) => {
-      if (name.startsWith(usePrefix)) return ctxUse + name.slice(usePrefix.length);
-      if (name.startsWith(itemPrefix) && !parent.known.has(name) && !parent.aliases.has(name))
-        return ctxItem + name.slice(itemPrefix.length);
-      return parent.resolve(name);
-    },
-    nameOf: (id) => {
-      if (id.startsWith(ctxUse)) return usePrefix + id.slice(ctxUse.length);
-      if (id.startsWith(ctxItem)) return itemPrefix + id.slice(ctxItem.length);
-      return parent.nameOf(id);
-    },
-  };
+function contributionInputScope(parent, input) {
+  if (!input?.id) return parent;
+  return scope(
+    parent.aliases,
+    new Map([[input.id, "rolemodel.context.operation.selection"]]),
+    parent.known,
+    parent.explicit,
+  );
 }
 
 function compact(node, bindings) {
@@ -240,8 +260,8 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
     }
     if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes"))
       nested = operationScope(inner, value);
-    if (schema === rules.$defs.contributions.items && contributionFormulas.has(key))
-      nested = contributionScope(inner);
+    if (schema === rules.$defs.contributions.items && (key === "value" || key === "when"))
+      nested = contributionInputScope(inner, value.input);
     const declaration =
       definitionTable &&
       !encode &&

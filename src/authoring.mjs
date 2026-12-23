@@ -3,7 +3,7 @@ import expressionSchema from "../schema/expression.schema.json" with { type: "js
 import schema from "../schema/rules.schema.json" with { type: "json" };
 import { CompilationError, issuesOf, suggestion, withSource } from "./diagnostics.mjs";
 import { parseDocument } from "yaml";
-import { checkAliases, expandRules } from "./formula-fields.mjs";
+import { checkAliases, expandContext, expandRules } from "./formula-fields.mjs";
 import { readFormula } from "./author-expression.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { mergeAliases, validate } from "./library.mjs";
@@ -104,7 +104,10 @@ function readSource(source, options) {
         ...body.aliases,
       };
       lexical.set(id, names);
-      const ref = (name) => (Object.hasOwn(names, name) ? names[name] : globalRef(name));
+      const ref = (name) => {
+        if (typeof name === "string" && name.startsWith("$")) return expandContext(name, ref);
+        return Object.hasOwn(names, name) ? names[name] : globalRef(name);
+      };
       for (const field of ["id", "kind", "__proto__", "definitions", "capability", "mechanics"])
         if (Object.hasOwn(body, field)) throw new Error("Reserved declaration field " + field);
       if (base && base.kind !== kind) throw new Error("Cannot change kind of " + id);
@@ -220,8 +223,8 @@ function checkSelfOutputs(table) {
           code: "contribution.output",
           owner,
           path: owner,
-          token: "use.outputs." + name,
-          message: "Cannot reference use.outputs." + name + " in condition, check, or costs",
+          token: "$use.outputs." + name,
+          message: "Cannot reference $use.outputs." + name + " in condition, check, or costs",
           help: "Move this expression to an effect formula such as value, when, bonus, adjustment, or extraDice.",
         });
       else if (!Object.hasOwn(outputs, name))
@@ -229,8 +232,8 @@ function checkSelfOutputs(table) {
           code: "contribution.output",
           owner,
           path: owner,
-          token: "use.outputs." + name,
-          message: "Unknown output use.outputs." + name,
+          token: "$use.outputs." + name,
+          message: "Unknown output $use.outputs." + name,
           help: "Use a name declared in this capability's outputs.",
         });
     } else if (expr.kind === "operator" && Array.isArray(expr.args)) {
@@ -252,8 +255,12 @@ function checkSelfOutputs(table) {
         for (const c of def.contributions) {
           for (const expr of [
             c.condition,
-            c.check?.adjustment,
+            c.check?.dice,
             c.check?.modifier,
+            c.check?.adjustment,
+            ...Object.values(c.check?.properties ?? {}),
+            ...(c.check?.steps ?? []).map((s) => s?.count),
+            ...(c.check?.outcomes ?? []).flatMap((o) => [o?.when, o?.draw?.repeatWhile]),
             ...Object.values(c.costs ?? {}),
           ])
             scan(expr, outputs, def.id, true);
@@ -307,7 +314,8 @@ function compileCapability(fields, ref, scope, defaultMode) {
     }
   }
   if (emits) cap.emits = emits.map(ref);
-  if (roll) cap.roll = { ...roll, ...(roll.ruleRef && { ruleRef: ref(roll.ruleRef) }) };
+  if (roll === true) cap.roll = {};
+  else if (roll !== undefined) cap.roll = mapping(roll, "roll");
   if (relationshipChange)
     cap.relationshipChange = {
       ...relationshipChange,
@@ -337,7 +345,7 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
   const formula = (value) =>
     readFormula(value, (name) => {
       if (Object.hasOwn(inputs, name)) return operation + name;
-      if (name === "total" && fields.some((f) => f.type === "components")) return operation + "total";
+      if (name === "$total" && fields.some((f) => f.type === "components")) return operation + "total";
       if (name.endsWith(".results") && inputs[name.slice(0, -8)]?.type === "selection")
         return operation + name;
       return ref(name);

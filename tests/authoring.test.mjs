@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compileDefinitions, compileModule } from "../src/authoring.mjs";
-import { parseExpression } from "../src/author-expression.mjs";
+import { formatExpression, parseExpression, readFormula } from "../src/author-expression.mjs";
+import { mapDocument } from "../src/formula-fields.mjs";
+import { parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
+import { CompilationError } from "../src/diagnostics.mjs";
 import { evaluate } from "../src/expressions.mjs";
 import { readFileSync } from "node:fs";
 import { resolve, applyProposal } from "../src/resolver.mjs";
@@ -71,7 +74,7 @@ test("reject ambiguous bindings, invalid references, duplicate YAML and invalid 
   assert.throws(
     () =>
       compile(
-        "  contributions:\n    - {id: c, actionRef: dusk.take, stage: reduce, participation: optional, useRef: self, value: =use.outputs.typo}",
+        "  contributions:\n    - {id: c, actionRef: dusk.take, stage: reduce, participation: optional, useRef: self, value: =$use.outputs.typo}",
       ),
     /Unknown output/,
   );
@@ -171,9 +174,9 @@ capability dusk.absorb:
   changes:
     - resourceRef: dusk.magic
       operation: subtract
-      value: =total
+      value: =$total
   outputs:
-    taken: =total
+    taken: =$total
 type Mage:
   grants: [dusk.boost, dusk.absorb]
 `;
@@ -189,4 +192,233 @@ type Mage:
   );
   assert.equal(resolve(doc).values["dusk.will"], 4);
   assert.deepEqual(compileModule(doc, yaml), doc);
+});
+
+test("abs operator evaluates and round-trips through formula formatting", () => {
+  const node = readFormula("=abs(a - b)", (name) => name);
+  assert.deepEqual(node, {
+    kind: "operator",
+    operator: "abs",
+    args: [
+      {
+        kind: "operator",
+        operator: "subtract",
+        args: [
+          { kind: "reference", valueRef: "a" },
+          { kind: "reference", valueRef: "b" },
+        ],
+      },
+    ],
+  });
+  assert.equal(evaluate(node, (key) => ({ a: 2, b: 7 })[key]), 5);
+  assert.equal(evaluate(node, (key) => ({ a: 7, b: 2 })[key]), 5);
+  assert.equal(formatExpression(node), "abs(a - b)");
+});
+
+test("$ context prefixes expand and compact losslessly without colliding with definitions", () => {
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Slots: dusk.slots
+  Bound: rolemodel.context.linked.dusk.boundTo
+value dusk.die:
+  valueType: dice
+  default: { kind: dice, count: 1, faces: 6 }
+value dusk.dc:
+  valueType: integer
+  default: 4
+value property.dc:
+  valueType: integer
+  default: 9
+protocol dusk.checkProto:
+  appliesTo: capability
+  properties:
+    dc: { type: value, valueType: integer }
+    die: { type: value, valueType: dice }
+  onUse:
+    costs:
+      $owner.Slots: =$property.limit
+  roll:
+    property: die
+    groups: [base]
+    steps:
+      - { operation: addDice, group: base, count: =abs($roll.adjustment) }
+      - { operation: drop, group: base, orderBy: result, count: "=max(0, $roll.adjustment)" }
+      - { operation: drop, group: base, orderBy: result, descending: true, count: "=max(0, -$roll.adjustment)" }
+    bindings:
+      - { id: primary, where: { group: base, kept: true }, orderBy: position, count: 1 }
+    outcomes:
+      - { id: hit, name: Hit, when: =$roll.primary.result >= $property.dc && property.dc > 0 }
+      - { id: miss, name: Miss }
+capability dusk.cast:
+  conformsTo: [dusk.checkProto]
+  dc: dusk.dc
+  die: dusk.die
+  availability: =$property.dc > 0 && $characterLevel >= 1 && $attached && Bound && $progressionLevel.dusk.track >= 0
+  costs:
+    $owner.Slots: =$property.dc
+  roll: true
+  contributions:
+    - id: boost
+      actionRef: dusk.cast
+      stage: afterOutcome
+      participation: optional
+      condition: '=$roll.outcome == "hit" && $owner.Slots > 0'
+      bonus: =$property.dc + $roll.primary.result
+capability dusk.take:
+  inputs:
+    incoming: { type: components, options: [Fire] }
+  stages:
+    - { id: reduce, scope: total }
+  changes:
+    - { resourceRef: dusk.magic, operation: subtract, value: =$total }
+  outputs:
+    left: =$total
+capability dusk.ward:
+  resourceRef: dusk.magic
+  changes:
+    - { resourceRef: dusk.magic, operation: subtract, value: 1 }
+  outputs:
+    damageReduction: 1
+  contributions:
+    - id: shield
+      actionRef: dusk.take
+      stage: reduce
+      participation: optional
+      input: { id: amount, type: integer, name: Amount, minimum: 0 }
+      when: '=$item.type == "Fire"'
+      value: =$operation.value - amount
+    - id: wardUse
+      actionRef: dusk.take
+      stage: reduce
+      participation: optional
+      useRef: self
+      value: =$operation.value - $use.outputs.damageReduction
+`;
+  const doc = compileModule(mage, yaml);
+  const proto = doc.rules.definitions["dusk.checkProto"];
+  assert.equal(proto.onUse.costs["rolemodel.context.owner.dusk.slots"].valueRef, "rolemodel.context.property.limit");
+  assert.equal(proto.roll.steps[0].count.operator, "abs");
+  assert.equal(proto.roll.steps[0].count.args[0].valueRef, "rolemodel.context.roll.adjustment");
+  assert.equal(proto.roll.outcomes[0].when.args[0].args[0].valueRef, "rolemodel.context.roll.primary.result");
+  // $property.dc always resolves to runtime context; bare property.dc resolves to the definition.
+  assert.equal(proto.roll.outcomes[0].when.args[0].args[1].valueRef, "rolemodel.context.property.dc");
+  assert.equal(proto.roll.outcomes[0].when.args[1].args[0].valueRef, "property.dc");
+
+  const cast = doc.rules.definitions["dusk.cast"];
+  assert.deepEqual(cast.capability.roll, {});
+  assert.equal(cast.capability.costs["rolemodel.context.owner.dusk.slots"].valueRef, "rolemodel.context.property.dc");
+  assert.equal(cast.contributions[0].condition.args[0].args[0].valueRef, "rolemodel.context.roll.outcome");
+  assert.equal(cast.contributions[0].bonus.args[1].valueRef, "rolemodel.context.roll.primary.result");
+  assert.equal(
+    cast.capability.availability.args[0].args[0].args[0].args[1].args[0].valueRef,
+    "rolemodel.context.characterLevel",
+  );
+  assert.equal(cast.capability.availability.args[0].args[0].args[1].valueRef, "rolemodel.context.attached");
+  assert.equal(cast.capability.availability.args[0].args[1].valueRef, "rolemodel.context.linked.dusk.boundTo");
+  assert.equal(
+    cast.capability.availability.args[1].args[0].valueRef,
+    "rolemodel.context.progressionLevel.dusk.track",
+  );
+  const take = doc.rules.definitions["dusk.take"];
+  assert.equal(take.capability.resourceAction.changes[0].value.valueRef, "rolemodel.context.operation.total");
+  assert.equal(take.capability.resourceAction.outputs.left.valueRef, "rolemodel.context.operation.total");
+  const ward = doc.rules.definitions["dusk.ward"];
+  assert.equal(ward.contributions[0].when.args[0].valueRef, "rolemodel.context.item.type");
+  assert.equal(ward.contributions[0].value.args[0].valueRef, "rolemodel.context.operation.value");
+  assert.equal(ward.contributions[0].value.args[1].valueRef, "rolemodel.context.operation.selection");
+  assert.equal(ward.contributions[1].value.args[1].valueRef, "rolemodel.context.use.outputs.damageReduction");
+
+  const compact = mapDocument(doc, true);
+  const cProto = compact.rules.definitions["dusk.checkProto"];
+  assert.equal(cProto.onUse.costs["$owner.Slots"], "=$property.limit");
+  assert.equal(cProto.roll.steps[0].count, "=abs($roll.adjustment)");
+  assert.equal(
+    cProto.roll.outcomes[0].when,
+    "=$roll.primary.result >= $property.dc && property.dc > 0",
+  );
+  const cCast = compact.rules.definitions["dusk.cast"];
+  assert.equal(cCast.capability.costs["$owner.Slots"], "=$property.dc");
+  assert.equal(
+    cCast.contributions[0].condition,
+    '=$roll.outcome == "hit" && $owner.Slots > 0',
+  );
+  assert.equal(cCast.contributions[0].bonus, "=$property.dc + $roll.primary.result");
+  // Explicit alias pointing to rolemodel.context.* is preserved on export.
+  assert.equal(
+    cCast.capability.availability,
+    "=$property.dc > 0 && $characterLevel >= 1 && $attached && Bound && $progressionLevel.dusk.track >= 0",
+  );
+  const cTake = compact.rules.definitions["dusk.take"];
+  assert.equal(cTake.capability.resourceAction.changes[0].value, "=$total");
+  const cWard = compact.rules.definitions["dusk.ward"];
+  assert.equal(cWard.contributions[0].when, '=$item.type == "Fire"');
+  assert.equal(cWard.contributions[0].value, "=$operation.value - amount");
+  assert.equal(cWard.contributions[1].value, "=$operation.value - $use.outputs.damageReduction");
+
+  // roll: true round-trips cleanly through YAML and JSON documents.
+  const yamlText = stringifyRolemodel(doc, "yaml");
+  const roundTripped = parseRolemodel(yamlText, "yaml");
+  assert.deepEqual(roundTripped.rules.definitions["dusk.cast"].capability.roll, {});
+  assert.deepEqual(
+    parseRolemodel(yamlText.replace("roll: {}", "roll: true"), "yaml").rules.definitions["dusk.cast"]
+      .capability.roll,
+    {},
+  );
+  assert.deepEqual(
+    parseRolemodel(stringifyRolemodel(doc, "json"), "json").rules.definitions["dusk.cast"].capability
+      .roll,
+    {},
+  );
+
+  // Invalid $ context references and $ in function-call position fail cleanly.
+  for (const expr of [
+    "=$rol.total",
+    "=$owner",
+    "=$characterLevel.foo",
+    "=$owner.UnknownAlias",
+    "=$total",
+  ]) {
+    assert.throws(
+      () => compileModule(mage, `sourceRef: dusk.source\nactivation: dusk.invoke\ncapability dusk.bad:\n  availability: ${expr}\n`),
+      (err) => err instanceof CompilationError && err.diagnostics.some((d) => d.code === "reference.unknown"),
+      expr,
+    );
+  }
+  assert.throws(
+    () => compileModule(mage, "sourceRef: dusk.source\nactivation: dusk.invoke\ncapability dusk.bad:\n  availability: =$roll(1)\n"),
+    (err) => err instanceof CompilationError && err.diagnostics.some((d) => d.code === "formula.syntax"),
+  );
+});
+
+test("checkSelfOutputs rejects $use.outputs.* inside contribution.check fields", () => {
+  for (const snippet of [
+    "dice: =$use.outputs.bad",
+    "properties: { dc: =$use.outputs.bad }",
+    "groups: [base]\n        steps: [{ operation: addDice, group: base, count: =$use.outputs.bad }]",
+    "outcomes: [{ id: ok, name: OK, when: =$use.outputs.bad }, { id: no, name: No }]",
+  ]) {
+    const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+value dusk.die: { valueType: dice, default: { kind: dice, count: 1, faces: 6 } }
+capability dusk.selfUse:
+  resourceRef: dusk.mana
+  changes: []
+  outputs: { good: 1 }
+  contributions:
+    - id: chk
+      actionRef: dusk.flare
+      stage: beforeRoll
+      participation: automatic
+      useRef: self
+      check:
+        ${snippet}
+`;
+    assert.throws(
+      () => compileModule(mage, yaml),
+      (err) => err instanceof CompilationError && err.diagnostics.some((d) => d.code === "contribution.output"),
+    );
+  }
 });

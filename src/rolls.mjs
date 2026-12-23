@@ -49,13 +49,14 @@ export function rollable(value, adjustment = 0) {
 
 export function planDice(value, adjustment = 0, config = {}) {
   if (!rollable(value, adjustment)) throw new Error("Unsupported roll");
-  const { groups = [], steps = [] } = config;
+  const { groups = [], steps = [], read } = config;
   if (adjustment && !steps.length) throw new Error("Missing roll plan for adjustment");
   const number = (expr) =>
     typed(
       "integer",
       evaluate(expr, (key) => {
         if (key === "rolemodel.context.roll.adjustment") return adjustment;
+        if (read) return read(key);
         throw new Error("Unknown roll plan input " + key);
       }),
     );
@@ -91,7 +92,7 @@ export function roll(value, random = Math.random, adjustment = 0, config = {}) {
     }));
     return { ...part, dice };
   });
-  filterAndBind(parts, config.bindings ?? [], config.defs ?? {});
+  filterAndBind(parts, config.bindings ?? []);
   return parts;
 }
 
@@ -103,7 +104,7 @@ export function updatePart(part) {
   part.total = part.rolls.reduce((n, x) => n + x, part.modifier);
 }
 
-export function filterAndBind(parts, bindings, defs) {
+export function filterAndBind(parts, bindings = []) {
   for (const part of parts) {
     if (!part.dice) continue;
     for (const d of part.dice) d.kept = true;
@@ -122,11 +123,11 @@ export function filterAndBind(parts, bindings, defs) {
 
   const dice = parts.flatMap((p) => p.dice ?? []);
   for (const d of dice) d.selections = [];
-  for (const { id, selectionRef } of bindings) {
-    const def = defs[selectionRef];
-    const selected = selectItems(dice, def.selection);
-    if (selected.length !== def.selection.count) throw new Error("Missing dice for " + def.name);
-    for (const d of selected) d.selections.push({ id, name: def.name });
+  for (const binding of bindings) {
+    const label = binding.name ?? binding.id;
+    const selected = selectItems(dice, binding);
+    if (selected.length !== binding.count) throw new Error("Missing dice for " + label);
+    for (const d of selected) d.selections.push({ id: binding.id, name: label });
   }
 }
 export function selectedDice(parts, id) {

@@ -1,4 +1,5 @@
 import { flattenDefinitions } from "./semantic.mjs";
+import { protocolsOf, resolveRollConfig } from "./protocols.mjs";
 import { availability } from "./capabilities.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { roll, planDice, rollable, requestDice, selectedDice, filterAndBind, updatePart } from "./rolls.mjs";
@@ -51,17 +52,34 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         source,
       })),
   );
-  const rule = defs[spec.ruleRef];
+  const rule = resolveRollConfig(spec, defs, protocols);
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
     throw new Error("Invalid situational adjustment");
   const original = cap.operation.roll;
   const dice = [original.value].flat();
-  function config(r) {
-    return { defs, steps: defs[r?.planRef]?.steps, bindings: r?.bindings, groups: r?.groups };
+  const stepReader = (adj, extraProps, baseRead) => (key) => {
+    if (key === prefix + "adjustment") return adj;
+    if (extraProps && key.startsWith("rolemodel.context.property.")) {
+      const prop = key.slice("rolemodel.context.property.".length);
+      if (Object.hasOwn(extraProps, prop)) return extraProps[prop];
+    }
+    return baseRead(key);
+  };
+  function config(r, { read: stepRead, includeBindings = true } = {}) {
+    if (!r) return {};
+    const resolved = r.protocolRef
+      ? resolveRollConfig(r, defs, [r.protocolRef, ...protocolsOf(defs[r.protocolRef], defs)])
+      : r;
+    return {
+      steps: resolved.steps,
+      bindings: includeBindings ? resolved.bindings : undefined,
+      groups: resolved.groups,
+      ...(stepRead && { read: stepRead }),
+    };
   }
-  function inputs(parts) {
+  function inputs(parts, bindings = rule?.bindings) {
     const values = {};
-    for (const binding of rule?.bindings ?? []) {
+    for (const binding of bindings ?? []) {
       const selected = selectedDice(parts, binding.id);
       if (selected.length === 1)
         for (const key of ["result", "naturalResult", "faces", "position", "id"])
@@ -73,13 +91,70 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
   const shared = new Set(doc.character.build.instances[actor.subject]?.sharedValues ?? []);
   const propertyRefs = Object.fromEntries(Object.entries(cap.properties).map(([key, p]) => [key, p.ref]));
 
-  function context(parts, outcome, bonus = 0) {
+  function context(parts, outcome, bonus = 0, bindings = rule?.bindings) {
     if (!parts) return {};
     return {
-      ...inputs(parts),
+      ...inputs(parts, bindings),
       [prefix + "total"]: outcome?.zero ? 0 : sum(parts) + bonus,
       ...(outcome && { [prefix + "outcome"]: outcome.id }),
     };
+  }
+  function resolveOutcome(rollSpec, parts, evalRead, random, offset, bonus = 0) {
+    const match = rollSpec?.outcomes?.find(
+      (o) => !o.when || boolean(evaluate(o.when, evalRead(parts, undefined, bonus))),
+    );
+    if (match?.draw) {
+      const { target, count = 1, repeatWhile } = match.draw;
+      const targets = selectedDice(parts, target);
+      if (targets.length !== 1) throw new Error("Draw requires a single die");
+      const { faces } = targets[0];
+
+      let repeat = true,
+        drawn = 0;
+      while (repeat) {
+        if ((drawn += count) > 1000) throw new Error("Additional dice limit exceeded");
+        random.progress?.(parts);
+        const [part] = roll(
+          { kind: "dice", faces, count, label: match.name },
+          { request: (q) => requestDice(random, q.faces, q.count, "draw", q.label) },
+          0,
+          { offset: offset() },
+        );
+        parts.push(part);
+        const drawRead = evalRead(parts, match, bonus);
+        repeat =
+          repeatWhile &&
+          boolean(
+            evaluate(repeatWhile, (key) =>
+              key === prefix + "draw.result" ? part.rolls[0] : drawRead(key),
+            ),
+          );
+      }
+    }
+    const emits = match
+      ? [...new Set([...(match.emits ?? []), ...(rollSpec?.onOutcome?.[match.id]?.emits ?? [])])]
+      : [];
+    return { outcome: match, emits };
+  }
+  function prepareCheck(check, entryName, baseRead) {
+    const checkRule = check.protocolRef
+      ? resolveRollConfig(check, defs, [check.protocolRef, ...protocolsOf(defs[check.protocolRef], defs)])
+      : check;
+    const checkProps = Object.fromEntries(
+      Object.entries(check.properties ?? {}).map(([k, expr]) => [k, evaluate(expr, baseRead)]),
+    );
+    const rawDice = evaluate(check.dice, baseRead);
+    const mod = check.modifier ? typed("integer", evaluate(check.modifier, baseRead)) : 0;
+    const rawList = [rawDice].flat();
+    if (!rollable(rawList)) throw new Error("Unsupported check roll");
+    const diceList = rawList.map((d) => (d.kind === "dice" ? { ...d, label: d.label ?? entryName } : d));
+    let bonus = mod;
+    if (mod && diceList.length === 1 && diceList[0].kind === "dice") {
+      diceList[0].modifier = (diceList[0].modifier ?? 0) + mod;
+      bonus = 0;
+    }
+    const adj = check.adjustment ? typed("integer", evaluate(check.adjustment, baseRead)) : 0;
+    return { diceList, bonus, adj, checkRule, checkProps };
   }
   function reader(parts, outcome, entries = [], useOutputs) {
     const inputs = context(
@@ -332,24 +407,38 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       if (!rollable(value, adjustment)) throw new Error("Roll limit exceeded");
       let firstGroup, mainGroup;
       if (stageName === "beforeRoll") {
-        mainGroup = planDice(value, adjustment, config(rule)).find((p) => p.size);
-        const check = entries.find((c) => c.check)?.check;
-        firstGroup = check
-          ? planDice(
-              { kind: "dice", count: 1, faces: check.faces },
-              check.adjustment ? evaluate(check.adjustment, read) : 0,
-              config(check),
-            ).find((p) => p.size)
-          : mainGroup;
+        mainGroup = planDice(
+          value,
+          adjustment,
+          config(rule, { read: stepReader(adjustment, undefined, read) }),
+        ).find((p) => p.size);
+        const checkEntry = entries.find((c) => c.check);
+        if (checkEntry) {
+          const { diceList, adj, checkRule, checkProps } = prepareCheck(
+            checkEntry.check,
+            checkEntry.name,
+            read,
+          );
+          firstGroup = planDice(
+            diceList,
+            adj,
+            config(checkRule, { read: stepReader(adj, checkProps, read), includeBindings: false }),
+          ).find((p) => p.size);
+        } else {
+          firstGroup = mainGroup;
+        }
       }
       base.roll = { value, adjustment };
       const rollContext = context(parts, outcome, bonus);
       base.rollContext = rollContext;
-      const failures = entries.filter((e) => e.test && !e.test.passed).map((e) => e.check.failureRef);
-      if (owner && (outcome?.emits?.length || failures.length)) base.owner ??= { changes: {} };
+      const checkEmits = entries.flatMap((e) => e.test?.emits ?? []);
+      const outcomeEmits = outcome
+        ? [...new Set([...(outcome.emits ?? []), ...(rule?.onOutcome?.[outcome.id]?.emits ?? [])])]
+        : [];
+      if (owner && (outcomeEmits.length || checkEmits.length)) base.owner ??= { changes: {} };
       if (base.owner) base.owner.rollContext = rollContext;
       const recipient = base.owner ?? base;
-      recipient.events = [...(recipient.events ?? []), ...failures, ...(outcome?.emits ?? [])];
+      recipient.events = [...(recipient.events ?? []), ...checkEmits, ...outcomeEmits];
       return {
         entries,
         firstGroup,
@@ -375,27 +464,50 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         const tested = entries.map((entry) => {
           const check = entry.check;
           if (!check) return entry;
-          const score = (expr) => (expr ? typed("integer", evaluate(expr, read)) : 0);
-          const [part] = roll(
-            {
-              kind: "dice",
-              count: 1,
-              faces: check.faces,
-              modifier: score(check.modifier),
-              label: entry.name,
-            },
+          const { diceList, bonus, adj, checkRule, checkProps } = prepareCheck(check, entry.name, read);
+          const checkParts = roll(
+            diceList,
             random,
-            score(check.adjustment),
-            config(check),
+            adj,
+            config(checkRule, {
+              read: stepReader(adj, checkProps, read),
+              includeBindings: Boolean(checkRule.outcomes?.length),
+            }),
           );
-          const face = part.rolls[0];
-          const passed =
-            check.naturalExtremes && (face === 1 || face === check.faces)
-              ? face === check.faces
-              : part.total >= check.target;
-          return { ...entry, test: { ...part, passed } };
+          const checkEvalRead = (cParts, cOutcome, cBonus) => {
+            const ctx = context(cParts, cOutcome, cBonus, checkRule.bindings);
+            return (key) => {
+              if (key.startsWith(prefix) && ctx[key] !== undefined) return ctx[key];
+              if (key.startsWith("rolemodel.context.property.")) {
+                const prop = key.slice("rolemodel.context.property.".length);
+                if (Object.hasOwn(checkProps, prop)) return checkProps[prop];
+              }
+              return read(key);
+            };
+          };
+          const { outcome: checkOutcome, emits } = resolveOutcome(
+            checkRule,
+            checkParts,
+            checkEvalRead,
+            random,
+            () => checkParts.reduce((n, p) => n + (p.dice?.length ?? 0), 0),
+            bonus,
+          );
+          return {
+            ...entry,
+            test: {
+              parts: checkParts,
+              outcome: checkOutcome,
+              emits,
+              total: checkOutcome?.zero ? 0 : sum(checkParts) + bonus,
+            },
+          };
         });
-        return stage("afterRoll", tested, roll(value, random, adjustment, config(rule)));
+        return stage(
+          "afterRoll",
+          tested,
+          roll(value, random, adjustment, config(rule, { read: stepReader(adjustment, undefined, read) })),
+        );
       }
       let next = structuredClone(parts),
         changes = [...history];
@@ -403,7 +515,12 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       for (const c of entries.slice(prior.length)) {
         for (const op of c.dieOperations ?? []) {
           if (op.operation === "rerollAll") {
-            const fresh = roll([...dice, ...prior.flatMap((e) => e.extra)], random, adjustment, config(rule));
+            const fresh = roll(
+              [...dice, ...prior.flatMap((e) => e.extra)],
+              random,
+              adjustment,
+              config(rule, { read: stepReader(adjustment, undefined, read) }),
+            );
             changes.push({ name: c.name, before: sum(next), after: sum(fresh) });
             next = fresh;
             continue;
@@ -433,7 +550,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             updatePart(next.find((p) => p.dice?.includes(die)));
             changes.push({ name: c.name, before, after: die.result });
           }
-          if (op.reselect) filterAndBind(next, rule.bindings, defs);
+          if (op.reselect) filterAndBind(next, rule.bindings ?? []);
         }
       }
       for (const c of entries.slice(prior.length)) {
@@ -442,35 +559,13 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         next.push(...roll(c.extra, random, 0, { offset: offset() }));
       }
       if (stageName === "afterRoll") {
-        const match = rule?.outcomes.find(
-          (o) => !o.when || boolean(evaluate(o.when, reader(next, undefined, entries))),
+        const { outcome: match } = resolveOutcome(
+          rule,
+          next,
+          (p, o) => reader(p, o, entries),
+          random,
+          offset,
         );
-        if (match?.draw) {
-          const { target, count = 1, repeatWhile } = match.draw;
-          const targets = selectedDice(next, target);
-          if (targets.length !== 1) throw new Error("Draw requires a single die");
-          const { faces } = targets[0];
-
-          let repeat = true,
-            drawn = 0;
-          while (repeat) {
-            if ((drawn += count) > 1000) throw new Error("Additional dice limit exceeded");
-            random.progress?.(next);
-            const [part] = roll(
-              { kind: "dice", faces, count, label: match.name },
-              { request: (q) => requestDice(random, q.faces, q.count, "draw", q.label) },
-              0,
-              { offset: offset() },
-            );
-            next.push(part);
-            const read = reader(next, match, entries);
-            repeat =
-              repeatWhile &&
-              boolean(
-                evaluate(repeatWhile, (key) => (key === prefix + "draw.result" ? part.rolls[0] : read(key))),
-              );
-          }
-        }
         return stage("afterOutcome", entries, next, match, changes);
       }
       if (stageName !== "afterOutcome") throw new Error("Already resolved");

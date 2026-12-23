@@ -87,7 +87,11 @@ export function resultHtml(stage, names, preview) {
   const rows = [
     ...preview.entries
       .filter((c) => c.test)
-      .map((c) => groupsHtml([c.test]) + "<p>" + (c.test.passed ? "Passed" : "Failed") + "</p>"),
+      .map(
+        (c) =>
+          groupsHtml(c.test.parts) +
+          (c.test.outcome ? "<p>" + esc(c.test.outcome.name) + "</p>" : ""),
+      ),
     ...stage.history.map((h) => "<p>" + esc(h.name + " · " + h.before + " → " + h.after) + "</p>"),
     ...(preview.adjustmentInput
       ? [`<p>${esc(rollLabel(preview.adjustmentInput, preview.adjustment))}</p>`]

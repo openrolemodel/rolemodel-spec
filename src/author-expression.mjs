@@ -14,7 +14,7 @@ const binary = new Map([
   ["*", [6, "multiply"]],
   ["/", [6, "divide"]],
 ]);
-const unary = new Set(["floor", "ceil", "sum", "count", "not"]);
+const unary = new Set(["floor", "ceil", "abs", "sum", "count", "not"]);
 const variadic = new Set(["max", "min", "list", "and", "or", "add", "multiply"]);
 const operators = new Set([
   ...unary,
@@ -30,7 +30,7 @@ export function parseExpression(source, resolve) {
   if (typeof source === "boolean" || Number.isFinite(source)) return literal(source);
   if (typeof source !== "string") throw new Error("Expected a formula");
   const token =
-    /\s*([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*|\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|<=|>=|==|!=|&&|\|\||[-+*/<>()!,])/y;
+    /\s*(\$?[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*|\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|<=|>=|==|!=|&&|\|\||[-+*/<>()!,])/y;
   let pos = 0,
     current,
     nodes = 0;
@@ -72,12 +72,12 @@ export function parseExpression(source, resolve) {
       if (!Number.isFinite(value)) fail("Invalid number");
       return literal(value);
     }
-    if (!/^[A-Za-z]/.test(name)) fail("Unexpected token " + name);
+    if (!/^\$?[A-Za-z]/.test(name)) fail("Unexpected token " + name);
     if (current !== "(") {
       try { return { kind:"reference",valueRef:resolve(name) }; }
       catch(error) { error.issue={...error.issue,offset:at+1,length:name.length}; throw error; }
     }
-    if (name !== "if" && !operators.has(name)) fail("Unknown function " + name, suggestion(name,[...operators,"if"]) ?? "Use a built-in formula function.",at,name.length);
+    if (name.startsWith("$") || (name !== "if" && !operators.has(name))) fail("Unknown function " + name, suggestion(name,[...operators,"if"]) ?? "Use a built-in formula function.",at,name.length);
     next();
     const args = [];
     if (current !== ")") {

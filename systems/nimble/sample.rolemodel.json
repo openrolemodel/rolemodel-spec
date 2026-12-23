@@ -4112,13 +4112,15 @@
               ]
             },
             "check": {
-              "faces": 20,
-              "planRef": "nimble.plan.advantage",
-              "groups": [
-                "base"
-              ],
-              "target": 10,
-              "naturalExtremes": true,
+              "protocolRef": "nimble.protocol.skillCheck",
+              "dice": {
+                "kind": "literal",
+                "value": {
+                  "kind": "dice",
+                  "count": 1,
+                  "faces": 20
+                }
+              },
               "modifier": {
                 "kind": "reference",
                 "valueRef": "rolemodel.context.owner.nimble.stat.STR"
@@ -4127,7 +4129,19 @@
                 "kind": "reference",
                 "valueRef": "rolemodel.context.owner.nimble.strSave"
               },
-              "failureRef": "nimble.event.failedDyingSave"
+              "properties": {
+                "dc": {
+                  "kind": "literal",
+                  "value": 10
+                }
+              },
+              "onOutcome": {
+                "failure": {
+                  "emits": [
+                    "nimble.event.failedDyingSave"
+                  ]
+                }
+              }
             }
           }
         ]
@@ -5338,6 +5352,41 @@
           "coverage": "complete"
         },
         "appliesTo": "capability",
+        "roll": {
+          "property": "damage",
+          "adjustmentProperty": "netAdvantage",
+          "outcomes": [
+            {
+              "id": "miss",
+              "name": "Miss",
+              "when": {
+                "kind": "operator",
+                "operator": "equal",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.primary.result"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": 1
+                  }
+                ]
+              },
+              "zero": true,
+              "emits": [
+                "nimble.event.miss"
+              ]
+            },
+            {
+              "id": "hit",
+              "name": "Hit",
+              "emits": [
+                "nimble.event.hit"
+              ]
+            }
+          ]
+        },
         "contributions": [
           {
             "id": "fixed",
@@ -5374,131 +5423,106 @@
               ]
             }
           }
+        ],
+        "conformsTo": [
+          "nimble.protocol.advantageRoll"
         ]
       },
-      "nimble.plan.advantage": {
-        "id": "nimble.plan.advantage",
-        "kind": "rollPlan",
-        "name": "Advantage and disadvantage",
+      "nimble.protocol.advantageRoll": {
+        "id": "nimble.protocol.advantageRoll",
+        "kind": "protocol",
+        "name": "Advantage roll",
         "sourceRef": "nimble.book.core",
         "automation": {
           "coverage": "complete"
         },
-        "steps": [
-          {
-            "operation": "addDice",
-            "group": "base",
-            "count": {
-              "kind": "operator",
-              "operator": "add",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "max",
-                  "args": [
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    },
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.adjustment"
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "max",
-                  "args": [
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    },
-                    {
-                      "kind": "operator",
-                      "operator": "subtract",
-                      "args": [
-                        {
-                          "kind": "literal",
-                          "value": 0
-                        },
-                        {
-                          "kind": "reference",
-                          "valueRef": "rolemodel.context.roll.adjustment"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
+        "appliesTo": "capability",
+        "roll": {
+          "groups": [
+            "base"
+          ],
+          "adjustmentInput": {
+            "negative": "Disadvantage",
+            "neutral": "Normal roll",
+            "positive": "Advantage"
           },
-          {
-            "operation": "drop",
-            "group": "base",
-            "orderBy": "result",
-            "count": {
-              "kind": "operator",
-              "operator": "max",
-              "args": [
-                {
-                  "kind": "literal",
-                  "value": 0
-                },
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.adjustment"
-                }
-              ]
+          "steps": [
+            {
+              "operation": "addDice",
+              "group": "base",
+              "count": {
+                "kind": "operator",
+                "operator": "abs",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.adjustment"
+                  }
+                ]
+              }
+            },
+            {
+              "operation": "drop",
+              "group": "base",
+              "orderBy": "result",
+              "count": {
+                "kind": "operator",
+                "operator": "max",
+                "args": [
+                  {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.adjustment"
+                  }
+                ]
+              }
+            },
+            {
+              "operation": "drop",
+              "group": "base",
+              "orderBy": "result",
+              "descending": true,
+              "count": {
+                "kind": "operator",
+                "operator": "max",
+                "args": [
+                  {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  {
+                    "kind": "operator",
+                    "operator": "subtract",
+                    "args": [
+                      {
+                        "kind": "literal",
+                        "value": 0
+                      },
+                      {
+                        "kind": "reference",
+                        "valueRef": "rolemodel.context.roll.adjustment"
+                      }
+                    ]
+                  }
+                ]
+              }
             }
-          },
-          {
-            "operation": "drop",
-            "group": "base",
-            "orderBy": "result",
-            "descending": true,
-            "count": {
-              "kind": "operator",
-              "operator": "max",
-              "args": [
-                {
-                  "kind": "literal",
-                  "value": 0
-                },
-                {
-                  "kind": "operator",
-                  "operator": "subtract",
-                  "args": [
-                    {
-                      "kind": "literal",
-                      "value": 0
-                    },
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.adjustment"
-                    }
-                  ]
-                }
-              ]
+          ],
+          "bindings": [
+            {
+              "id": "primary",
+              "name": "Primary",
+              "where": {
+                "group": "base",
+                "kept": true
+              },
+              "orderBy": "position",
+              "count": 1
             }
-          }
-        ]
-      },
-      "nimble.selection.primary": {
-        "id": "nimble.selection.primary",
-        "kind": "selection",
-        "name": "Primary",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "selection": {
-          "where": {
-            "group": "base",
-            "kept": true
-          },
-          "orderBy": "position",
-          "count": 1
+          ]
         }
       },
       "nimble.event.hit": {
@@ -5537,154 +5561,91 @@
           "hidden": true
         }
       },
-      "nimble.roll.attack": {
-        "id": "nimble.roll.attack",
-        "kind": "rollRule",
+      "nimble.protocol.attackRoll": {
+        "id": "nimble.protocol.attackRoll",
+        "kind": "protocol",
         "name": "Attack result",
         "sourceRef": "nimble.book.core",
         "automation": {
           "coverage": "complete"
         },
-        "planRef": "nimble.plan.advantage",
-        "groups": [
-          "base"
-        ],
-        "adjustmentInput": {
-          "negative": "Disadvantage",
-          "neutral": "Normal roll",
-          "positive": "Advantage"
-        },
-        "bindings": [
-          {
-            "id": "primary",
-            "selectionRef": "nimble.selection.primary"
-          }
-        ],
-        "outcomes": [
-          {
-            "id": "miss",
-            "name": "Miss",
-            "when": {
-              "kind": "operator",
-              "operator": "equal",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.result"
-                },
-                {
-                  "kind": "literal",
-                  "value": 1
-                }
-              ]
-            },
-            "zero": true,
-            "emits": [
-              "nimble.event.miss"
-            ]
-          },
-          {
-            "id": "critical",
-            "name": "Critical hit",
-            "when": {
-              "kind": "operator",
-              "operator": "equal",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.result"
-                },
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.faces"
-                }
-              ]
-            },
-            "draw": {
-              "target": "primary",
-              "repeatWhile": {
+        "roll": {
+          "property": "damage",
+          "adjustmentProperty": "netAdvantage",
+          "outcomes": [
+            {
+              "id": "miss",
+              "name": "Miss",
+              "when": {
                 "kind": "operator",
                 "operator": "equal",
                 "args": [
                   {
                     "kind": "reference",
-                    "valueRef": "rolemodel.context.roll.draw.result"
+                    "valueRef": "rolemodel.context.roll.primary.result"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": 1
+                  }
+                ]
+              },
+              "zero": true,
+              "emits": [
+                "nimble.event.miss"
+              ]
+            },
+            {
+              "id": "critical",
+              "name": "Critical hit",
+              "when": {
+                "kind": "operator",
+                "operator": "equal",
+                "args": [
+                  {
+                    "kind": "reference",
+                    "valueRef": "rolemodel.context.roll.primary.result"
                   },
                   {
                     "kind": "reference",
                     "valueRef": "rolemodel.context.roll.primary.faces"
                   }
                 ]
-              }
-            },
-            "note": "Ignores monster armor.",
-            "emits": [
-              "nimble.event.hit",
-              "nimble.event.critical"
-            ]
-          },
-          {
-            "id": "hit",
-            "name": "Hit",
-            "emits": [
-              "nimble.event.hit"
-            ]
-          }
-        ]
-      },
-      "nimble.roll.unarmed": {
-        "id": "nimble.roll.unarmed",
-        "kind": "rollRule",
-        "name": "Unarmed strike",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "planRef": "nimble.plan.advantage",
-        "groups": [
-          "base"
-        ],
-        "adjustmentInput": {
-          "negative": "Disadvantage",
-          "neutral": "Normal roll",
-          "positive": "Advantage"
-        },
-        "bindings": [
-          {
-            "id": "primary",
-            "selectionRef": "nimble.selection.primary"
-          }
-        ],
-        "outcomes": [
-          {
-            "id": "miss",
-            "name": "Miss",
-            "when": {
-              "kind": "operator",
-              "operator": "equal",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.result"
-                },
-                {
-                  "kind": "literal",
-                  "value": 1
+              },
+              "draw": {
+                "target": "primary",
+                "repeatWhile": {
+                  "kind": "operator",
+                  "operator": "equal",
+                  "args": [
+                    {
+                      "kind": "reference",
+                      "valueRef": "rolemodel.context.roll.draw.result"
+                    },
+                    {
+                      "kind": "reference",
+                      "valueRef": "rolemodel.context.roll.primary.faces"
+                    }
+                  ]
                 }
+              },
+              "note": "Ignores monster armor.",
+              "emits": [
+                "nimble.event.hit",
+                "nimble.event.critical"
               ]
             },
-            "zero": true,
-            "emits": [
-              "nimble.event.miss"
-            ]
-          },
-          {
-            "id": "hit",
-            "name": "Hit",
-            "emits": [
-              "nimble.event.hit"
-            ]
-          }
+            {
+              "id": "hit",
+              "name": "Hit",
+              "emits": [
+                "nimble.event.hit"
+              ]
+            }
+          ]
+        },
+        "conformsTo": [
+          "nimble.protocol.advantageRoll"
         ]
       },
       "nimble.unarmed.stats": {
@@ -5832,10 +5793,7 @@
         "capability": {
           "activation": "nimble.activation.action",
           "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Strike",
-            "ruleRef": "nimble.roll.unarmed"
+            "label": "Strike"
           }
         }
       },
@@ -5896,10 +5854,7 @@
             }
           },
           "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Strike",
-            "ruleRef": "nimble.roll.unarmed"
+            "label": "Strike"
           },
           "trigger": "An adjacent enemy willingly moves away."
         }
@@ -6546,6 +6501,7 @@
         },
         "conformsTo": [
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.attackRoll",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
@@ -6556,12 +6512,7 @@
             "kind": "reference",
             "valueRef": "nimble.weapon.available"
           },
-          "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Attack",
-            "ruleRef": "nimble.roll.attack"
-          }
+          "roll": {}
         }
       },
       "nimble.weapon.opportunityAttack": {
@@ -6583,6 +6534,7 @@
         },
         "conformsTo": [
           "nimble.protocol.meleeAttack",
+          "nimble.protocol.attackRoll",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.offTurn"
@@ -6599,12 +6551,7 @@
               "value": 1
             }
           },
-          "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Opportunity Attack",
-            "ruleRef": "nimble.roll.attack"
-          },
+          "roll": {},
           "trigger": "An adjacent enemy willingly moves away."
         }
       },
@@ -6627,6 +6574,7 @@
         },
         "conformsTo": [
           "nimble.protocol.attack",
+          "nimble.protocol.attackRoll",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
@@ -6639,12 +6587,7 @@
               "value": 1
             }
           },
-          "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Attack",
-            "ruleRef": "nimble.roll.attack"
-          }
+          "roll": {}
         }
       },
       "nimble.weapon.throw": {
@@ -6666,6 +6609,7 @@
         },
         "conformsTo": [
           "nimble.protocol.attack",
+          "nimble.protocol.attackRoll",
           "nimble.protocol.dealsDamage",
           "nimble.protocol.priced",
           "nimble.protocol.turnAttack"
@@ -6678,12 +6622,7 @@
               "value": 1
             }
           },
-          "roll": {
-            "property": "damage",
-            "adjustmentProperty": "netAdvantage",
-            "label": "Throw",
-            "ruleRef": "nimble.roll.attack"
-          }
+          "roll": {}
         }
       },
       "nimble.move.terrain.options": {
@@ -7326,7 +7265,77 @@
             "type": "value",
             "valueType": "list"
           }
-        }
+        },
+        "roll": {
+          "property": "check",
+          "outcomes": [
+            {
+              "id": "success",
+              "name": "Success",
+              "when": {
+                "kind": "operator",
+                "operator": "and",
+                "args": [
+                  {
+                    "kind": "operator",
+                    "operator": "notEqual",
+                    "args": [
+                      {
+                        "kind": "reference",
+                        "valueRef": "rolemodel.context.roll.primary.result"
+                      },
+                      {
+                        "kind": "literal",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "operator",
+                    "operator": "or",
+                    "args": [
+                      {
+                        "kind": "operator",
+                        "operator": "equal",
+                        "args": [
+                          {
+                            "kind": "reference",
+                            "valueRef": "rolemodel.context.roll.primary.result"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": 20
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "operator",
+                        "operator": "greaterThanOrEqual",
+                        "args": [
+                          {
+                            "kind": "reference",
+                            "valueRef": "rolemodel.context.roll.total"
+                          },
+                          {
+                            "kind": "reference",
+                            "valueRef": "rolemodel.context.property.dc"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "failure",
+              "name": "Failure"
+            }
+          ]
+        },
+        "conformsTo": [
+          "nimble.protocol.advantageRoll"
+        ]
       },
       "nimble.event.hide": {
         "id": "nimble.event.hide",
@@ -7445,95 +7454,6 @@
           }
         ]
       },
-      "nimble.roll.hide": {
-        "id": "nimble.roll.hide",
-        "kind": "rollRule",
-        "name": "Hide check",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "planRef": "nimble.plan.advantage",
-        "groups": [
-          "base"
-        ],
-        "adjustmentInput": {
-          "negative": "Disadvantage",
-          "neutral": "Normal roll",
-          "positive": "Advantage"
-        },
-        "bindings": [
-          {
-            "id": "primary",
-            "selectionRef": "nimble.selection.primary"
-          }
-        ],
-        "outcomes": [
-          {
-            "id": "failure",
-            "name": "Failure",
-            "when": {
-              "kind": "operator",
-              "operator": "equal",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.result"
-                },
-                {
-                  "kind": "literal",
-                  "value": 1
-                }
-              ]
-            }
-          },
-          {
-            "id": "success",
-            "name": "Success",
-            "when": {
-              "kind": "operator",
-              "operator": "or",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.primary.result"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 20
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "greaterThanOrEqual",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.total"
-                    },
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.property.dc"
-                    }
-                  ]
-                }
-              ]
-            },
-            "emits": [
-              "nimble.event.hide"
-            ]
-          },
-          {
-            "id": "below",
-            "name": "Failure"
-          }
-        ]
-      },
       "nimble.hide.dc": {
         "id": "nimble.hide.dc",
         "kind": "value",
@@ -7607,9 +7527,13 @@
         "capability": {
           "activation": "nimble.activation.action",
           "roll": {
-            "property": "check",
-            "label": "Hide",
-            "ruleRef": "nimble.roll.hide"
+            "onOutcome": {
+              "success": {
+                "emits": [
+                  "nimble.event.hide"
+                ]
+              }
+            }
           },
           "trigger": "You need Cover from the creatures you hide from."
         },
@@ -7636,92 +7560,6 @@
         },
         "conformsTo": [
           "nimble.protocol.action"
-        ]
-      },
-      "nimble.roll.assess": {
-        "id": "nimble.roll.assess",
-        "kind": "rollRule",
-        "name": "Assess check",
-        "sourceRef": "nimble.book.core",
-        "automation": {
-          "coverage": "complete"
-        },
-        "planRef": "nimble.plan.advantage",
-        "groups": [
-          "base"
-        ],
-        "adjustmentInput": {
-          "negative": "Disadvantage",
-          "neutral": "Normal roll",
-          "positive": "Advantage"
-        },
-        "bindings": [
-          {
-            "id": "primary",
-            "selectionRef": "nimble.selection.primary"
-          }
-        ],
-        "outcomes": [
-          {
-            "id": "failure",
-            "name": "Failure",
-            "when": {
-              "kind": "operator",
-              "operator": "equal",
-              "args": [
-                {
-                  "kind": "reference",
-                  "valueRef": "rolemodel.context.roll.primary.result"
-                },
-                {
-                  "kind": "literal",
-                  "value": 1
-                }
-              ]
-            }
-          },
-          {
-            "id": "success",
-            "name": "Success",
-            "when": {
-              "kind": "operator",
-              "operator": "or",
-              "args": [
-                {
-                  "kind": "operator",
-                  "operator": "equal",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.primary.result"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": 20
-                    }
-                  ]
-                },
-                {
-                  "kind": "operator",
-                  "operator": "greaterThanOrEqual",
-                  "args": [
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.roll.total"
-                    },
-                    {
-                      "kind": "reference",
-                      "valueRef": "rolemodel.context.property.dc"
-                    }
-                  ]
-                }
-              ]
-            }
-          },
-          {
-            "id": "below",
-            "name": "Failure"
-          }
         ]
       },
       "nimble.assess.dc": {
@@ -8119,11 +7957,7 @@
               "valueRef": "nimble.assess.skill"
             }
           },
-          "roll": {
-            "property": "check",
-            "label": "Assess",
-            "ruleRef": "nimble.roll.assess"
-          },
+          "roll": {},
           "trigger": "Choose a purpose and a skill that fits the situation."
         }
       },
@@ -8254,6 +8088,9 @@
             "propertyRefs": {
               "save": "nimble.monster.save"
             },
+            "conformsTo": [
+              "nimble.protocol.monsterSave"
+            ],
             "capability": {
               "activation": "nimble.activation.monster",
               "costs": {
@@ -8263,9 +8100,7 @@
                 }
               },
               "roll": {
-                "property": "save",
-                "label": "Retry save",
-                "ruleRef": "nimble.roll.monsterSave"
+                "label": "Retry save"
               }
             }
           },
@@ -8281,14 +8116,13 @@
               "save": "nimble.monster.save"
             },
             "conformsTo": [
-              "nimble.protocol.spendsMonsterAttack"
+              "nimble.protocol.spendsMonsterAttack",
+              "nimble.protocol.monsterSave"
             ],
             "capability": {
               "activation": "nimble.activation.monster",
               "roll": {
-                "property": "save",
-                "label": "Retry save",
-                "ruleRef": "nimble.roll.monsterSave"
+                "label": "Retry save"
               }
             }
           },
@@ -8420,28 +8254,25 @@
           }
         }
       },
-      "nimble.roll.monsterSave": {
-        "id": "nimble.roll.monsterSave",
-        "kind": "rollRule",
+      "nimble.protocol.monsterSave": {
+        "id": "nimble.protocol.monsterSave",
+        "kind": "protocol",
         "name": "Monster save",
         "sourceRef": "nimble.book.gmg",
         "automation": {
           "coverage": "complete"
         },
-        "planRef": "nimble.plan.advantage",
-        "groups": [
-          "base"
-        ],
-        "adjustmentInput": {
-          "negative": "Disadvantage",
-          "neutral": "Normal roll",
-          "positive": "Advantage"
+        "roll": {
+          "property": "save",
+          "outcomes": [
+            {
+              "id": "save",
+              "name": "Save result"
+            }
+          ]
         },
-        "outcomes": [
-          {
-            "id": "save",
-            "name": "Save result"
-          }
+        "conformsTo": [
+          "nimble.protocol.advantageRoll"
         ]
       },
       "nimble.language.common": {

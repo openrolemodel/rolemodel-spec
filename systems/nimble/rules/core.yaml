@@ -210,14 +210,14 @@ protocol nimble.protocol.onTurn:
   name: On turn
   appliesTo: capability
   onUse:
-    availability: =rolemodel.context.owner.nimble.offTurn == 0
+    availability: =$owner.nimble.offTurn == 0
     reason: Only on your turn
 
 protocol nimble.protocol.offTurn:
   name: Off turn
   appliesTo: capability
   onUse:
-    availability: =!(rolemodel.context.owner.nimble.offTurn == 0)
+    availability: =!($owner.nimble.offTurn == 0)
     reason: Only outside your turn
 
 protocol nimble.protocol.action:
@@ -225,28 +225,28 @@ protocol nimble.protocol.action:
   conformsTo: [nimble.protocol.onTurn]
   onUse:
     costs:
-      rolemodel.context.owner.nimble.actions.current: 1
+      $owner.nimble.actions.current: 1
 
 protocol nimble.protocol.twoActions:
   name: Two actions
   conformsTo: [nimble.protocol.onTurn]
   onUse:
     costs:
-      rolemodel.context.owner.nimble.actions.current: 2
+      $owner.nimble.actions.current: 2
 
 protocol nimble.protocol.reaction:
   name: Reaction
   conformsTo: [nimble.protocol.offTurn]
   onUse:
     costs:
-      rolemodel.context.owner.nimble.actions.current: 1
+      $owner.nimble.actions.current: 1
 
 protocol nimble.protocol.either:
   name: Action or reaction
   appliesTo: capability
   onUse:
     costs:
-      rolemodel.context.owner.nimble.actions.current: 1
+      $owner.nimble.actions.current: 1
 
 protocol nimble.protocol.priced:
   name: Variable action cost
@@ -255,11 +255,11 @@ protocol nimble.protocol.priced:
     actionCost: { type: value, valueType: integer }
   onUse:
     costs:
-      rolemodel.context.owner.nimble.actions.current: =rolemodel.context.property.actionCost
+      $owner.nimble.actions.current: =$property.actionCost
 
 protocol nimble.protocol.turnAttack:
   name: On-turn attack
   conformsTo: [nimble.protocol.onTurn]
   onUse:
     gains:
-      rolemodel.context.owner.nimble.attacks.current: 1
+      $owner.nimble.attacks.current: 1

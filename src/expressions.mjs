@@ -55,7 +55,7 @@ function evaluateNode(node, read, run) {
   }
   const op = node.operator;
   const args = node.args;
-  const unary = ["floor", "ceil", "count", "sum", "not"];
+  const unary = ["floor", "ceil", "abs", "count", "sum", "not"];
   const variadic = ["list", "max", "min", "and", "or", "add", "multiply"];
   check(
     variadic.includes(op) ? args.length > 0 : args.length === (unary.includes(op) ? 1 : 2),
@@ -93,6 +93,8 @@ function evaluateNode(node, read, run) {
       return Math.floor(a);
     case "ceil":
       return Math.ceil(a);
+    case "abs":
+      return Math.abs(a);
     case "max":
       return Math.max(...values);
     case "min":

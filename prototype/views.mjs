@@ -3,6 +3,7 @@ import { icon, scene } from "./art.mjs";
 import { diceNames, show, rollable } from "./rolls.mjs";
 import { primary, inventory } from "./model.mjs";
 import { inspectPlan } from "../src/advancement.mjs";
+import { resolveRollConfig } from "../src/protocols.mjs";
 
 export const esc = (s) =>
   String(s ?? "").replace(
@@ -355,9 +356,12 @@ function mechanics(result, { defs, system }, live, items) {
               : "Costs " + amount + " " + (amount === 1 ? label(defs[pool.ref]) : defs[pool.ref].name),
           );
       }
-      const adj = d.capability.roll?.adjustmentProperty;
+      const rollConfig = d.capability.roll
+        ? resolveRollConfig(d.capability.roll, defs, Object.keys(result.conformances[id] ?? {}))
+        : undefined;
+      const adj = rollConfig?.adjustmentProperty;
       if (adj && c.properties?.[adj]?.value) {
-        const labels = defs[d.capability.roll.ruleRef]?.adjustmentInput;
+        const labels = rollConfig.adjustmentInput;
         info.push(
           labels
             ? rollLabel(labels, c.properties[adj].value)

@@ -170,7 +170,7 @@ type nimble.hero:
     nimble.inventory.slots: =10 + nimble.stat.STR
     nimble.hands: 2
     nimble.heroWeaponAttacks: true
-    nimble.hitDice.maximum: =rolemodel.context.characterLevel
+    nimble.hitDice.maximum: =$characterLevel
     nimble.wounds.maximum: 6
     nimble.opportunity.maximum: 1
     nimble.armor.adjustment: 0
@@ -194,11 +194,11 @@ type nimble.hero:
       protocolRef: nimble.protocol.attack
       stage: beforeRoll
       participation: optional
-      adjustment: =rolemodel.context.owner.nimble.help.advantage
+      adjustment: =$owner.nimble.help.advantage
     - id: helpCheck
       name: Help from an ally
       description: An ally used Help for this roll.
       protocolRef: nimble.protocol.skillCheck
       stage: beforeRoll
       participation: optional
-      adjustment: =rolemodel.context.owner.nimble.help.advantage
+      adjustment: =$owner.nimble.help.advantage

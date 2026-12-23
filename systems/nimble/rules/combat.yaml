@@ -8,20 +8,20 @@ protocol nimble.protocol.meleeWeapon:
   conformsTo: [nimble.protocol.weapon]
   grants:
     - definitionRef: nimble.weapon.meleeCombat
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
     - definitionRef: nimble.weapon.attack
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
     - definitionRef: nimble.weapon.opportunityAttack
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
 protocol nimble.protocol.rangedWeapon:
   name: RangedWeapon
   conformsTo: [nimble.protocol.weapon]
   grants:
     - nimble.weapon.ammo
     - definitionRef: nimble.weapon.rangedCombat
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
     - definitionRef: nimble.weapon.rangedAttack
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
 protocol nimble.protocol.twoHanded:
   name: TwoHanded
   modify:
@@ -44,9 +44,9 @@ protocol nimble.protocol.thrown:
   grants:
     - nimble.weapon.thrown.supply
     - definitionRef: nimble.weapon.rangedCombat
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
     - definitionRef: nimble.weapon.throw
-      condition: "=rolemodel.context.linked.nimble.heldBy && rolemodel.context.owner.nimble.heroWeaponAttacks"
+      condition: "=$linked.nimble.heldBy && $owner.nimble.heroWeaponAttacks"
   modify:
     - targetValueRef: nimble.weapon.available
       phase: replace
@@ -72,37 +72,53 @@ protocol nimble.protocol.dealsDamage:
 protocol nimble.protocol.unarmed:
   name: Unarmed strike
   appliesTo: capability
+  conformsTo: [nimble.protocol.advantageRoll]
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    outcomes:
+      - id: miss
+        name: Miss
+        when: =$roll.primary.result == 1
+        zero: true
+        emits: [nimble.event.miss]
+      - id: hit
+        name: Hit
+        emits: [nimble.event.hit]
   contributions:
     - id: fixed
       name: Unarmed damage
       protocolRef: nimble.protocol.unarmed
       stage: afterOutcome
       participation: automatic
-      condition: '=rolemodel.context.roll.outcome == "hit"'
-      bonus: =rolemodel.context.property.onHit - rolemodel.context.roll.primary.result
+      condition: '=$roll.outcome == "hit"'
+      bonus: =$property.onHit - $roll.primary.result
 
-rollPlan nimble.plan.advantage:
-  name: Advantage and disadvantage
-  steps:
-    - operation: addDice
-      group: base
-      count: =max(0, rolemodel.context.roll.adjustment) + max(0, 0 - rolemodel.context.roll.adjustment)
-    - operation: drop
-      group: base
-      orderBy: result
-      count: =max(0, rolemodel.context.roll.adjustment)
-    - operation: drop
-      group: base
-      orderBy: result
-      descending: true
-      count: =max(0, 0 - rolemodel.context.roll.adjustment)
-
-selection nimble.selection.primary:
-  name: Primary
-  selection:
-    where: { group: base, kept: true }
-    orderBy: position
-    count: 1
+protocol nimble.protocol.advantageRoll:
+  name: Advantage roll
+  appliesTo: capability
+  roll:
+    groups: [base]
+    adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
+    steps:
+      - operation: addDice
+        group: base
+        count: =abs($roll.adjustment)
+      - operation: drop
+        group: base
+        orderBy: result
+        count: =max(0, $roll.adjustment)
+      - operation: drop
+        group: base
+        orderBy: result
+        descending: true
+        count: =max(0, -$roll.adjustment)
+    bindings:
+      - id: primary
+        name: Primary
+        where: { group: base, kept: true }
+        orderBy: position
+        count: 1
 
 event nimble.event.hit:
   name: Hit
@@ -114,47 +130,29 @@ event nimble.event.critical:
   name: Critical hit
   presentation: { hidden: true }
 
-rollRule nimble.roll.attack:
+protocol nimble.protocol.attackRoll:
   name: Attack result
-  planRef: nimble.plan.advantage
-  groups: [base]
-  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
-  bindings:
-    - { id: primary, selectionRef: nimble.selection.primary }
-  outcomes:
-    - id: miss
-      name: Miss
-      when: =rolemodel.context.roll.primary.result == 1
-      zero: true
-      emits: [nimble.event.miss]
-    - id: critical
-      name: Critical hit
-      when: =rolemodel.context.roll.primary.result == rolemodel.context.roll.primary.faces
-      draw:
-        target: primary
-        repeatWhile: =rolemodel.context.roll.draw.result == rolemodel.context.roll.primary.faces
-      note: Ignores monster armor.
-      emits: [nimble.event.hit, nimble.event.critical]
-    - id: hit
-      name: Hit
-      emits: [nimble.event.hit]
-
-rollRule nimble.roll.unarmed:
-  name: Unarmed strike
-  planRef: nimble.plan.advantage
-  groups: [base]
-  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
-  bindings:
-    - { id: primary, selectionRef: nimble.selection.primary }
-  outcomes:
-    - id: miss
-      name: Miss
-      when: =rolemodel.context.roll.primary.result == 1
-      zero: true
-      emits: [nimble.event.miss]
-    - id: hit
-      name: Hit
-      emits: [nimble.event.hit]
+  conformsTo: [nimble.protocol.advantageRoll]
+  roll:
+    property: damage
+    adjustmentProperty: netAdvantage
+    outcomes:
+      - id: miss
+        name: Miss
+        when: =$roll.primary.result == 1
+        zero: true
+        emits: [nimble.event.miss]
+      - id: critical
+        name: Critical hit
+        when: =$roll.primary.result == $roll.primary.faces
+        draw:
+          target: primary
+          repeatWhile: =$roll.draw.result == $roll.primary.faces
+        note: Ignores monster armor.
+        emits: [nimble.event.hit, nimble.event.critical]
+      - id: hit
+        name: Hit
+        emits: [nimble.event.hit]
 
 # Core Rules v1.0 p. 35: the d4 tests for a hit. Only 1 + STR and bonuses deal damage.
 value nimble.unarmed.stats:
@@ -228,11 +226,7 @@ capability nimble.action.unarmed:
     onHit: nimble.unarmed.onHit
   derive:
     nimble.action.unarmed.adjustment: =0 - nimble.attacks.current
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Strike
-    ruleRef: nimble.roll.unarmed
+  roll: { label: Strike }
 
 value nimble.action.unarmedOpportunity.adjustment:
   name: Opportunity attack
@@ -261,11 +255,7 @@ capability nimble.action.unarmedOpportunity:
     nimble.opportunity.current: 1
   derive:
     nimble.action.unarmedOpportunity.adjustment: -1
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Strike
-    ruleRef: nimble.roll.unarmed
+  roll: { label: Strike }
 
 # Shared weapon specs, combat helpers, supply pools and attack capabilities.
 value nimble.weapon.die:
@@ -363,10 +353,10 @@ feature nimble.weapon.meleeCombat:
       kind: lookup
       input: =nimble.weapon.melee.attackStat
       cases:
-        STR: =rolemodel.context.owner.nimble.stat.STR
-        DEX: =rolemodel.context.owner.nimble.stat.DEX
-        INT: =rolemodel.context.owner.nimble.stat.INT
-        WIL: =rolemodel.context.owner.nimble.stat.WIL
+        STR: =$owner.STR
+        DEX: =$owner.DEX
+        INT: =$owner.INT
+        WIL: =$owner.WIL
     nimble.weapon.melee.damage:
       kind: operator
       operator: list
@@ -376,7 +366,7 @@ feature nimble.weapon.meleeCombat:
           args:
             - =nimble.weapon.die
             - =nimble.weapon.melee.bonus
-    nimble.weapon.attack.adjustment: =0 - rolemodel.context.owner.nimble.attacks.current
+    nimble.weapon.attack.adjustment: =0 - $owner.nimble.attacks.current
 
 feature nimble.weapon.rangedCombat:
   name: Ranged weapon combat
@@ -387,10 +377,10 @@ feature nimble.weapon.rangedCombat:
       kind: lookup
       input: =nimble.weapon.ranged.attackStat
       cases:
-        STR: =rolemodel.context.owner.nimble.stat.STR
-        DEX: =rolemodel.context.owner.nimble.stat.DEX
-        INT: =rolemodel.context.owner.nimble.stat.INT
-        WIL: =rolemodel.context.owner.nimble.stat.WIL
+        STR: =$owner.STR
+        DEX: =$owner.DEX
+        INT: =$owner.INT
+        WIL: =$owner.WIL
     nimble.weapon.ranged.damage:
       kind: operator
       operator: list
@@ -400,7 +390,7 @@ feature nimble.weapon.rangedCombat:
           args:
             - =nimble.weapon.die
             - =nimble.weapon.ranged.bonus
-    nimble.weapon.ranged.adjustment: =0 - rolemodel.context.owner.nimble.attacks.current
+    nimble.weapon.ranged.adjustment: =0 - $owner.nimble.attacks.current
 
 value nimble.weapon.ammo.current:
   name: Ammunition
@@ -460,6 +450,7 @@ capability nimble.weapon.attack:
   activation: nimble.activation.action
   conformsTo:
     - nimble.protocol.meleeAttack
+    - nimble.protocol.attackRoll
     - nimble.protocol.dealsDamage
     - nimble.protocol.priced
     - nimble.protocol.turnAttack
@@ -472,11 +463,7 @@ capability nimble.weapon.attack:
     bonus: nimble.weapon.melee.bonus
     distance: nimble.weapon.reach
     actionCost: nimble.weapon.melee.actionCost
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Attack
-    ruleRef: nimble.roll.attack
+  roll: true
 
 capability nimble.weapon.opportunityAttack:
   name: Opportunity Attack
@@ -484,12 +471,13 @@ capability nimble.weapon.opportunityAttack:
   trigger: An adjacent enemy willingly moves away.
   conformsTo:
     - nimble.protocol.meleeAttack
+    - nimble.protocol.attackRoll
     - nimble.protocol.dealsDamage
     - nimble.protocol.priced
     - nimble.protocol.offTurn
   availability: =nimble.weapon.available
   costs:
-    rolemodel.context.owner.nimble.opportunity.current: 1
+    $owner.nimble.opportunity.current: 1
   propertyRefs:
     netAdvantage: nimble.weapon.opportunity.adjustment
     attackStat: nimble.weapon.melee.attackStat
@@ -498,17 +486,14 @@ capability nimble.weapon.opportunityAttack:
     bonus: nimble.weapon.melee.bonus
     distance: nimble.weapon.reach
     actionCost: nimble.weapon.melee.actionCost
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Opportunity Attack
-    ruleRef: nimble.roll.attack
+  roll: true
 
 capability nimble.weapon.rangedAttack:
   name: Attack
   activation: nimble.activation.action
   conformsTo:
     - nimble.protocol.attack
+    - nimble.protocol.attackRoll
     - nimble.protocol.dealsDamage
     - nimble.protocol.priced
     - nimble.protocol.turnAttack
@@ -522,17 +507,14 @@ capability nimble.weapon.rangedAttack:
     bonus: nimble.weapon.ranged.bonus
     distance: nimble.weapon.range
     actionCost: nimble.weapon.ranged.actionCost
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Attack
-    ruleRef: nimble.roll.attack
+  roll: true
 
 capability nimble.weapon.throw:
   name: Throw
   activation: nimble.activation.action
   conformsTo:
     - nimble.protocol.attack
+    - nimble.protocol.attackRoll
     - nimble.protocol.dealsDamage
     - nimble.protocol.priced
     - nimble.protocol.turnAttack
@@ -546,8 +528,4 @@ capability nimble.weapon.throw:
     bonus: nimble.weapon.ranged.bonus
     distance: nimble.weapon.thrownRange
     actionCost: nimble.weapon.ranged.actionCost
-  roll:
-    property: damage
-    adjustmentProperty: netAdvantage
-    label: Throw
-    ruleRef: nimble.roll.attack
+  roll: true

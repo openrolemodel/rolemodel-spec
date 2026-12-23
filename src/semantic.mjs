@@ -1,4 +1,11 @@
-import { allowedKinds, declares, propertiesOf, protocolsOf, valueBindings } from "./protocols.mjs";
+import {
+  allowedKinds,
+  declares,
+  propertiesOf,
+  protocolsOf,
+  resolveRollConfig,
+  valueBindings,
+} from "./protocols.mjs";
 import { rankSources, matches } from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
 import { typed } from "./expressions.mjs";
@@ -654,42 +661,115 @@ export function semanticValidate(document) {
       }
       for (const expr of Object.values(action.outputs ?? {})) check(expr);
     }
-    if (d.capability?.roll?.ruleRef) requireDefinition(d.capability.roll.ruleRef, id, "rollRule");
-    if (Boolean(d.outcomes) !== (d.kind === "rollRule"))
-      error("roll.rule", id + " requires outcomes on a roll rule");
-    if (Boolean(d.selection) !== (d.kind === "selection") || Boolean(d.steps) !== (d.kind === "rollPlan"))
-      error("roll.definition", id + " requires the matching definition kind");
-    if ((d.bindings || d.planRef || d.groups) && !d.outcomes)
-      error("roll.configuration", id + " needs a roll rule");
-    function checkPlan(config) {
-      const groups = config.groups ?? [];
+    const rollPrefix = "rolemodel.context.roll.";
+    const singleDieFields = new Set(["result", "naturalResult", "faces", "position", "id"]);
+    const bindingSupports = (bindings, bindingId, field) => {
+      const b = bindings?.find((row) => row.id === bindingId);
+      if (!b) return false;
+      return field === "results" || (b.count === 1 && singleDieFields.has(field));
+    };
+    function checkRollRefs(expr, { mode, bindingSets }) {
+      for (const ref of expressionReferences(expr)) {
+        if (!ref.startsWith(rollPrefix)) continue;
+        const tail = ref.slice(rollPrefix.length);
+        if (mode === "step") {
+          if (tail !== "adjustment")
+            error("roll.binding", id + " step count cannot reference " + ref);
+          continue;
+        }
+        if (mode === "beforeRoll") {
+          error("roll.binding", id + " cannot reference " + ref + " before rolling");
+          continue;
+        }
+        if (tail === "total") continue;
+        if (tail === "outcome") {
+          if (mode !== "afterOutcome" && mode !== "draw")
+            error("roll.binding", id + " cannot reference " + ref + " in " + mode);
+          continue;
+        }
+        if (tail === "draw.result") {
+          if (mode !== "draw")
+            error("roll.binding", id + " cannot reference " + ref + " outside draw.repeatWhile");
+          continue;
+        }
+        const parts = tail.split(".");
+        if (parts.length !== 2 || (parts[1] !== "results" && !singleDieFields.has(parts[1]))) {
+          error("roll.binding", id + " references invalid roll field " + ref);
+          continue;
+        }
+        if (bindingSets && !bindingSets.some((bs) => bindingSupports(bs, parts[0], parts[1])))
+          error("roll.binding", id + " references unavailable roll binding " + ref);
+      }
+    }
+    function checkRollConfig(resolved, local, { requireOutcomes = false } = {}) {
+      const groups = resolved.groups ?? [];
       if (new Set(groups).size !== groups.length)
         error("roll.groups", id + " requires distinct component groups");
-      if (config.planRef) {
-        const plan = requireDefinition(config.planRef, id, "rollPlan");
-        for (const step of plan?.steps ?? [])
-          if (!groups.includes(step.group)) error("roll.group", id + " lacks group " + step.group);
+      for (const step of resolved.steps ?? [])
+        if (!groups.includes(step.group)) error("roll.group", id + " lacks group " + step.group);
+      for (const step of local.steps ?? []) {
+        check(step.count);
+        checkRollRefs(step.count, { mode: "step" });
+      }
+      if (resolved.adjustmentInput && !(resolved.steps?.length))
+        error("roll.input", id + " requires roll steps for situational adjustments");
+      for (const rows of [local.outcomes, local.bindings])
+        if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
+          error("roll.duplicate", id + " contains duplicate IDs");
+      for (const [i, row] of (local.outcomes ?? []).entries()) {
+        if (Boolean(row.when) === (i === local.outcomes.length - 1))
+          error("roll.default", id + " requires exactly one unconditional outcome, last");
+        check(row.when);
+        check(row.draw?.repeatWhile);
+        for (const event of row.emits ?? []) checkEmission(event, id);
+      }
+      for (const row of resolved.outcomes ?? []) {
+        checkRollRefs(row.when, { mode: "outcome", bindingSets: [resolved.bindings ?? []] });
+        if (row.draw) {
+          if (!resolved.bindings?.some((b) => b.id === row.draw.target && b.count === 1))
+            error("roll.target", id + " requires a single-die bound selection");
+          checkRollRefs(row.draw.repeatWhile, { mode: "draw", bindingSets: [resolved.bindings ?? []] });
+        }
+      }
+      for (const hook of Object.values(local.onOutcome ?? {}))
+        for (const event of hook.emits ?? []) checkEmission(event, id);
+      if (resolved.onOutcome && (requireOutcomes || resolved.outcomes)) {
+        for (const outcomeId of Object.keys(resolved.onOutcome)) {
+          if (!resolved.outcomes?.some((o) => o.id === outcomeId))
+            error("roll.outcome", id + " references unknown outcome " + outcomeId);
+        }
       }
     }
-    if (d.adjustmentInput && (!d.outcomes || !d.planRef))
-      error("roll.input", id + " requires a roll rule with a plan for situational adjustments");
-    checkPlan(d);
-    for (const step of d.steps ?? []) check(step.count);
-    for (const bind of d.bindings ?? []) requireDefinition(bind.selectionRef, id, "selection");
-    for (const rows of [d.outcomes, d.contributions, d.bindings])
-      if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
-        error("roll.duplicate", id + " contains duplicate IDs");
-    for (const [i, row] of (d.outcomes ?? []).entries()) {
-      if (Boolean(row.when) === (i === d.outcomes.length - 1))
-        error("roll.default", id + " requires exactly one unconditional outcome, last");
-      check(row.when);
-      if (row.draw) {
-        if (!d.bindings?.some((b) => b.id === row.draw.target))
-          error("roll.target", id + " requires a bound selection");
-        check(row.draw.repeatWhile);
-      }
-      for (const event of row.emits ?? []) checkEmission(event, id);
+    if (d.roll && d.kind !== "protocol")
+      error("roll.definition", id + " roll configuration belongs on a protocol");
+    if (d.kind === "protocol" && d.roll) {
+      const allowed = allowedKinds(d, definitions);
+      if (allowed && !allowed.has("capability"))
+        error("roll.kind", id + " roll protocol must allow capabilities");
+      const resolved = resolveRollConfig(d.roll, definitions, protocolsOf(d, definitions), (field, srcs) =>
+        error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
+      );
+      checkRollConfig(resolved, d.roll, { requireOutcomes: false });
     }
+    if (d.capability?.roll) {
+      const conflicted = new Set();
+      const resolved = resolveRollConfig(
+        d.capability.roll,
+        definitions,
+        protocolsOf(d, definitions),
+        (field, srcs) => {
+          conflicted.add(field);
+          error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", "));
+        },
+      );
+      checkRollConfig(resolved, d.capability.roll, { requireOutcomes: true });
+      if (!resolved.property && !conflicted.has("property"))
+        error("capability.roll", id + " requires a roll property");
+      for (const key of [resolved.property, resolved.adjustmentProperty].filter(Boolean))
+        if (!valueBindings(d, definitions)?.[key]) error("capability.roll", id + " must publish " + key);
+    }
+    if (d.contributions && new Set(d.contributions.map((r) => r.id)).size !== d.contributions.length)
+      error("roll.duplicate", id + " contains duplicate IDs");
     const rollStages = new Set(["beforeRoll", "afterRoll", "afterOutcome"]);
     for (const c of d.contributions ?? []) {
       let target;
@@ -739,8 +819,12 @@ export function semanticValidate(document) {
             error("contribution.output", id + " references unknown output " + ref);
       for (const expr of [
         c.condition,
-        c.check?.adjustment,
+        c.check?.dice,
         c.check?.modifier,
+        c.check?.adjustment,
+        ...Object.values(c.check?.properties ?? {}),
+        ...(c.check?.steps ?? []).map((s) => s?.count),
+        ...(c.check?.outcomes ?? []).flatMap((o) => [o?.when, o?.draw?.repeatWhile]),
         ...Object.values(c.costs ?? {}),
       ])
         for (const ref of expressionReferences(expr))
@@ -789,14 +873,73 @@ export function semanticValidate(document) {
           error("contribution.stage", id + " requires a roll stage (beforeRoll, afterRoll, afterOutcome)");
         if (c.actionRef && target && !target.capability?.roll)
           error("contribution.target", id + " targets " + c.actionRef + " which is not a roll capability");
+        let bindingSets = null;
+        if (c.actionRef && target?.capability?.roll) {
+          const targetRoll = resolveRollConfig(
+            target.capability.roll,
+            definitions,
+            protocolsOf(target, definitions),
+            () => {},
+          );
+          bindingSets = [targetRoll.bindings ?? []];
+        } else if (c.protocolRef) {
+          const conforming = Object.values(definitions).filter(
+            (def) =>
+              def.kind === "capability" && def.capability?.roll && declares(def, c.protocolRef, definitions),
+          );
+          if (conforming.length) {
+            bindingSets = conforming.map(
+              (def) =>
+                resolveRollConfig(
+                  def.capability.roll,
+                  definitions,
+                  protocolsOf(def, definitions),
+                  () => {},
+                ).bindings ?? [],
+            );
+          } else {
+            const p = definitions[c.protocolRef];
+            if (p?.kind === "protocol") {
+              const protoRoll = resolveRollConfig(
+                {},
+                definitions,
+                [c.protocolRef, ...protocolsOf(p, definitions)],
+                () => {},
+              );
+              if (protoRoll.bindings?.length) bindingSets = [protoRoll.bindings];
+            }
+          }
+        }
         if (c.check) {
           if (c.stage !== "beforeRoll") error("check.timing", id + " checks must precede the main roll");
-          checkPlan(c.check);
-          check(c.check.adjustment);
+          let p;
+          if (c.check.protocolRef) {
+            p = requireDefinition(c.check.protocolRef, id, "protocol");
+            checkProtocolKind(id, c.check.protocolRef, "capability", id + " check protocol");
+          }
+          const checkRoll = resolveRollConfig(
+            c.check,
+            definitions,
+            p ? [c.check.protocolRef, ...protocolsOf(p, definitions)] : [],
+            (field, srcs) =>
+              error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
+          );
+          checkRollConfig(checkRoll, c.check, { requireOutcomes: true });
+          check(c.check.dice);
           check(c.check.modifier);
-          checkEmission(c.check.failureRef, id);
+          check(c.check.adjustment);
+          for (const expr of Object.values(c.check.properties ?? {})) check(expr);
         }
-        for (const expr of [c.condition, c.adjustment, c.bonus, c.extraDice]) check(expr);
+        for (const expr of [
+          c.condition,
+          c.adjustment,
+          c.bonus,
+          c.extraDice,
+          ...(c.dieOperations ?? []).map((o) => o.value),
+        ]) {
+          check(expr);
+          checkRollRefs(expr, { mode: c.stage, bindingSets });
+        }
         if (c.adjustment && c.stage !== "beforeRoll")
           error("roll.adjustment", id + " must adjust before rolling");
         let inputs = 0;
@@ -804,11 +947,12 @@ export function semanticValidate(document) {
           if (c.stage !== "afterRoll") error("roll.timing", id + " must modify dice after rolling");
           if (Boolean(op.target) !== (op.operation !== "rerollAll"))
             error("roll.target", id + " has an invalid die target");
+          if (op.target && bindingSets && !bindingSets.some((bs) => bs.some((b) => b.id === op.target)))
+            error("roll.target", id + " references unknown roll binding " + op.target);
           if (op.keep && op.operation !== "reroll") error("roll.keep", id + " requires a reroll");
           if (op.input) inputs++;
           if (Boolean(op.value || op.input) !== ["add", "set"].includes(op.operation) || (op.input && op.value))
             error("roll.value", id + " has an invalid die operation");
-          check(op.value);
         }
         if (inputs > 1 || (inputs && c.participation === "automatic"))
           error("roll.choice", id + " needs one player input");
@@ -1038,8 +1182,6 @@ export function semanticValidate(document) {
     if (definition.onUse && definition.kind !== "protocol")
       error("protocol.onUse", id + " must be a protocol");
     const cap = definition.capability ?? definition.onUse;
-    for (const key of [cap?.roll?.property, cap?.roll?.adjustmentProperty].filter(Boolean))
-      if (!valueBindings(definition, definitions)?.[key]) error("capability.roll", id + " must publish " + key);
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
     for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {

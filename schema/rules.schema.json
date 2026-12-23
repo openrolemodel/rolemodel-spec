@@ -99,7 +99,7 @@
     "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
     "appliesToKind": {
       "type": "string",
-      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"]
+      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability"]
     },
     "propertyRefs": {
       "type": "object",
@@ -343,6 +343,83 @@
         "additionalProperties": false
       }
     },
+    "rollStep": {
+      "type": "object",
+      "required": ["operation", "group", "count"],
+      "properties": {
+        "operation": { "enum": ["addDice", "drop"] },
+        "group": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "count": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "orderBy": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "descending": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "rollBinding": {
+      "type": "object",
+      "required": ["id", "count"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "where": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }]
+          }
+        },
+        "orderBy": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "descending": { "type": "boolean" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      },
+      "additionalProperties": false
+    },
+    "adjustmentInput": {
+      "type": "object",
+      "required": ["negative", "neutral", "positive"],
+      "properties": {
+        "negative": { "type": "string", "minLength": 1 },
+        "neutral": { "type": "string", "minLength": 1 },
+        "positive": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "onOutcome": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9._-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["emits"],
+        "properties": { "emits": { "$ref": "#/$defs/refs" } },
+        "additionalProperties": false
+      }
+    },
+    "rollConfig": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "property": { "type": "string", "minLength": 1 },
+        "adjustmentProperty": { "type": "string", "minLength": 1 },
+        "groups": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+          "maxItems": 100
+        },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/rollStep" },
+          "maxItems": 100
+        },
+        "adjustmentInput": { "$ref": "#/$defs/adjustmentInput" },
+        "bindings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/rollBinding" },
+          "maxItems": 100
+        },
+        "outcomes": { "$ref": "#/$defs/outcomes" },
+        "onOutcome": { "$ref": "#/$defs/onOutcome" }
+      },
+      "additionalProperties": false
+    },
     "contributions": {
       "type": "array",
       "minItems": 1,
@@ -391,26 +468,37 @@
           "bonus": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
           "extraDice": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
           "check": {
-            "type":"object","required":["faces","target","failureRef"],
-            "properties":{
-              "faces":{"type":"integer","minimum":2,"maximum":1000000},
-              "target":{"type":"integer"},
-              "adjustment":{"$ref":"urn:rolemodel:schema:expression:0.2.0"},
-              "modifier":{"$ref":"urn:rolemodel:schema:expression:0.2.0"},
-              "planRef": {
-                "$ref": "#/$defs/identifier"
+            "type": "object",
+            "required": ["dice"],
+            "properties": {
+              "dice": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+              "modifier": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+              "adjustment": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+              "properties": {
+                "type": "object",
+                "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+                "additionalProperties": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
               },
+              "protocolRef": { "$ref": "#/$defs/identifier" },
               "groups": {
                 "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-                },
+                "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
                 "maxItems": 100
               },
-              "failureRef":{"$ref":"#/$defs/identifier"},
-              "naturalExtremes":{"type":"boolean"}
-            },"additionalProperties":false
+              "steps": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/rollStep" },
+                "maxItems": 100
+              },
+              "bindings": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/rollBinding" },
+                "maxItems": 100
+              },
+              "outcomes": { "$ref": "#/$defs/outcomes" },
+              "onOutcome": { "$ref": "#/$defs/onOutcome" }
+            },
+            "additionalProperties": false
           },
           "dieOperations": {
             "type": "array",
@@ -474,13 +562,31 @@
           "additionalProperties": false
         },
         "roll": {
-          "type": "object", "required": ["property", "label"],
+          "type": "object",
           "properties": {
-            "property": { "type": "string" },
-            "ruleRef": { "$ref": "#/$defs/identifier" },
-            "adjustmentProperty": { "type": "string" },
-            "label": { "type": "string", "minLength": 1 }
-          }, "additionalProperties": false
+            "property": { "type": "string", "minLength": 1 },
+            "adjustmentProperty": { "type": "string", "minLength": 1 },
+            "label": { "type": "string", "minLength": 1 },
+            "groups": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+              "maxItems": 100
+            },
+            "steps": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/rollStep" },
+              "maxItems": 100
+            },
+            "adjustmentInput": { "$ref": "#/$defs/adjustmentInput" },
+            "bindings": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/rollBinding" },
+              "maxItems": 100
+            },
+            "outcomes": { "$ref": "#/$defs/outcomes" },
+            "onOutcome": { "$ref": "#/$defs/onOutcome" }
+          },
+          "additionalProperties": false
         },
         "resourceAction": { "$ref": "#/$defs/resourceAction" },
         "activationRef": { "$ref": "#/$defs/identifier" },
@@ -596,126 +702,13 @@
       "properties": {
         "id": { "$ref": "#/$defs/identifier" },
         "aliases": { "$ref": "#/$defs/aliases" },
-        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability", "rollRule", "selection", "rollPlan"] },
+        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability"] },
         "name": { "type": "string", "minLength": 1 },
         "category": { "$ref": "#/$defs/identifier" },
         "sourceRef": { "$ref": "#/$defs/identifier" },
         "presentation": { "$ref": "#/$defs/presentation" },
         "creation": { "$ref": "#/$defs/creation" },
-        "selection": {
-          "type": "object",
-          "properties": {
-            "where": {
-              "type": "object",
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "boolean"
-                  }
-                ]
-              }
-            },
-            "orderBy": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-            },
-            "descending": {
-              "type": "boolean"
-            },
-            "count": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000
-            }
-          },
-          "required": [
-            "count"
-          ],
-          "additionalProperties": false
-        },
-        "steps": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "operation": {
-                "enum": [
-                  "addDice",
-                  "drop"
-                ]
-              },
-              "group": {
-                "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-              },
-              "count": {
-                "$ref": "urn:rolemodel:schema:expression:0.2.0"
-              },
-              "orderBy": {
-                "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-              },
-              "descending": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "operation",
-              "group",
-              "count"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 100
-        },
-        "adjustmentInput": {
-          "type": "object",
-          "required": ["negative", "neutral", "positive"],
-          "properties": {
-            "negative": { "type": "string", "minLength": 1 },
-            "neutral": { "type": "string", "minLength": 1 },
-            "positive": { "type": "string", "minLength": 1 }
-          },
-          "additionalProperties": false
-        },
-        "bindings": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-              },
-              "selectionRef": {
-                "$ref": "#/$defs/identifier"
-              }
-            },
-            "required": [
-              "id",
-              "selectionRef"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 100
-        },
-        "planRef": {
-          "$ref": "#/$defs/identifier"
-        },
-        "groups": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
-          },
-          "maxItems": 100
-        },
+        "roll": { "$ref": "#/$defs/rollConfig" },
         "resource": { "$ref": "#/$defs/resource" },
         "relationship": {
           "type": "object",
@@ -727,7 +720,6 @@
           },
           "additionalProperties": false
         },
-        "outcomes": { "$ref": "#/$defs/outcomes" },
         "contributions": { "$ref": "#/$defs/contributions" },
         "propertyRefs": { "$ref": "#/$defs/propertyRefs" },
         "on": { "type": "array", "items": { "$ref": "#/$defs/response" } },

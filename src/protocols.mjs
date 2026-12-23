@@ -57,3 +57,60 @@ export function valueBindings(d, defs) {
     Object.entries(d.propertyRefs).filter(([key]) => fields.get(key)?.type !== "reference"),
   );
 }
+
+export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict) {
+  const seen = new Set();
+  const protocols = [];
+  for (const id of protocolIds) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const p = defs[id];
+    if (p?.kind === "protocol" && p.roll) protocols.push(p);
+  }
+  const maximal = (list) =>
+    list.filter((a) => !list.some((b) => b !== a && protocolsOf(b, defs).has(a.id)));
+  const fail = (field, winners) => {
+    const ids = winners.map((p) => p.id);
+    if (conflict) conflict(field, ids);
+    else throw new Error("Conflicting roll " + field + " from " + ids.join(", "));
+  };
+  const result = {};
+  for (const field of ["property", "adjustmentProperty", "groups", "steps", "adjustmentInput", "outcomes"]) {
+    if (local[field] !== undefined) {
+      result[field] = local[field];
+      continue;
+    }
+    const winners = maximal(protocols.filter((p) => p.roll[field] !== undefined));
+    if (winners.length === 1) result[field] = winners[0].roll[field];
+    else if (winners.length > 1) fail(field, winners);
+  }
+  const onOutcome = {};
+  for (const src of [...protocols.map((p) => p.roll), local]) {
+    for (const [outcomeId, hook] of Object.entries(src?.onOutcome ?? {})) {
+      const target = (onOutcome[outcomeId] ??= { emits: [] });
+      for (const event of hook.emits ?? []) {
+        if (!target.emits.includes(event)) target.emits.push(event);
+      }
+    }
+  }
+  if (Object.keys(onOutcome).length) result.onOutcome = onOutcome;
+  const bindingIds = new Set([
+    ...protocols.flatMap((p) => (p.roll.bindings ?? []).map((b) => b.id)),
+    ...(local.bindings ?? []).map((b) => b.id),
+  ]);
+  if (bindingIds.size) {
+    const merged = [];
+    for (const bid of bindingIds) {
+      const own = local.bindings?.find((b) => b.id === bid);
+      if (own) {
+        merged.push(own);
+        continue;
+      }
+      const winners = maximal(protocols.filter((p) => p.roll.bindings?.some((b) => b.id === bid)));
+      if (winners.length === 1) merged.push(winners[0].roll.bindings.find((b) => b.id === bid));
+      else if (winners.length > 1) fail("bindings." + bid, winners);
+    }
+    result.bindings = merged;
+  }
+  return result;
+}

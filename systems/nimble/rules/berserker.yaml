@@ -35,13 +35,13 @@ effect nimble.effect.raging:
     - eventRef: nimble.event.turn
       resourceRef: FuryDice
       amount: 1
-      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 2
+      condition: =$progressionLevel.nimble.hero.berserker >= 2
     - { eventRef: nimble.event.endRage, endRef: nimble.effect.raging }
     - { eventRef: nimble.event.endRage, resourceRef: FuryDice }
     - { eventRef: nimble.event.encounterEnd, emitRef: nimble.event.endRage }
     - { eventRef: nimble.event.safeRest, emitRef: nimble.event.endRage }
     - eventRef: nimble.event.zeroHP
-      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker < 18
+      condition: =$progressionLevel.nimble.hero.berserker < 18
       emitRef: nimble.event.endRage
 
 value nimble.hero.berserker.furyDice.current:
@@ -136,7 +136,7 @@ capability SpendFuryDice:
       stage: reduction
       participation: optional
       useRef: self
-      value: =incomingDamage - use.outputs.damageReduction
+      value: =incomingDamage - $use.outputs.damageReduction
   inputs:
     spend:
       type: selection
@@ -162,13 +162,13 @@ feature nimble.hero.berserker.level1.feature0:
       operation: add
       priority: 10
       value: 1
-      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 4
+      condition: =$progressionLevel.nimble.hero.berserker >= 4
     - targetValueRef: nimble.actions.dying
       phase: add
       operation: add
       priority: 10
       value: 1
-      condition: =rolemodel.context.progressionLevel.nimble.hero.berserker >= 4
+      condition: =$progressionLevel.nimble.hero.berserker >= 4
     - attached: true
       protocolRef: nimble.protocol.attack
       property: damage

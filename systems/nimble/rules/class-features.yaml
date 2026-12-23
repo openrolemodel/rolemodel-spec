@@ -16,8 +16,8 @@ feature nimble.hero.stormshifter.level8.feature2:
       name: Stormborn
       stage: resistance
       participation: automatic
-      when: '=item.type == "Lightning"'
-      value: =floor(rolemodel.context.operation.value / 2)
+      when: '=$item.type == "Lightning"'
+      value: =floor($operation.value / 2)
 
 capability nimble.hero.hunter.level1.feature0.use:
   name: Hunter's Mark
@@ -41,7 +41,7 @@ feature nimble.hero.hunter.level1.feature0:
       participation: optional
       group: nimble.huntersMark
       description: Only against your marked quarry.
-      bonus: =rolemodel.context.characterLevel
+      bonus: =$characterLevel
 
 capability nimble.hero.oathsworn.level1.feature0.use:
   name: Radiant Judgment
@@ -88,8 +88,8 @@ feature nimble.hero.thecheat.level1.feature0:
       stage: afterOutcome
       protocolRef: nimble.protocol.attack
       costs:
-        rolemodel.context.owner.nimble.hero.thecheat.level1.feature0.uses.current: 1
-      condition: '=rolemodel.context.roll.outcome == "critical" && rolemodel.context.owner.nimble.hero.thecheat.level1.feature0.uses.current > 0'
+        $owner.nimble.hero.thecheat.level1.feature0.uses.current: 1
+      condition: '=$roll.outcome == "critical" && $owner.nimble.hero.thecheat.level1.feature0.uses.current > 0'
       extraDice:
         kind: literal
         value: { kind: dice, count: 1, faces: 6, label: Sneak Attack }
@@ -128,7 +128,7 @@ feature nimble.hero.thecheat.level1.feature1:
       stage: afterRoll
       protocolRef: nimble.protocol.meleeAttack
       costs:
-        rolemodel.context.owner.nimble.hero.thecheat.level1.feature1.uses.current: 1
-      condition: =rolemodel.context.roll.primary.result > 1
+        $owner.nimble.hero.thecheat.level1.feature1.uses.current: 1
+      condition: =$roll.primary.result > 1
       dieOperations:
         - { operation: set, target: primary, input: true, clamp: true }

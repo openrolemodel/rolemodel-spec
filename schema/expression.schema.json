@@ -87,7 +87,7 @@
         "operator": {
           "enum": [
             "add", "subtract", "multiply", "divide",
-            "min", "max", "sum", "count", "floor", "ceil",
+            "min", "max", "sum", "count", "floor", "ceil", "abs",
             "equal", "notEqual", "lessThan", "lessThanOrEqual",
             "greaterThan", "greaterThanOrEqual", "and", "or", "not",
             "contains", "list", "addDiceModifier"

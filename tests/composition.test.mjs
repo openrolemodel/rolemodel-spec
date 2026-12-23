@@ -204,27 +204,30 @@ function operationFixture() {
   define("spell.cast", "protocol");
   define("spell.power", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
   define("spell.success", "event");
-  define("spell.focus", "selection", { selection: { where: { kept: true }, count: 1 } });
-  const rule = define("spell.grade", "rollRule", {
-    bindings: [{ id: "focus", selectionRef: "spell.focus" }],
-    outcomes: [
-      {
-        id: "bright",
-        name: "Bright",
-        when: {
-          kind: "operator",
-          operator: "greaterThan",
-          args: [reference("rolemodel.context.roll.focus.result"), literal(3)],
+  define("spell.grade", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      bindings: [{ id: "focus", name: "Focus", where: { kept: true }, count: 1 }],
+      outcomes: [
+        {
+          id: "bright",
+          name: "Bright",
+          when: {
+            kind: "operator",
+            operator: "greaterThan",
+            args: [reference("rolemodel.context.roll.focus.result"), literal(3)],
+          },
+          emits: ["spell.success"],
         },
-        emits: ["spell.success"],
-      },
-      { id: "dim", name: "Dim" },
-    ],
+        { id: "dim", name: "Dim" },
+      ],
+    },
   });
+  const rule = defs["spell.grade"];
   const action = defs["dusk.flare"];
-  action.conformsTo = ["spell.cast"];
+  action.conformsTo = ["spell.cast", "spell.grade"];
   action.propertyRefs = { power: "spell.power" };
-  action.capability.roll = { property: "power", label: "Cast", ruleRef: rule.id };
+  action.capability.roll = { property: "power", label: "Cast" };
   const row = { protocolRef: "spell.cast", participation: "optional" };
   owner.contributions = [
     {
@@ -314,7 +317,7 @@ test("Required choices block rolling, optional choices never default, malformed 
       .advance().total,
     2,
   );
-  rule.outcomes.reverse();
+  rule.roll.outcomes.reverse();
   assert.throws(start, /unconditional|roll.default/);
 });
 
@@ -545,11 +548,13 @@ test("Operation contributions support actionRef, owner-subject useRef dice selec
     ],
   });
   define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
-  define("spell.sparkRule", "rollRule", {
-    outcomes: [{ id: "hit", name: "Hit" }],
+  define("spell.sparkRule", "protocol", {
+    appliesTo: "capability",
+    roll: { outcomes: [{ id: "hit", name: "Hit" }] },
   });
+  defs["dusk.spark"].conformsTo = ["spell.sparkRule"];
   defs["dusk.spark"].propertyRefs = { dmg: "spell.dmg" };
-  defs["dusk.spark"].capability.roll = { property: "dmg", label: "Spark", ruleRef: "spell.sparkRule" };
+  defs["dusk.spark"].capability.roll = { property: "dmg", label: "Spark" };
   owner.mechanics.push(
     { kind: "grant", definitionRef: "spell.fury" },
     { kind: "grant", definitionRef: "spell.spendFury" },
@@ -802,7 +807,10 @@ test("Semantic validation rejects invalid unified contribution contracts", () =>
 test("Roll stage affordability includes useRef costs and skips prepareFields when unavailable", () => {
   const { doc, defs, owner, define } = setup();
   define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
-  define("spell.rollRule", "rollRule", { outcomes: [{ id: "hit", name: "Hit" }] });
+  define("spell.rollRule", "protocol", {
+    appliesTo: "capability",
+    roll: { outcomes: [{ id: "hit", name: "Hit" }] },
+  });
   define("spell.paySlot", "capability", {
     capability: { activation: "dusk.invoke", costs: { "dusk.slots": literal(1) } },
   });
@@ -823,9 +831,10 @@ test("Roll stage affordability includes useRef costs and skips prepareFields whe
       },
     },
   });
+  defs["dusk.flare"].conformsTo = ["spell.rollRule"];
   defs["dusk.flare"].propertyRefs = { dmg: "spell.dmg" };
   defs["dusk.flare"].capability.costs = { "dusk.slots": literal(1) };
-  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare", ruleRef: "spell.rollRule" };
+  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare" };
   owner.contributions = [
     {
       id: "pay",
@@ -1012,9 +1021,13 @@ test("Set resources support gains, costs, events, watched transitions, resource 
     },
   });
   define("spell.dmg", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
-  define("spell.rollRule", "rollRule", { outcomes: [{ id: "hit", name: "Hit" }] });
+  define("spell.rollRule", "protocol", {
+    appliesTo: "capability",
+    roll: { outcomes: [{ id: "hit", name: "Hit" }] },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.rollRule"];
   defs["dusk.flare"].propertyRefs = { dmg: "spell.dmg" };
-  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare", ruleRef: "spell.rollRule" };
+  defs["dusk.flare"].capability.roll = { property: "dmg", label: "Flare" };
   owner.contributions = [
     {
       id: "withUse",
@@ -1182,5 +1195,452 @@ test("Semantic validation rejects invalid set resource definitions, states and r
         },
       });
     }).includes("action.amount"),
+  );
+});
+
+test("Roll protocols inherit config, merge bindings by id, emit onOutcome events and detect conflicts", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.boom", "event");
+  define("spell.baseRoll", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      groups: ["base"],
+      adjustmentInput: { negative: "Penalty", neutral: "Flat", positive: "Bonus" },
+      steps: [
+        {
+          operation: "addDice",
+          group: "base",
+          count: {
+            kind: "operator",
+            operator: "max",
+            args: [literal(0), reference("rolemodel.context.roll.adjustment")],
+          },
+        },
+        {
+          operation: "drop",
+          group: "base",
+          orderBy: "result",
+          count: {
+            kind: "operator",
+            operator: "max",
+            args: [literal(0), reference("rolemodel.context.roll.adjustment")],
+          },
+        },
+      ],
+      bindings: [
+        { id: "primary", name: "Primary", where: { group: "base", kept: true }, orderBy: "position", count: 1 },
+        { id: "keep", name: "Keep", where: { group: "base", kept: true }, orderBy: "position", count: 1 },
+      ],
+    },
+  });
+  define("spell.checkRoll", "protocol", {
+    conformsTo: ["spell.baseRoll"],
+    roll: {
+      bindings: [
+        { id: "primary", name: "High", where: { group: "base", kept: true }, orderBy: "result", descending: true, count: 1 },
+      ],
+      outcomes: [
+        {
+          id: "win",
+          name: "Win",
+          when: {
+            kind: "operator",
+            operator: "greaterThanOrEqual",
+            args: [reference("rolemodel.context.roll.primary.result"), literal(4)],
+          },
+        },
+        { id: "lose", name: "Lose" },
+      ],
+    },
+  });
+  define("spell.altRoll", "protocol", {
+    appliesTo: "capability",
+    roll: { outcomes: [{ id: "other", name: "Other" }] },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.checkRoll"];
+  defs["dusk.flare"].propertyRefs = { die: "spell.die" };
+  defs["dusk.flare"].capability.roll = {
+    property: "die",
+    label: "Cast",
+    onOutcome: { win: { emits: ["spell.boom"] } },
+  };
+  const op = startOperation(doc, resolve(validate(doc)), "dusk.flare", { situational: 1 });
+  const done = op
+    .advance({}, { request: () => [2, 5] })
+    .advance()
+    .advance();
+  assert.equal(done.outcome.id, "win");
+  assert.equal(done.parts[0].dice[1].selections.find((s) => s.id === "primary").name, "High");
+  assert.equal(done.parts[0].dice[1].selections.find((s) => s.id === "keep").name, "Keep");
+  assert.deepEqual(done.preview().propose().events, ["spell.boom"]);
+
+  // Sibling conflict fails semantic validation until resolved inline on capability.roll.
+  defs["dusk.flare"].conformsTo = ["spell.checkRoll", "spell.altRoll"];
+  assert(semanticValidate(doc).errors.map((e) => e.code).includes("roll.conflict"));
+  defs["dusk.flare"].capability.roll.outcomes = [{ id: "win", name: "Win" }];
+  assert.deepEqual(semanticValidate(doc).errors, []);
+});
+
+test("Contribution check supports protocolRef, outcomes, onOutcome, and inline roll steps", () => {
+  const { doc, defs, owner, define } = setup();
+  define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.fail", "event");
+  define("spell.adv", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      groups: ["base"],
+      steps: [
+        { operation: "addDice", group: "base", count: reference("rolemodel.context.roll.adjustment") },
+        { operation: "drop", group: "base", orderBy: "result", count: reference("rolemodel.context.roll.adjustment") },
+      ],
+      bindings: [{ id: "pair", name: "Pair", where: { kept: true }, count: 2 }],
+    },
+  });
+  define("spell.rollProto", "protocol", {
+    appliesTo: "capability",
+    roll: { outcomes: [{ id: "hit", name: "Hit" }] },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.rollProto"];
+  defs["dusk.flare"].propertyRefs = { die: "spell.die" };
+  defs["dusk.flare"].capability.roll = { property: "die", label: "Cast" };
+  owner.contributions = [
+    {
+      id: "protoCheck",
+      actionRef: "dusk.flare",
+      stage: "beforeRoll",
+      participation: "automatic",
+      check: {
+        dice: literal({ kind: "dice", count: 1, faces: 20 }),
+        adjustment: literal(1),
+        protocolRef: "spell.adv",
+      },
+    },
+  ];
+  // Steps-only check referencing a protocol with a multi-die binding does not fail on unused bindings.
+  let op = startOperation(doc, resolve(validate(doc)), "dusk.flare");
+  assert.equal(op.preview().firstGroup.size, 2);
+  const doneSteps = op.advance({}, { request: (q) => (q.faces === 20 ? [4, 9] : [3]) }).advance();
+  assert.equal(doneSteps.preview().entries[0].test.total, 9);
+
+  // Protocol-backed check with outcomes, dynamic properties, and onOutcome emits only on matching outcome.
+  define("spell.saveCheck", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      groups: ["base"],
+      steps: [
+        { operation: "addDice", group: "base", count: reference("rolemodel.context.roll.adjustment") },
+        { operation: "drop", group: "base", orderBy: "result", count: reference("rolemodel.context.roll.adjustment") },
+      ],
+      bindings: [{ id: "primary", name: "Primary", where: { kept: true }, orderBy: "position", count: 1 }],
+      outcomes: [
+        {
+          id: "pass",
+          name: "Pass",
+          when: {
+            kind: "operator",
+            operator: "greaterThanOrEqual",
+            args: [reference("rolemodel.context.roll.total"), reference("rolemodel.context.property.dc")],
+          },
+        },
+        { id: "fail", name: "Fail" },
+      ],
+    },
+  });
+  owner.contributions[0].check = {
+    dice: literal({ kind: "dice", count: 1, faces: 20 }),
+    modifier: literal(2),
+    adjustment: literal(1),
+    properties: { dc: literal(12) },
+    protocolRef: "spell.saveCheck",
+    onOutcome: { fail: { emits: ["spell.fail"] } },
+  };
+  const failed = startOperation(doc, resolve(validate(doc)), "dusk.flare")
+    .advance({}, { request: (q) => (q.faces === 20 ? [4, 9] : [3]) })
+    .advance();
+  assert.equal(failed.preview().entries[0].test.outcome.id, "fail");
+  assert(failed.preview().base.events.includes("spell.fail"));
+  const passed = startOperation(doc, resolve(validate(doc)), "dusk.flare")
+    .advance({}, { request: (q) => (q.faces === 20 ? [4, 12] : [3]) })
+    .advance();
+  assert.equal(passed.preview().entries[0].test.outcome.id, "pass");
+  assert(!passed.preview().base.events.includes("spell.fail"));
+
+  // Inline groups and steps without protocolRef.
+  owner.contributions[0].check = {
+    dice: literal({ kind: "dice", count: 1, faces: 20 }),
+    groups: ["base"],
+    steps: [
+      { operation: "addDice", group: "base", count: literal(2) },
+      { operation: "drop", group: "base", orderBy: "result", count: literal(2) },
+    ],
+  };
+  op = startOperation(doc, resolve(validate(doc)), "dusk.flare");
+  assert.equal(op.preview().firstGroup.size, 3);
+});
+
+test("Roll protocols inherit property, adjustmentProperty, additive onOutcome, and step.count reads values", () => {
+  const { doc, defs, define } = setup();
+  define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  define("spell.adj", "value", { valueType: "integer", default: 0 });
+  define("spell.bonusDice", "value", { valueType: "integer", default: 2 });
+  define("spell.evA", "event");
+  define("spell.evB", "event");
+  define("spell.evC", "event");
+  define("spell.base", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      property: "die",
+      adjustmentProperty: "adj",
+      groups: ["base"],
+      steps: [{ operation: "addDice", group: "base", count: reference("spell.bonusDice") }],
+      outcomes: [{ id: "hit", name: "Hit" }],
+      onOutcome: { hit: { emits: ["spell.evA"] } },
+    },
+  });
+  define("spell.mixin", "protocol", {
+    appliesTo: "capability",
+    roll: {
+      onOutcome: { hit: { emits: ["spell.evB"] } },
+    },
+  });
+  defs["dusk.flare"].conformsTo = ["spell.base", "spell.mixin"];
+  defs["dusk.flare"].propertyRefs = { die: "spell.die", adj: "spell.adj" };
+  defs["dusk.flare"].capability.roll = { onOutcome: { hit: { emits: ["spell.evC"] } } };
+  assert.deepEqual(semanticValidate(doc).errors, []);
+  const op = startOperation(doc, resolve(validate(doc)), "dusk.flare");
+  assert.equal(op.preview().mainGroup.size, 3);
+  const done = op.advance({}, () => 0).advance();
+  assert.deepEqual(done.preview().base.events, ["spell.evA", "spell.evB", "spell.evC"]);
+
+  // Sibling conflict on roll.property reports only roll.conflict, not a cascading capability.roll.
+  define("spell.alt", "protocol", {
+    appliesTo: "capability",
+    roll: { property: "other" },
+  });
+  defs["dusk.flare"].conformsTo.push("spell.alt");
+  const conflictCodes = semanticValidate(doc).errors.map((e) => e.code);
+  assert(conflictCodes.includes("roll.conflict"));
+  assert(!conflictCodes.includes("capability.roll"));
+});
+
+test("Semantic validation reports invalid roll protocol, bindings, targets, and onOutcome contracts", () => {
+  function codes(mutate) {
+    const { doc, define, defs, owner } = setup();
+    define("spell.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+    define("spell.watchEv", "event", {
+      watch: { resourceRef: "dusk.slots", change: "empty" },
+    });
+    define("spell.rp", "protocol", {
+      appliesTo: "capability",
+      roll: {
+        groups: ["base"],
+        bindings: [
+          { id: "primary", name: "Primary", where: { kept: true }, count: 1 },
+          { id: "pair", name: "Pair", where: { kept: true }, count: 2 },
+        ],
+        outcomes: [{ id: "hit", name: "Hit" }],
+      },
+    });
+    defs["dusk.flare"].conformsTo = ["spell.rp"];
+    defs["dusk.flare"].propertyRefs = { die: "spell.die" };
+    defs["dusk.flare"].capability.roll = { property: "die", label: "Cast" };
+    mutate({ doc, define, defs, owner });
+    return semanticValidate(doc).errors.map((e) => e.code);
+  }
+  assert(
+    codes(({ define }) => {
+      define("spell.badDef", "feature", { roll: { outcomes: [{ id: "a", name: "A" }] } });
+    }).includes("roll.definition"),
+  );
+  assert(
+    codes(({ define }) => {
+      define("spell.badKind", "protocol", {
+        appliesTo: "feature",
+        roll: { outcomes: [{ id: "a", name: "A" }] },
+      });
+    }).includes("roll.kind"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["dusk.flare"].capability.roll.onOutcome = { missing: { emits: [] } };
+    }).includes("roll.outcome"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.onOutcome = { missing: { emits: [] } };
+    }).includes("roll.outcome"),
+  );
+  assert(
+    codes(({ defs, define }) => {
+      define("spell.badMixin", "protocol", {
+        appliesTo: "capability",
+        roll: { onOutcome: { missing: { emits: [] } } },
+      });
+      defs["dusk.flare"].conformsTo.push("spell.badMixin");
+    }).includes("roll.outcome"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "chk",
+          actionRef: "dusk.flare",
+          stage: "beforeRoll",
+          participation: "automatic",
+          check: {
+            dice: literal({ kind: "dice", count: 1, faces: 20 }),
+            protocolRef: "spell.rp",
+            onOutcome: { missing: { emits: [] } },
+          },
+        },
+      ];
+    }).includes("roll.outcome"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.adjustmentInput = { negative: "N", neutral: "Z", positive: "P" };
+    }).includes("roll.input"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.groups = ["base"];
+      defs["spell.rp"].roll.steps = [{ operation: "addDice", group: "other", count: literal(1) }];
+    }).includes("roll.group"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.steps = [
+        { operation: "addDice", group: "base", count: reference("rolemodel.context.roll.primary.result") },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: reference("rolemodel.context.roll.primry.result") },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: reference("rolemodel.context.roll.pair.result") },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: reference("rolemodel.context.roll.outcome") },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c",
+          actionRef: "dusk.flare",
+          stage: "afterRoll",
+          participation: "optional",
+          condition: reference("rolemodel.context.roll.outcome"),
+          bonus: literal(1),
+        },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c",
+          actionRef: "dusk.flare",
+          stage: "beforeRoll",
+          participation: "optional",
+          condition: reference("rolemodel.context.roll.primary.result"),
+          bonus: literal(1),
+        },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c",
+          actionRef: "dusk.flare",
+          stage: "afterOutcome",
+          participation: "optional",
+          bonus: reference("rolemodel.context.roll.primry.result"),
+        },
+      ];
+    }).includes("roll.binding"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c",
+          actionRef: "dusk.flare",
+          stage: "afterRoll",
+          participation: "optional",
+          dieOperations: [{ operation: "reroll", target: "missing" }],
+        },
+      ];
+    }).includes("roll.target"),
+  );
+  assert(
+    codes(({ owner }) => {
+      owner.contributions = [
+        {
+          id: "c",
+          protocolRef: "spell.rp",
+          stage: "afterRoll",
+          participation: "optional",
+          dieOperations: [{ operation: "reroll", target: "missing" }],
+        },
+      ];
+    }).includes("roll.target"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: literal(true), draw: { target: "missing" } },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.target"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: literal(true), draw: { target: "pair" } },
+        { id: "hit", name: "Hit" },
+      ];
+    }).includes("roll.target"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["spell.rp"].roll.outcomes = [
+        { id: "crit", name: "Crit", when: literal(true), draw: { target: "primary" } },
+        { id: "hit", name: "Hit" },
+      ];
+      defs["dusk.flare"].capability.roll.bindings = [
+        { id: "primary", name: "Primary", where: { kept: true }, count: 2 },
+      ];
+    }).includes("roll.target"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["dusk.flare"].capability.roll = {};
+    }).includes("capability.roll"),
+  );
+  assert(
+    codes(({ defs }) => {
+      defs["dusk.flare"].capability.roll.onOutcome = { hit: { emits: ["spell.watchEv"] } };
+    }).includes("event.automatic"),
   );
 });

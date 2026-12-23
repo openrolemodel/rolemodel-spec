@@ -88,9 +88,17 @@ uses the containing scope for its own ID and table key. Its aliases apply
 to its contents and nested declarations. A nearer definition shadows the
 same name in an outer definition or the document. In operation changes
 and outputs, input names and selection `.results` take priority in formulas.
-In contribution formulas `use.outputs.<name>` refers to a declared operation
-output and `item.<field>` refers to the current component item (unless
-shadowed by a known ID or alias).
+Implicit runtime context uses a `$` prefix in formulas and context-keyed
+maps, compiling 1:1 to `rolemodel.context.*`: `$roll.<field>`,
+`$property.<name>`, `$use.outputs.<name>`, `$item.<field>`,
+`$operation.<field>`, `$input.<id>`, `$characterLevel`, `$attached`, and
+alias-aware reference roots `$owner.<id>`, `$linked.<id>`,
+`$progressionLevel.<id>`, `$before.<id>` and `$after.<id>`. In operation
+changes and outputs, declared input names and selection `.results` stay bare,
+and `$total` refers to `rolemodel.context.operation.total`. In contribution
+`value` and `when`, a contribution's own declared `input.id` stays bare and
+refers to `rolemodel.context.operation.selection`. Explicit aliases take
+precedence over `$` compaction on export.
 
 Readers MUST expand aliases in identifier fields, identifier-keyed maps,
 capability activation references and expression references before validating
@@ -459,7 +467,7 @@ declaration. Core kinds are:
 - `progression`
 - `choice`
 - `feature`
-- `capability`, `rollRule`, `rollPlan`, `selection`
+- `capability`
 
 System concepts such as class, subclass, ancestry, feat, or playbook are
 represented by these core kinds, protocols, properties, categories and tags.
@@ -591,7 +599,7 @@ structure. The expanded model uses these tagged objects:
 - `lookup` selects an expression by the string form of its input.
 
 Core operators are arithmetic, minimum, maximum, sum, count, floor, ceiling,
-comparison, boolean logic, and collection membership. Their spellings are
+absolute value (`abs`), comparison, boolean logic, and collection membership. Their spellings are
 enumerated in `schema/expression.schema.json`. `addDiceModifier` takes dice and
 an integer and returns the same dice with that amount added to the modifier.
 `list` builds an ordered list from one or more scalar arguments. For example,
@@ -855,23 +863,44 @@ carries the pre-use dice and adjustment. An adjustment is an input to
 the declared roll plan. Its sign has no intrinsic meaning. The host may
 preview without spending. Only commit after the player confirms.
 
-### Selection and roll plans
+### Roll protocols
 
-A `selection` definition supplies a `selection` object. Filter a collection
-by exact field matches in `where`, optionally sort by `orderBy` (ascending
-unless `descending`), then take `count` items. Preserve input order for ties.
-Selection preserves item identity. A roll rule's `bindings` assign local
-names to reusable selectors via `id` and `selectionRef`. A binding with
-insufficient matches cannot resolve. Use the definition name as the label.
+A `protocol` that allows capabilities MAY supply a `roll` object carrying
+reusable roll configuration: `property`, `adjustmentProperty`, `groups`,
+`steps`, `adjustmentInput`, `bindings`, `outcomes` and `onOutcome`. A
+capability's `roll` object inherits that configuration from all protocols it
+conforms to (including via `confer`), and MAY override any field inline.
+`capability.roll.label` is optional and defaults to the capability's `name`.
+Authors MAY write `roll: true` in YAML as shorthand for `roll: {}` when all
+fields are inherited.
 
-A rule or check can assign distinct `groups` by component index and
-reference a reusable `rollPlan` via `planRef`. Its `steps` name a group
-and a count expression using `rolemodel.context.roll.adjustment`.
-A roll rule with a plan may declare `adjustmentInput` with `negative`,
-`neutral` and `positive` display labels. This enables a signed integer
-offset for this invocation. Add it to the published adjustment and
-selected contributions before planning the roll. Resetting the offset
-preserves other contributions. Prerequisite checks use their own inputs.
+Resolution follows the protocol hierarchy:
+
+- For `property`, `adjustmentProperty`, `groups`, `steps`, `adjustmentInput`
+  and `outcomes`, a local value wins; otherwise a single maximal
+  (most-derived) protocol supplying that field wins. Unrelated sibling
+  protocols supplying the same field emit `roll.conflict`. A capability roll
+  requires a resolved `property` (`capability.roll`).
+- `bindings` merge by `id` across inherited protocols and local overrides
+  (conflicting sibling bindings for the same `id` emit `roll.conflict`).
+- `onOutcome` merges additively across conforming protocols and local
+  overrides, deduplicating emitted events.
+- Each binding carries `id`, optional `name` (defaults to `id`), optional
+  `where`, `orderBy`, `descending` and required `count`. Selectors filter
+  by exact matches in `where`, optionally sort by `orderBy` (preserving
+  input order for ties), and take `count` items. A binding with
+  insufficient matches cannot resolve.
+- `steps` name a `group` and a `count` expression that may read
+  `rolemodel.context.roll.adjustment` as well as character values and bound
+  capability properties. `adjustmentInput` supplies `negative`, `neutral`
+  and `positive` display labels and enables a signed integer offset for this
+  invocation (requiring `steps`; `roll.input`).
+- A roll config on a non-protocol emits `roll.definition`; a roll protocol
+  whose `appliesTo` excludes `capability` emits `roll.kind`.
+- Semantic validation checks `rolemodel.context.roll.*` references
+  (`roll.binding`), outcome `draw.target` (must match a single-die binding)
+  and `dieOperations[].target` (`roll.target`), and `onOutcome` keys
+  (`roll.outcome`).
 
 Sum all `addDice` counts into the size of the corresponding batch. Then
 apply `drop` steps in order to kept dice, using the same stable ordering.
@@ -884,6 +913,13 @@ result and kept flag. Manual faces follow physical order. Digital rolls
 draw independently into ordered slots. Never sort by value to assign
 positions. Bind selections after dropping dice. The reference host
 requests one confirmation per group, including follow-up groups.
+
+A prerequisite `check` on a contribution uses the same roll-protocol contract:
+it supplies a `dice` expression, optional `modifier`, `adjustment` and
+`properties` expressions, plus an optional `protocolRef` and/or inline
+`groups`, `steps`, `bindings`, `outcomes` and `onOutcome`. Any outcome
+`emits` (including from `onOutcome`) dispatch to the root (or actor when
+unowned).
 
 ### Roll operations and contributions
 
@@ -944,10 +980,14 @@ from its owner’s pool.
 }
 ```
 
-A roll may reference a `rollRule` via `ruleRef`. Its ordered `outcomes`
-have unique local IDs and display names. The first true `when` wins. The
-last entry is the sole unconditional fallback. Evaluate once after die
-operations. `zero` forces the total to zero. `note` supplies display text.
+Ordered `outcomes` (inherited from a roll protocol or declared inline on
+`capability.roll`) have unique local IDs and display names. The first true
+`when` wins. The last entry is the sole unconditional fallback. Evaluate
+once after die operations. A capability MAY also declare
+`onOutcome: { <outcomeId>: { emits: [...] } }` to emit capability-specific
+events for a shared protocol's outcome (`roll.outcome` rejects unknown
+outcome IDs; `event.automatic` rejects watched events). `zero` forces the
+total to zero. `note` supplies display text.
 A `draw` names a single selected die via `target`. Roll its size again,
 adding the new group to the total. The optional `count` defaults to one.
 Repeat while `repeatWhile` evaluates to true, with `draw.result` set to the
@@ -1104,7 +1144,7 @@ Collect the invoked action's inputs under its own names. Execute its
 costs and changes once, evaluate its outputs, and expose them in effect
 formulas (`value`, `when`, `bonus`, `adjustment`, `extraDice`, and
 `dieOperations[].value` — not in `condition`, `check`, or `costs`) as
-`rolemodel.context.use.outputs.<name>` (shorthand `use.outputs.<name>`).
+`rolemodel.context.use.outputs.<name>` (shorthand `$use.outputs.<name>`).
 Project all changes and events in the parent proposal. Applying commits the
 entire proposal. Cancelling discards it. The reference implementation
 supports local actions without nested stages, forbids `actionRef` matching
@@ -1115,7 +1155,7 @@ Expressions can read `rolemodel.context.operation.<inputId>`. Reserved
 names are `value` (amount being updated), `selection` (the contribution's
 input) and `total` (sum after component stages, then updated total).
 Component contributions can read `rolemodel.context.item.<field>`
-(shorthand `item.<field>`).
+(shorthand `$item.<field>`).
 
 Semantic validation reports `contribution.group`, `contribution.use`,
 `contribution.nested`, `contribution.inputs`, `contribution.output`,

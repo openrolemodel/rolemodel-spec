@@ -38,25 +38,26 @@ value nimble.monster.save:
   default: { kind: dice, count: 1, faces: 20 }
   presentation: { hidden: true }
 
-rollRule nimble.roll.monsterSave:
+protocol nimble.protocol.monsterSave:
   name: Monster save
-  planRef: nimble.plan.advantage
-  groups: [base]
-  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
-  outcomes:
-    - { id: save, name: Save result }
+  conformsTo: [nimble.protocol.advantageRoll]
+  roll:
+    property: save
+    outcomes:
+      - { id: save, name: Save result }
 
 capability nimble.monster.retryMove:
   name: Retry save instead of moving
+  conformsTo: [nimble.protocol.monsterSave]
   costs: { nimble.monster.movement.current: 1 }
   propertyRefs: { save: nimble.monster.save }
-  roll: { property: save, label: Retry save, ruleRef: nimble.roll.monsterSave }
+  roll: { label: Retry save }
 
 capability nimble.monster.retryAttack:
   name: Retry save instead of attacking
-  conformsTo: [nimble.protocol.spendsMonsterAttack]
+  conformsTo: [nimble.protocol.spendsMonsterAttack, nimble.protocol.monsterSave]
   propertyRefs: { save: nimble.monster.save }
-  roll: { property: save, label: Retry save, ruleRef: nimble.roll.monsterSave }
+  roll: { label: Retry save }
 
 value nimble.monster.movement.current:
   name: Movement

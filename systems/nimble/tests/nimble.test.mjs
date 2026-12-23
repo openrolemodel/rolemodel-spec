@@ -967,6 +967,26 @@ test("A Dying weapon attack rolls a separate STR save, Enduring Rage removes tha
   assert.deepEqual(calls, [20, 10]);
   assert.equal(result.total, 9);
   assert.equal(resolve(applyProposal(doc, actor, result.preview().propose())).values[woundsKey], 1);
+
+  // Natural 1 fails even with high STR; natural 20 passes even with low STR.
+  const strongDoc = structuredClone(doc);
+  strongDoc.character.baseValues["nimble.stat.STR"] = 100;
+  const strongRes = startOperation(strongDoc, resolve(strongDoc, { subject: actor.subject }), id)
+    .advance({}, { request: (q) => (q.faces === 20 ? [1, 1] : [5]) })
+    .advance()
+    .advance();
+  assert.equal(strongRes.preview().entries.find((e) => e.check).test.outcome.id, "failure");
+  assert(strongRes.preview().base.owner.events.includes("nimble.event.failedDyingSave"));
+
+  const weakDoc = structuredClone(doc);
+  weakDoc.character.baseValues["nimble.stat.STR"] = -100;
+  const weakRes = startOperation(weakDoc, resolve(weakDoc, { subject: actor.subject }), id)
+    .advance({}, { request: (q) => (q.faces === 20 ? [20, 20] : [5]) })
+    .advance()
+    .advance();
+  assert.equal(weakRes.preview().entries.find((e) => e.check).test.outcome.id, "success");
+  assert(!weakRes.preview().base.owner?.events?.includes("nimble.event.failedDyingSave"));
+
   for (let n = 2; n <= 4; n++) add(doc, n, "Berserker", 5, "Might", "Mountainheart");
   doc.character.build.advancement.attainedLevel = 4;
   const next = resolve(doc);
@@ -1253,7 +1273,7 @@ capability SpendFuryDice:
       stage: reduction
       participation: optional
       useRef: self
-      value: =incomingDamage - use.outputs.damageReduction
+      value: =incomingDamage - $use.outputs.damageReduction
 
   inputs:
     spend:
@@ -1500,7 +1520,13 @@ test("Portable YAML preserves the whole ruleset and a character with a stored Fu
     const yaml = stringifyRolemodel(original, "yaml");
     assert.deepEqual(parseRolemodel(yaml, "yaml"), original);
     assert(yaml.includes("useRef: self"));
-    assert(yaml.includes("=incomingDamage - use.outputs.damageReduction"));
+    assert(yaml.includes("=incomingDamage - $use.outputs.damageReduction"));
+    assert(yaml.includes("=abs($roll.adjustment)"));
+    assert(yaml.includes("=$roll.primary.result == 1"));
+    assert(yaml.includes("=$property.onHit - $roll.primary.result"));
+    assert(yaml.includes("=$owner.STR"));
+    assert(yaml.includes("$owner.nimble.actions.current: =$property.actionCost"));
+    assert(yaml.includes("=$operation.value - amount"));
   }
 });
 

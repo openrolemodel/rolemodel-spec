@@ -207,9 +207,17 @@ capability nimble.action.grapple:
 protocol nimble.protocol.skillCheck:
   name: Skill check
   appliesTo: capability
+  conformsTo: [nimble.protocol.advantageRoll]
   properties:
     dc: { type: value, valueType: integer }
     check: { type: value, valueType: list }
+  roll:
+    property: check
+    outcomes:
+      - id: success
+        name: Success
+        when: =$roll.primary.result != 1 && ($roll.primary.result == 20 || $roll.total >= $property.dc)
+      - { id: failure, name: Failure }
 
 event nimble.event.hide:
   name: Become hidden
@@ -249,21 +257,6 @@ effect nimble.effect.hidden:
     - { eventRef: nimble.event.encounterEnd, endRef: nimble.effect.hidden }
     - { eventRef: nimble.event.safeRest, endRef: nimble.effect.hidden }
 
-rollRule nimble.roll.hide:
-  name: Hide check
-  planRef: nimble.plan.advantage
-  groups: [base]
-  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
-  bindings:
-    - { id: primary, selectionRef: nimble.selection.primary }
-  outcomes:
-    - { id: failure, name: Failure, when: =rolemodel.context.roll.primary.result == 1 }
-    - id: success
-      name: Success
-      when: =rolemodel.context.roll.primary.result == 20 || rolemodel.context.roll.total >= rolemodel.context.property.dc
-      emits: [nimble.event.hide]
-    - { id: below, name: Failure }
-
 value nimble.hide.dc:
   name: Difficulty
   valueType: integer
@@ -292,27 +285,15 @@ capability nimble.action.hide:
             - kind: literal
               value: { kind: dice, count: 1, faces: 20 }
             - =nimble.skill.Stealth
-  roll: { property: check, label: Hide, ruleRef: nimble.roll.hide }
+  roll:
+    onOutcome:
+      success: { emits: [nimble.event.hide] }
 
 capability nimble.action.hideFull:
   name: Hide in Full Cover
   trigger: With Full Cover, you hide automatically.
   rulesText: Your first attack while hidden has advantage, then reveals you unless it kills the target and no other enemy can see you.
   emits: [nimble.event.hide]
-
-rollRule nimble.roll.assess:
-  name: Assess check
-  planRef: nimble.plan.advantage
-  groups: [base]
-  adjustmentInput: { negative: Disadvantage, neutral: Normal roll, positive: Advantage }
-  bindings:
-    - { id: primary, selectionRef: nimble.selection.primary }
-  outcomes:
-    - { id: failure, name: Failure, when: =rolemodel.context.roll.primary.result == 1 }
-    - id: success
-      name: Success
-      when: =rolemodel.context.roll.primary.result == 20 || rolemodel.context.roll.total >= rolemodel.context.property.dc
-    - { id: below, name: Failure }
 
 value nimble.assess.dc:
   name: Difficulty
@@ -420,4 +401,4 @@ capability nimble.action.assess:
       priority: 1
       condition: =count(nimble.assess.used.current) < count(nimble.assess.skills)
       value: =nimble.assess.used.current
-  roll: { property: check, label: Assess, ruleRef: nimble.roll.assess }
+  roll: true
