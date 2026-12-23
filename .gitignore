@@ -16,3 +16,6 @@ _references/
 
 # Node validation tooling
 node_modules/
+
+# Generated static builds
+dist-spa/

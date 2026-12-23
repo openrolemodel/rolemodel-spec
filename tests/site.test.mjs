@@ -211,3 +211,15 @@ test("buildSite supports site.accent, site.css, and safe Markdown links while bl
     assert.doesNotMatch(indexHtml, /<script>/i);
   });
 });
+
+test("build-spa emits static index.html, style.css, and app.js without server meta tags", async () => {
+  await withTemp(async (temp) => {
+    const outDir = join(temp, "dist-spa");
+    execFileSync(process.execPath, ["scripts/build-spa.mjs", "--out", outDir], { encoding: "utf8" });
+    const html = readFileSync(join(outDir, "index.html"), "utf8");
+    assert.ok(existsSync(join(outDir, "style.css")));
+    assert.ok(existsSync(join(outDir, "app.js")));
+    assert.doesNotMatch(html, /rolemodel-api/);
+    assert.doesNotMatch(html, /rolemodel-preload/);
+  });
+});

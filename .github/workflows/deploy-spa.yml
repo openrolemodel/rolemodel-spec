@@ -1,0 +1,55 @@
+name: Deploy SPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-spa
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:spa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rolemodel-spa
+          path: dist-spa
+      - name: Checkout existing gh-pages branch
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: gh-pages-out
+      - name: Publish dist-spa to gh-pages
+        run: |
+          if [ -d gh-pages-out/.git ]; then
+            git -C gh-pages-out rm -rf --quiet . || true
+          else
+            rm -rf gh-pages-out
+            git worktree add --orphan -b gh-pages gh-pages-out
+          fi
+          cp -R dist-spa/. gh-pages-out/
+          touch gh-pages-out/.nojekyll
+          git -C gh-pages-out config user.name "github-actions[bot]"
+          git -C gh-pages-out config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C gh-pages-out add -A
+          if git -C gh-pages-out diff --cached --quiet; then
+            echo "No changes to publish."
+          else
+            git -C gh-pages-out commit -m "Deploy Rolemodel SPA"
+            git -C gh-pages-out push origin HEAD:gh-pages
+          fi
