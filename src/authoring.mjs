@@ -549,5 +549,5 @@ function applyModule(base, source, options) {
   }
   apply(root);
   Object.assign(root, compiled);
-  return validate(output);
+  return options.validate === false ? output : validate(output);
 }

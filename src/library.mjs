@@ -60,8 +60,10 @@ export function compose(doc, supplement, enable = []) {
       bucket[id] = structuredClone(value);
     }
   }
-  const build = next.character.build;
-  build.typeRefs = [...new Set([...(build.typeRefs ?? []), ...enable])];
+  if (enable.length) {
+    if (!next.character?.build) throw new Error("Cannot enable types on a ruleset document");
+    next.character.build.typeRefs = [...new Set([...(next.character.build.typeRefs ?? []), ...enable])];
+  }
   delete next.resolved;
   return validate(next);
 }

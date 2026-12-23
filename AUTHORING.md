@@ -594,3 +594,66 @@ the module. Pack builders can use `compileSource(source, { definitions, aliases 
 to obtain both `definitions` and `aliases` before all dependencies exist.
 `compileDefinitions` returns only the definition map. Validate the
 assembled document with `validate` from [src/library.mjs](src/library.mjs).
+
+## Packages and imports
+
+A system or homebrew directory can declare a `rolemodel.yaml` manifest to
+compose pure YAML files, prebuilt documents, and local or git-hosted imports
+into a single portable `.rolemodel.json` or `.rolemodel.yaml` output:
+
+```yaml
+module: github.com/alice/nimble-pirates
+rolemodelVersion: "0.2.0"
+document:
+  id: alice.pirates.ruleset
+  kind: ruleset
+  systemRef: org.nimble.system.core.v1
+sources:
+  alice.pirates.book:
+    title: Nimble Pirates Homebrew
+    author: Alice
+    version: 0.1.0
+    license:
+      id: CC-BY-4.0
+      attribution: Nimble Pirates by Alice (CC-BY-4.0).
+imports:
+  - github.com/randomeizer/rolemodel-nimble@v1.0-beta1
+  - ./shared/nautical.yaml
+sourceRef: alice.pirates.book
+files:
+  - rules/*.yaml
+```
+
+Manifest fields: `module`, `rolemodelVersion`, `base` (mutually exclusive with
+`document`), `document`, `character` (only with non-ruleset `document`),
+`sources`, `pins`, `aliases`, `sourceRef`, `activation`, `imports`, `files`
+(paths or `*`/`**` globs in sorted order), and `replace`. The compiler never
+executes build scripts.
+
+Import specifiers:
+- Remote: Go-style `host/owner/repo[/subpath]@<tag-or-sha>`. Branches, `HEAD`,
+  omitted `@ref`, and URL schemes (`https://...`) are rejected.
+- Local: relative (`./...`, `../...`) or absolute paths to package directories,
+  complete `.rolemodel.json`/`.rolemodel.yaml` files, or YAML rule modules.
+
+Fetching, locking, and local overrides:
+- Remote packages are shallow-fetched with `git` into `~/.cache/rolemodel`
+  (override with `ROLEMODEL_CACHE` or `--cache`). Pass `--offline` to forbid
+  network calls.
+- An optional `rolemodel.lock.yaml` beside the root `rolemodel.yaml` pins each
+  remote import's resolved `commit` and SHA-256 `integrity` hash. Run with
+  `--update-lock` to create or refresh it.
+- Only the root package's `replace:` entries apply, with precedence
+  `--replace` > gitignored `rolemodel.local.yaml` > `rolemodel.yaml`.
+  `rolemodel.local.yaml` may also override `base:` for a local checkout.
+- Conflicting module versions across the import graph fail unless resolved with
+  `replace:` at the root.
+
+```sh
+npm run --silent compile -- --format yaml ./my-homebrew > homebrew.rolemodel.yaml
+npm run --silent compile -- --offline --replace github.com/randomeizer/rolemodel-nimble=../rolemodel-nimble ./my-homebrew > out.json
+npm run --silent compile -- --update-lock ./my-homebrew > out.json
+```
+
+In JavaScript (Node only), import `compilePackage(target, options)` from
+[src/packages.mjs](src/packages.mjs).
