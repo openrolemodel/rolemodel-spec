@@ -15,7 +15,7 @@ feature nimble.dying:
       condition: =$owner.nimble.dying.ignoreSave == 0
       check:
         protocolRef: nimble.protocol.skillCheck
-        dice: { kind: literal, value: { kind: dice, count: 1, faces: 20 } }
+        dice: =1d20
         modifier: =$owner.STR
         adjustment: =$owner.nimble.strSave
         properties:

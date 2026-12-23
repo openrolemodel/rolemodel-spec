@@ -159,10 +159,10 @@ type nimble.hero:
     - { eventRef: nimble.event.hide, startRef: nimble.effect.hidden }
     - eventRef: nimble.event.failedDyingSave
       resourceRef: nimble.wounds
-      amount: { kind: literal, value: 1 }
+      amount: 1
     - eventRef: nimble.event.zeroHP
       resourceRef: nimble.wounds
-      amount: { kind: literal, value: 1 }
+      amount: 1
   derive:
     nimble.speed: 6
     nimble.initiative: =nimble.stat.DEX

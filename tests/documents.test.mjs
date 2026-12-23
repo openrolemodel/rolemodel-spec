@@ -92,6 +92,12 @@ test("Formulas can appear inside explicit lookup trees and errors identify the f
       default: { kind: "literal", value: false },
     },
   );
+  const json = stringifyRolemodel(parsed, "json");
+  assert(json.includes('=lookup(dusk.will, \\"=text\\": \\"=literal\\", false)'), json);
+  assert.deepEqual(parseRolemodel(json, "json"), parsed);
+  const yaml = stringifyRolemodel(parsed, "yaml");
+  assert(yaml.includes('=lookup(dusk.will, "=text": "=literal", false)'), yaml);
+  assert.deepEqual(parseRolemodel(yaml, "yaml"), parsed);
   cap.availability = "=max(";
   assert.throws(() => parseRolemodel(JSON.stringify(doc), "json"), /dusk.flare.capability.availability/);
 });

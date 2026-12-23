@@ -497,3 +497,111 @@ capability dusk.testPool:
   assert(exported.includes("count($roll.hits.results) > 0"));
   assert.deepEqual(parseRolemodel(exported, "yaml"), doc);
 });
+
+test("Dice literals and lookup() shorthand parse, format, round-trip, and reject invalid syntax", () => {
+  // Dice literals
+  assert.deepEqual(readFormula("=0d6"), { kind: "literal", value: { kind: "dice", count: 0, faces: 6 } });
+  assert.deepEqual(readFormula("=1d20"), { kind: "literal", value: { kind: "dice", count: 1, faces: 20 } });
+  assert.deepEqual(readFormula('=1d10["Slashing"]'), {
+    kind: "literal",
+    value: { kind: "dice", count: 1, faces: 10, label: "Slashing" },
+  });
+  assert.deepEqual(readFormula('=1d6["Sneak Attack"]'), {
+    kind: "literal",
+    value: { kind: "dice", count: 1, faces: 6, label: "Sneak Attack" },
+  });
+  assert.equal(formatExpression(readFormula("=2d4")), "2d4");
+  assert.equal(formatExpression(readFormula('=1d10["Slashing"]')), '1d10["Slashing"]');
+  // Dice literal with modifier stays undefined so compact() keeps structured object losslessly.
+  assert.equal(formatExpression({ kind: "literal", value: { kind: "dice", count: 1, faces: 6, modifier: 2 } }), undefined);
+  // Bare d20 stays a reference identifier, not a die literal.
+  assert.deepEqual(readFormula("=d20", (name) => "alias." + name), { kind: "reference", valueRef: "alias.d20" });
+  // Nested in list() and addDiceModifier().
+  const nestedDie = readFormula('=list(addDiceModifier(1d20, dusk.will))');
+  assert.equal(formatExpression(nestedDie), "list(addDiceModifier(1d20, dusk.will))");
+  // Invalid dice literals fail with formula.syntax.
+  for (const bad of ["=1d1", "=1d0", "=1d6[Slashing]", '=1d6["Slashing"']) {
+    assert.throws(
+      () => readFormula(bad),
+      (err) => err.issue?.code === "formula.syntax",
+      bad,
+    );
+  }
+
+  // lookup(...) shorthand
+  const noDefault = readFormula('=lookup(mode, "A": 1, "B": 2)');
+  assert.deepEqual(noDefault, {
+    kind: "lookup",
+    input: { kind: "reference", valueRef: "mode" },
+    cases: { A: { kind: "literal", value: 1 }, B: { kind: "literal", value: 2 } },
+  });
+  assert.equal(formatExpression(noDefault), 'lookup(mode, "A": 1, "B": 2)');
+  assert.equal(
+    formatExpression(readFormula('=lookup(mode, "A": 1, "B": 2, 0)')),
+    'lookup(mode, "A": 1, "B": 2, 0)',
+  );
+  // Trailing default starting with a string literal (or expression starting with string literal).
+  const strDefault = readFormula('=lookup(mode, "A": "One", "None")');
+  assert.deepEqual(strDefault.default, { kind: "literal", value: "None" });
+  assert.equal(formatExpression(strDefault), 'lookup(mode, "A": "One", "None")');
+  const exprDefault = readFormula('=lookup(mode, "A": true, "B" == mode)');
+  assert.equal(exprDefault.default.operator, "equal");
+  assert.equal(formatExpression(exprDefault), 'lookup(mode, "A": true, "B" == mode)');
+  // Special keys including __proto__ and "=text".
+  const special = readFormula('=lookup(mode, "=text": 1, "__proto__": 2)');
+  assert(Object.hasOwn(special.cases, "__proto__"));
+  assert.equal(Object.getOwnPropertyDescriptor(special.cases, "__proto__").value.value, 2);
+  assert.equal(special.cases["=text"].value, 1);
+  assert.equal(formatExpression(special), 'lookup(mode, "=text": 1, "__proto__": 2)');
+  // Nested inside +, list(addDiceModifier(...)), and nested lookup(...).
+  const combo = readFormula(
+    '=10 + lookup(mode, "A": lookup(sub, "X": 1, 2), "B": 3)',
+  );
+  assert.equal(formatExpression(combo), '10 + lookup(mode, "A": lookup(sub, "X": 1, 2), "B": 3)');
+  const diceCombo = readFormula('=list(addDiceModifier(1d20, lookup(mode, "A": dusk.will, 0)))');
+  assert.equal(formatExpression(diceCombo), 'list(addDiceModifier(1d20, lookup(mode, "A": dusk.will, 0)))');
+
+  // Invalid lookup(...) syntax fails with formula.syntax.
+  for (const bad of [
+    "=lookup()",
+    "=lookup(x)",
+    "=lookup(x, 0)",
+    '=lookup(x, "A": 1, "A": 2)',
+    '=lookup(x, "A": 1, 0, "B": 2)',
+    "=lookup(x, A: 1)",
+  ]) {
+    assert.throws(
+      () => readFormula(bad),
+      (err) => err.issue?.code === "formula.syntax",
+      bad,
+    );
+  }
+
+  // YAML and JSON round-trip with dice literal, modifier-bearing die, and lookup().
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+value dusk.modDie:
+  valueType: dice
+  default: { kind: dice, count: 1, faces: 6 }
+value dusk.out:
+  valueType: list
+value dusk.pick:
+  valueType: integer
+type dusk.holder:
+  derive:
+    dusk.out: '=list(addDiceModifier(1d10["Slashing"], lookup(dusk.will, "2": 1, 0)))'
+    dusk.pick:
+      kind: literal
+      value: { kind: dice, count: 1, faces: 6, modifier: 2 }
+`;
+  const doc = compileModule(mage, yaml.replace("value dusk.pick:\n  valueType: integer", "value dusk.pick:\n  valueType: dice"));
+  const outYaml = stringifyRolemodel(doc, "yaml");
+  assert(outYaml.includes('list(addDiceModifier(1d10["Slashing"], lookup(dusk.will, "2": 1, 0)))'), outYaml);
+  assert(outYaml.includes("modifier: 2"), outYaml);
+  assert.deepEqual(parseRolemodel(outYaml, "yaml"), doc);
+  const outJson = stringifyRolemodel(doc, "json");
+  assert(outJson.includes('1d10[\\"Slashing\\"]'), outJson);
+  assert(outJson.includes('"modifier": 2'), outJson);
+  assert.deepEqual(parseRolemodel(outJson, "json"), doc);
+});

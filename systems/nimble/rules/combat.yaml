@@ -192,21 +192,8 @@ value nimble.unarmed.onHit:
 
 type nimble.hero:
   derive:
-    nimble.unarmed.onHit:
-      kind: operator
-      operator: add
-      args:
-        - 1
-        - kind: lookup
-          input: =nimble.unarmed.stat
-          cases:
-            STR: =STR
-            DEX: =DEX
-            INT: =INT
-            WIL: =WIL
-    nimble.unarmed.damage:
-      kind: literal
-      value: [{ kind: dice, count: 1, faces: 4 }]
+    nimble.unarmed.onHit: '=1 + lookup(nimble.unarmed.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
+    nimble.unarmed.damage: =list(1d4)
 
 value nimble.action.unarmed.adjustment:
   name: Rushed attack
@@ -355,23 +342,8 @@ feature nimble.weapon.meleeCombat:
   presentation: { hidden: true }
   derive:
     nimble.weapon.melee.allowedAttackStats: =nimble.weapon.defaultStats
-    nimble.weapon.melee.bonus:
-      kind: lookup
-      input: =nimble.weapon.melee.attackStat
-      cases:
-        STR: =$owner.STR
-        DEX: =$owner.DEX
-        INT: =$owner.INT
-        WIL: =$owner.WIL
-    nimble.weapon.melee.damage:
-      kind: operator
-      operator: list
-      args:
-        - kind: operator
-          operator: addDiceModifier
-          args:
-            - =nimble.weapon.die
-            - =nimble.weapon.melee.bonus
+    nimble.weapon.melee.bonus: '=lookup(nimble.weapon.melee.attackStat, "STR": $owner.STR, "DEX": $owner.DEX, "INT": $owner.INT, "WIL": $owner.WIL)'
+    nimble.weapon.melee.damage: =list(addDiceModifier(nimble.weapon.die, nimble.weapon.melee.bonus))
     nimble.weapon.attack.adjustment: =0 - $owner.nimble.attacks.current
 
 feature nimble.weapon.rangedCombat:
@@ -379,23 +351,8 @@ feature nimble.weapon.rangedCombat:
   presentation: { hidden: true }
   derive:
     nimble.weapon.ranged.allowedAttackStats: =nimble.weapon.defaultStats
-    nimble.weapon.ranged.bonus:
-      kind: lookup
-      input: =nimble.weapon.ranged.attackStat
-      cases:
-        STR: =$owner.STR
-        DEX: =$owner.DEX
-        INT: =$owner.INT
-        WIL: =$owner.WIL
-    nimble.weapon.ranged.damage:
-      kind: operator
-      operator: list
-      args:
-        - kind: operator
-          operator: addDiceModifier
-          args:
-            - =nimble.weapon.die
-            - =nimble.weapon.ranged.bonus
+    nimble.weapon.ranged.bonus: '=lookup(nimble.weapon.ranged.attackStat, "STR": $owner.STR, "DEX": $owner.DEX, "INT": $owner.INT, "WIL": $owner.WIL)'
+    nimble.weapon.ranged.damage: =list(addDiceModifier(nimble.weapon.die, nimble.weapon.ranged.bonus))
     nimble.weapon.ranged.adjustment: =0 - $owner.nimble.attacks.current
 
 value nimble.weapon.ammo.current:

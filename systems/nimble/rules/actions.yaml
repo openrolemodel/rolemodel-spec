@@ -169,39 +169,12 @@ capability nimble.action.grapple:
 
     Forced separation or incapacitation can break the hold. The target can also spend an action and succeed on a STR or DEX save to escape.
   derive:
-    nimble.grapple.stats:
-      kind: literal
-      value: [STR, DEX]
-    nimble.grapple.dc:
-      kind: operator
-      operator: add
-      args:
-        - 10
-        - kind: lookup
-          input: =nimble.grapple.stat
-          cases:
-            STR: =STR
-            DEX: =DEX
-            INT: =INT
-            WIL: =WIL
+    nimble.grapple.stats: '=list("STR", "DEX")'
+    nimble.grapple.dc: '=10 + lookup(nimble.grapple.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
     nimble.grapple.save: =nimble.attacks.current
-    nimble.grapple.sizes:
-      kind: literal
-      value: [Same size, Smaller, Larger]
-    nimble.grapple.failure:
-      kind: lookup
-      input: =nimble.grapple.size
-      cases:
-        Same size: Target is Grappled
-        Smaller: Target is Grappled
-        Larger: You gain Riding
-    nimble.grapple.movement:
-      kind: lookup
-      input: =nimble.grapple.size
-      cases:
-        Same size: Half speed
-        Smaller: Normal speed
-        Larger: With the target
+    nimble.grapple.sizes: '=list("Same size", "Smaller", "Larger")'
+    nimble.grapple.failure: '=lookup(nimble.grapple.size, "Same size": "Target is Grappled", "Smaller": "Target is Grappled", "Larger": "You gain Riding")'
+    nimble.grapple.movement: '=lookup(nimble.grapple.size, "Same size": "Half speed", "Smaller": "Normal speed", "Larger": "With the target")'
 
 # Skill checks share the advantage plan, but use DC and natural 1/20 outcomes.
 protocol nimble.protocol.skillCheck:
@@ -275,16 +248,7 @@ capability nimble.action.hide:
   dc: nimble.hide.dc
   check: nimble.hide.check
   derive:
-    nimble.hide.check:
-      kind: operator
-      operator: list
-      args:
-        - kind: operator
-          operator: addDiceModifier
-          args:
-            - kind: literal
-              value: { kind: dice, count: 1, faces: 20 }
-            - =nimble.skill.Stealth
+    nimble.hide.check: =list(addDiceModifier(1d20, nimble.skill.Stealth))
   roll:
     onOutcome:
       success: { emits: [nimble.event.hide] }
@@ -365,35 +329,23 @@ capability nimble.action.assess:
     nimble.assess.used.current: =nimble.assess.skill
   derive:
     nimble.assess.skill.options: =nimble.assess.skills
-    nimble.assess.check:
-      kind: operator
-      operator: list
-      args:
-        - kind: operator
-          operator: addDiceModifier
-          args:
-            - kind: literal
-              value: { kind: dice, count: 1, faces: 20 }
-            - kind: lookup
-              input: =nimble.assess.skill
-              cases:
-                Might: =nimble.skill.Might
-                Finesse: =nimble.skill.Finesse
-                Stealth: =nimble.skill.Stealth
-                Arcana: =nimble.skill.Arcana
-                Examination: =nimble.skill.Examination
-                Lore: =nimble.skill.Lore
-                Influence: =nimble.skill.Influence
-                Insight: =nimble.skill.Insight
-                Naturecraft: =nimble.skill.Naturecraft
-                Perception: =nimble.skill.Perception
-    nimble.assess.effect:
-      kind: lookup
-      input: =nimble.assess.intent
-      cases:
-        Ask a Question: The GM answers honestly about an enemy, your surroundings or the story.
-        Create an Opening: Add 1 to the next Primary Die rolled against the target this round.
-        Anticipate Danger: Subtract 1 from every Primary Die rolled against you this round.
+    nimble.assess.check: >-
+      =list(addDiceModifier(1d20, lookup(nimble.assess.skill,
+      "Might": nimble.skill.Might,
+      "Finesse": nimble.skill.Finesse,
+      "Stealth": nimble.skill.Stealth,
+      "Arcana": nimble.skill.Arcana,
+      "Examination": nimble.skill.Examination,
+      "Lore": nimble.skill.Lore,
+      "Influence": nimble.skill.Influence,
+      "Insight": nimble.skill.Insight,
+      "Naturecraft": nimble.skill.Naturecraft,
+      "Perception": nimble.skill.Perception)))
+    nimble.assess.effect: >-
+      =lookup(nimble.assess.intent,
+      "Ask a Question": "The GM answers honestly about an enemy, your surroundings or the story.",
+      "Create an Opening": "Add 1 to the next Primary Die rolled against the target this round.",
+      "Anticipate Danger": "Subtract 1 from every Primary Die rolled against you this round.")
   modify:
     - targetValueRef: nimble.assess.skill.options
       phase: collection

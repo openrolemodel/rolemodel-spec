@@ -1527,6 +1527,10 @@ test("Portable YAML preserves the whole ruleset and a character with a stored Fu
     assert(yaml.includes("=$owner.STR"));
     assert(yaml.includes("$owner.nimble.actions.current: =$property.actionCost"));
     assert(yaml.includes("=$operation.value - amount"));
+    assert(yaml.includes("=1d20"));
+    assert(yaml.includes('1d10["Slashing"]'));
+    assert(yaml.includes("=list(addDiceModifier(1d20, nimble.skill.Stealth))"));
+    assert(yaml.includes("lookup("));
   }
 });
 
@@ -1565,8 +1569,8 @@ equipment homebrew.knife:
   conformsTo: [nimble.protocol.portable, nimble.protocol.handheld, nimble.protocol.meleeWeapon, nimble.protocol.thrown]
   propertyRefs: { handsRequired: nimble.handsRequired, slotsRequired: nimble.inventory.slotsRequired }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Piercing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=1d4["Piercing"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
     nimble.weapon.thrownRange: 4
 `,
   );

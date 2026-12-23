@@ -499,6 +499,24 @@ Names, rules text and reference fields such as `resourceRef` stay unchanged.
 For a conditional, use `=if(dusk.will > 2, "Heavy", "Light")`.
 Only the selected branch is evaluated.
 
+For a dice literal, write `<count>d<faces>` with an optional quoted label,
+such as `=1d20`, `=2d4`, `=0d6`, or `'=1d10["Slashing"]'`. Dice literals
+compose cleanly with operators like `=list(addDiceModifier(1d20, nimble.skill.Stealth))`.
+Dice literals that carry an explicit `modifier` stay in structured form so
+exports remain lossless.
+
+For a lookup table, use `lookup(input, "key1": expr1, "key2": expr2)` with an
+optional trailing default expression:
+
+```yaml
+nimble.grapple.dc: '=10 + lookup(nimble.grapple.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
+nimble.rank.label: '=lookup(rank, "1": "Novice", "2": "Adept", "Unknown")'
+```
+
+In YAML, single-quote formulas containing `: ` or double quotes (or use a
+folded `>-` block scalar for multi-line lookups) so YAML does not treat `: `
+as a mapping key.
+
 Use numbers, booleans, references, parentheses, unary `-` and `!`, and the
 following operators in descending precedence.
 

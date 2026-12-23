@@ -30,11 +30,15 @@ export function parseExpression(source, resolve) {
   if (typeof source === "boolean" || Number.isFinite(source)) return literal(source);
   if (typeof source !== "string") throw new Error("Expected a formula");
   const token =
-    /\s*(\$?[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*|\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|<=|>=|==|!=|&&|\|\||[-+*/<>()!,])/y;
+    /\s*(\$?[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*|\d+d\d+|\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|<=|>=|==|!=|&&|\|\||[-+*/<>()!,:\[\]])/y;
   let pos = 0,
     current,
     nodes = 0;
   const cursor = () => current ? pos-current.length : source.length;
+  function peek() {
+    token.lastIndex = pos;
+    return token.exec(source)?.[1];
+  }
   function fail(message, help, offset=cursor(), length=current?.length??1) {
     throw Object.assign(new Error(message),{issue:{code:"formula.syntax",offset:offset+1,length,help}});
   }
@@ -67,6 +71,25 @@ export function parseExpression(source, resolve) {
     if (name === "-") return operation("subtract", [literal(0), atom()]);
     if (name === "!") return operation("not", [atom()]);
     if (name.startsWith('"') || name === "true" || name === "false") return literal(JSON.parse(name));
+    if (/^\d+d\d+$/.test(name)) {
+      const [count, faces] = name.split("d").map(Number);
+      if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(faces) || faces < 2)
+        fail(
+          "Invalid dice literal " + name,
+          "Use <count>d<faces> with count >= 0 and faces >= 2.",
+          at,
+          name.length,
+        );
+      const die = { kind: "dice", count, faces };
+      if (current === "[") {
+        next();
+        if (!current?.startsWith('"'))
+          fail("Expected a quoted dice label", 'Write a quoted label such as 1d10["Slashing"].');
+        die.label = JSON.parse(next());
+        expect("]");
+      }
+      return literal(die);
+    }
     if (/^\d/.test(name)) {
       const value = Number(name);
       if (!Number.isFinite(value)) fail("Invalid number");
@@ -77,8 +100,53 @@ export function parseExpression(source, resolve) {
       try { return { kind:"reference",valueRef:resolve(name) }; }
       catch(error) { error.issue={...error.issue,offset:at+1,length:name.length}; throw error; }
     }
-    if (name.startsWith("$") || (name !== "if" && !operators.has(name))) fail("Unknown function " + name, suggestion(name,[...operators,"if"]) ?? "Use a built-in formula function.",at,name.length);
+    if (name.startsWith("$") || (name !== "if" && name !== "lookup" && !operators.has(name)))
+      fail(
+        "Unknown function " + name,
+        suggestion(name, [...operators, "if", "lookup"]) ?? "Use a built-in formula function.",
+        at,
+        name.length,
+      );
     next();
+    if (name === "lookup") {
+      const input = parse(1);
+      const caseEntries = [];
+      const seen = new Set();
+      let hasDefault = false;
+      let fallback;
+      while (current === ",") {
+        next();
+        if (hasDefault)
+          fail("Unexpected argument after lookup default", "Put the default value last in lookup(...).");
+        if (current?.startsWith('"') && peek() === ":") {
+          const keyAt = cursor();
+          const rawKey = next();
+          next();
+          const key = JSON.parse(rawKey);
+          if (seen.has(key))
+            fail("Duplicate lookup case " + rawKey, "Use each lookup key at most once.", keyAt, rawKey.length);
+          seen.add(key);
+          caseEntries.push([key, parse(1)]);
+        } else {
+          fallback = parse(1);
+          hasDefault = true;
+        }
+      }
+      expect(")");
+      if (!caseEntries.length)
+        fail(
+          "lookup requires at least one case",
+          'Add at least one "key": value pair to lookup(...).',
+          at,
+          name.length,
+        );
+      return {
+        kind: "lookup",
+        input,
+        cases: Object.fromEntries(caseEntries),
+        ...(hasDefault && { default: fallback }),
+      };
+    }
     const args = [];
     if (current !== ")") {
       args.push(parse(1));
@@ -117,7 +185,43 @@ const infix = new Map([...binary].map(([symbol, [priority, op]]) => [op, { symbo
 // A right child at equal precedence needs parentheses to preserve the exact tree.
 export function formatExpression(node, minimum = 0, nameOf = (id) => id) {
   if (node?.kind === "reference") return nameOf(node.valueRef);
-  if (node?.kind === "literal") return JSON.stringify(node.value);
+  if (node?.kind === "literal") {
+    const value = node.value;
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      value.kind === "dice" &&
+      Number.isSafeInteger(value.count) &&
+      value.count >= 0 &&
+      Number.isSafeInteger(value.faces) &&
+      value.faces >= 2 &&
+      !Object.hasOwn(value, "modifier") &&
+      (value.label === undefined || typeof value.label === "string")
+    )
+      return value.count + "d" + value.faces + (value.label !== undefined ? "[" + JSON.stringify(value.label) + "]" : "");
+    if (typeof value === "boolean" || Number.isFinite(value) || typeof value === "string")
+      return JSON.stringify(value);
+    return undefined;
+  }
+  if (node?.kind === "lookup") {
+    if (!node.cases || typeof node.cases !== "object" || Array.isArray(node.cases)) return undefined;
+    const entries = Object.entries(node.cases);
+    if (!entries.length) return undefined;
+    const input = formatExpression(node.input, 0, nameOf);
+    if (!input) return undefined;
+    const cases = entries.map(([key, value]) => {
+      const formatted = formatExpression(value, 0, nameOf);
+      return formatted ? JSON.stringify(key) + ": " + formatted : undefined;
+    });
+    if (cases.some((c) => !c)) return undefined;
+    if (Object.hasOwn(node, "default")) {
+      const fallback = formatExpression(node.default, 0, nameOf);
+      if (!fallback) return undefined;
+      cases.push(fallback);
+    }
+    return "lookup(" + [input, ...cases].join(", ") + ")";
+  }
   if (node?.kind === "conditional") {
     const args = [node.condition, node.whenTrue, node.whenFalse].map((arg) =>
       formatExpression(arg, 0, nameOf),

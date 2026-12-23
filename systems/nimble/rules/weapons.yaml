@@ -18,8 +18,8 @@ equipment nimble.weapon.battleaxe:
   presentation: { summary: Two-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 10, label: Slashing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.die: '=1d10["Slashing"]'
+    nimble.weapon.defaultStats: '=list("STR")'
 
 equipment nimble.weapon.rapier:
   name: Rapier
@@ -29,8 +29,8 @@ equipment nimble.weapon.rapier:
   presentation: { summary: One-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 2, faces: 4, label: Piercing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=2d4["Piercing"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
 
 equipment nimble.weapon.dagger:
   name: Dagger
@@ -40,8 +40,8 @@ equipment nimble.weapon.dagger:
   presentation: { summary: One-handed · Light · Thrown 4 }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Piercing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=1d4["Piercing"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
     nimble.weapon.thrownRange: 4
 
 equipment nimble.weapon.handaxe:
@@ -52,8 +52,8 @@ equipment nimble.weapon.handaxe:
   presentation: { summary: One-handed · Thrown 4 }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Slashing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.die: '=1d6["Slashing"]'
+    nimble.weapon.defaultStats: '=list("STR")'
     nimble.weapon.thrownRange: 4
 
 equipment nimble.weapon.mace:
@@ -64,8 +64,8 @@ equipment nimble.weapon.mace:
   presentation: { summary: One-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Bludgeoning } }
-    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.die: '=1d6["Bludgeoning"]'
+    nimble.weapon.defaultStats: '=list("STR")'
 
 equipment nimble.weapon.staff:
   name: Staff
@@ -75,8 +75,8 @@ equipment nimble.weapon.staff:
   presentation: { summary: Two-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 8, label: Bludgeoning } }
-    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.die: '=1d8["Bludgeoning"]'
+    nimble.weapon.defaultStats: '=list("STR")'
 
 equipment nimble.weapon.sickle:
   name: Sickle
@@ -86,8 +86,8 @@ equipment nimble.weapon.sickle:
   presentation: { summary: One-handed · Vicious }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Slashing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=1d4["Slashing"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
 
 equipment nimble.weapon.sling:
   name: Sling
@@ -97,8 +97,8 @@ equipment nimble.weapon.sling:
   presentation: { summary: Two-handed · Vicious }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 4, label: Bludgeoning } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=1d4["Bludgeoning"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
     nimble.weapon.range: 12
     nimble.weapon.ammo.maximum: 20
 
@@ -110,8 +110,8 @@ equipment nimble.weapon.javelins:
   presentation: { summary: One-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Piercing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [STR] }
+    nimble.weapon.die: '=1d6["Piercing"]'
+    nimble.weapon.defaultStats: '=list("STR")'
     nimble.weapon.range: 8
     nimble.weapon.ammo.maximum: 4
 
@@ -123,7 +123,7 @@ equipment nimble.weapon.shortbow:
   presentation: { summary: Two-handed }
   automation: { coverage: partial, unsupported: [Resolve weapon traits and armor at the table.] }
   derive:
-    nimble.weapon.die: { kind: literal, value: { kind: dice, count: 1, faces: 6, label: Piercing } }
-    nimble.weapon.defaultStats: { kind: literal, value: [DEX] }
+    nimble.weapon.die: '=1d6["Piercing"]'
+    nimble.weapon.defaultStats: '=list("DEX")'
     nimble.weapon.range: 12
     nimble.weapon.ammo.maximum: 20

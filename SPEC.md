@@ -580,8 +580,9 @@ In both encodings, readers MUST apply the following rules in these fields,
 including expression children of structured nodes.
 
 - A string starting with `==` is a literal with one leading equals sign removed.
-- A string starting with a single `=` contains a [formula](AUTHORING.md#formulas).
-  For example, `"=dusk.will + 1"` adds one to a referenced value.
+- A string starting with a single `=` contains a [formula](AUTHORING.md#formulas),
+  including dice literals (`1d20`, `1d10["Slashing"]`) and `lookup(...)`
+  expressions. For example, `"=dusk.will + 1"` adds one to a referenced value.
   Invalid formulas MUST produce a diagnostic.
 - Other strings, numbers and booleans are literals.
 - An explicit expression object retains its node type. A literal node's

@@ -155,7 +155,6 @@ function compact(node, bindings) {
     const value = node.value;
     if (typeof value === "string") return value.startsWith("=") ? "=" + value : value;
     if (typeof value === "boolean" || Number.isFinite(value)) return value;
-    return node;
   }
   const text = formatExpression(node, 0, bindings.nameOf);
   if (text) {

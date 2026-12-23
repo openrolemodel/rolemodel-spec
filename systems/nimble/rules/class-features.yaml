@@ -90,9 +90,7 @@ feature nimble.hero.thecheat.level1.feature0:
       costs:
         $owner.nimble.hero.thecheat.level1.feature0.uses.current: 1
       condition: '=$roll.outcome == "critical" && $owner.nimble.hero.thecheat.level1.feature0.uses.current > 0'
-      extraDice:
-        kind: literal
-        value: { kind: dice, count: 1, faces: 6, label: Sneak Attack }
+      extraDice: '=1d6["Sneak Attack"]'
 
 value nimble.hero.thecheat.level1.feature1.uses.current:
   sourceRef: nimble.book.core

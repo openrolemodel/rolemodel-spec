@@ -2490,12 +2490,16 @@
             "kind": "derive",
             "valueRef": "nimble.unarmed.damage",
             "expression": {
-              "kind": "literal",
-              "value": [
+              "kind": "operator",
+              "operator": "list",
+              "args": [
                 {
-                  "kind": "dice",
-                  "count": 1,
-                  "faces": 4
+                  "kind": "literal",
+                  "value": {
+                    "kind": "dice",
+                    "count": 1,
+                    "faces": 4
+                  }
                 }
               ]
             }
@@ -7145,10 +7149,17 @@
             "kind": "derive",
             "valueRef": "nimble.grapple.stats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR",
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                },
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           },
@@ -7203,11 +7214,21 @@
             "kind": "derive",
             "valueRef": "nimble.grapple.sizes",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "Same size",
-                "Smaller",
-                "Larger"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "Same size"
+                },
+                {
+                  "kind": "literal",
+                  "value": "Smaller"
+                },
+                {
+                  "kind": "literal",
+                  "value": "Larger"
+                }
               ]
             }
           },
@@ -9452,9 +9473,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                }
               ]
             }
           }
@@ -9502,9 +9527,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           }
@@ -9554,9 +9583,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           },
@@ -9613,9 +9646,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                }
               ]
             }
           },
@@ -9671,9 +9708,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                }
               ]
             }
           }
@@ -9722,9 +9763,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                }
               ]
             }
           }
@@ -9773,9 +9818,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           }
@@ -9825,9 +9874,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           },
@@ -9891,9 +9944,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "STR"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "STR"
+                }
               ]
             }
           },
@@ -9958,9 +10015,13 @@
             "kind": "derive",
             "valueRef": "nimble.weapon.defaultStats",
             "expression": {
-              "kind": "literal",
-              "value": [
-                "DEX"
+              "kind": "operator",
+              "operator": "list",
+              "args": [
+                {
+                  "kind": "literal",
+                  "value": "DEX"
+                }
               ]
             }
           },

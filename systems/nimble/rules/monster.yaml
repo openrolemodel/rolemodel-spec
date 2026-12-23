@@ -20,7 +20,7 @@ protocol nimble.protocol.spendsMonsterAttack:
   appliesTo: capability
   onUse:
     costs:
-      nimble.monster.attack.current: { kind: literal, value: 1 }
+      nimble.monster.attack.current: 1
 
 capability nimble.monster.move:
   name: Move
