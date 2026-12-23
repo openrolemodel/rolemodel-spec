@@ -6,7 +6,9 @@ import { adjustmentHtml, optionsHtml, resultHtml, updateSelection } from "./oper
 import { overrideDialog, resourceDialog } from "./resources.mjs";
 import { proposeUse, proposeEvent } from "../src/events.mjs";
 import { choices, selector, restoreSystems, remember, forget, sameSystem } from "./systems.mjs";
-import bundled from "rolemodel:system";
+import { catalog } from "./catalog.mjs";
+import { installCatalogEntry, installSiteVersion, resolveRemoteSource } from "./remote.mjs";
+let bundled = null;
 import { diceNames, show as formatValue, rollable, roll } from "./rolls.mjs";
 import { calculation, rollInputs } from "./calculations.mjs";
 import { markdown } from "./markdown.mjs";
@@ -147,10 +149,10 @@ function modal(title, html, submit, action = "Save", cancel = false, method = nu
   dialog.onchange = dialog.oninput = null;
   dialog.className = "";
   dialog.innerHTML = `<form><div class="row"><h2 id="dialogTitle">${esc(title)}</h2>${button("close", "×", "close", "", 'aria-label="Close"')}</div>${html}<p role="alert"></p>${submit ? `<div class="dialog-actions">${cancel ? button("close", "Cancel", "quiet") : ""}${method ? picker(method) : ""}<button class="primary">${action}</button></div>` : ""}</form>`;
-  dialog.querySelector("form").onsubmit = (e) => {
+  dialog.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
     try {
-      submit?.(new FormData(e.target));
+      await submit?.(new FormData(e.target));
       if (dialog.querySelector("form") === e.target) dialog.close();
     } catch (err) {
       dialog.querySelector("[role=alert]").textContent = err.message;
@@ -207,18 +209,28 @@ function systems() {
     button("library", "My characters") +
     button("settings", "Settings") +
     button("import", icon("open", 20) + "Open file", "outline");
-  main.innerHTML = selector(available, Object.values(library()));
+  main.innerHTML = selector(available, Object.values(library()), catalog);
   $("footer").textContent = [
     ...new Set(available.map(({ source }) => describe(source).creation.attribution).filter(Boolean)),
   ].join(" · ");
   window.scrollTo(0, 0);
 }
-function loadSystem(source) {
+function showDiagnostic(prefix, err) {
+  report(prefix + "\n" + err.message);
+  const alert = $("#message");
+  alert.classList.add("diagnostic");
+  const close = document.createElement("button");
+  close.textContent = "Dismiss";
+  close.onclick = () => report();
+  alert.prepend(close);
+  alert.scrollTop = alert.scrollLeft = 0;
+}
+function loadSystem(source, meta) {
   const previous = choices(bundled).find(
     (item) => item.removable && item.source.document.id === source.document.id,
   );
-  const add = () => {
-    const message = remember(source);
+  const add = async () => {
+    const message = await remember(source, meta);
     systems();
     report(message);
   };
@@ -231,7 +243,31 @@ function loadSystem(source) {
       "Replace system",
     );
   }
-  add();
+  return add();
+}
+async function handleRemoteResult(res) {
+  if (res.kind === "ruleset") return loadSystem(res.doc, res.meta);
+  if (res.index.versions.length === 1) {
+    const installed = await installSiteVersion(res.siteUrl, res.index);
+    return loadSystem(installed.doc, installed.meta);
+  }
+  const options = res.index.versions
+    .map((v) => {
+      const date = v.publishedAt ? ` · ${v.publishedAt.slice(0, 10)}` : "";
+      const latest = v.version === res.index.latest ? " (latest)" : "";
+      return `<option value="${esc(v.version)}"${v.version === res.index.latest ? " selected" : ""}>${esc(v.version + latest + date)}</option>`;
+    })
+    .join("");
+  return modal(
+    "Choose a version",
+    `<p>${esc(res.index.title || res.siteUrl)}</p><label>Version<select name="version">${options}</select></label>`,
+    async (form) => {
+      const installed = await installSiteVersion(res.siteUrl, res.index, form.get("version"));
+      await loadSystem(installed.doc, installed.meta);
+    },
+    "Install version",
+    true,
+  );
 }
 function next() {
   const c = doc.character;
@@ -643,7 +679,7 @@ dialog.addEventListener(
   },
   true,
 );
-function click(b) {
+async function click(b) {
   const { do: a, key, field, kind } = b.dataset;
   const actor = actorFor(b.closest("[data-subject]")?.dataset.subject);
   const { defs } = model ?? {};
@@ -688,6 +724,21 @@ function click(b) {
       return render(true);
     case "start":
       return fresh(available[key].source);
+    case "install-catalog": {
+      const entry = catalog[Number(key)];
+      if (!entry) return;
+      report(`Installing ${entry.name}…`);
+      b.disabled = true;
+      try {
+        const res = await installCatalogEntry(entry);
+        report();
+        return handleRemoteResult(res);
+      } catch (err) {
+        return showDiagnostic(`Could not install ${entry.name}.`, err);
+      } finally {
+        if (b.isConnected) b.disabled = false;
+      }
+    }
     case "forget": {
       const source = available[key].source;
       return modal(
@@ -695,8 +746,8 @@ function click(b) {
         "<p>Remove " +
           esc(describe(source).system.name) +
           " from this browser? Saved characters keep their own rules.</p>",
-        () => {
-          forget(source);
+        async () => {
+          await forget(source);
           if (system === source) system = undefined;
           systems();
         },
@@ -799,12 +850,12 @@ function click(b) {
   }
   render();
 }
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   const b = event.target.closest("button[data-do]");
   if (!b) return;
   report();
   try {
-    click(b);
+    await click(b);
   } catch (e) {
     report(e.message);
   }
@@ -888,6 +939,7 @@ main.oninput = ({ target: t }) => {
   if (t.dataset.bind === "identity") bind(t);
 };
 main.onchange = ({ target: t }) => {
+  if (!t.dataset.bind || !doc) return;
   report();
   t.setCustomValidity("");
   try {
@@ -897,6 +949,25 @@ main.onchange = ({ target: t }) => {
     report(e.message);
   }
 };
+main.onsubmit = async (event) => {
+  const form = event.target.closest('form[data-form="remote"]');
+  if (!form) return;
+  event.preventDefault();
+  const input = String(new FormData(form).get("source") ?? "").trim();
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if (!input) return report("Enter a system URL, GitHub package, or local path.");
+  report(`Loading ${input}…`);
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const res = await resolveRemoteSource(input);
+    report();
+    await handleRemoteResult(res);
+  } catch (err) {
+    showDiagnostic("Could not load this system.", err);
+  } finally {
+    if (submitBtn?.isConnected) submitBtn.disabled = false;
+  }
+};
 $("#import").onchange = async (event) => {
   const file = event.target.files[0];
   event.target.value = "";
@@ -904,7 +975,7 @@ $("#import").onchange = async (event) => {
   try {
     report();
     let next = parseRolemodel(await file.text(), fileFormat(file.name),file.name);
-    if (next.document.kind === "ruleset") return loadSystem(next);
+    if (next.document.kind === "ruleset") return await loadSystem(next);
     if (next.document.kind === "template") next = instantiate(next, newId());
     const old = library()[next.document.id];
     if (old && !equal(old, next))
@@ -916,15 +987,37 @@ $("#import").onchange = async (event) => {
       );
     openCharacter(next);
   } catch (err) {
-    report("Could not open this file.\n" + err.message);
-    const alert=$("#message");
-    alert.classList.add("diagnostic");
-    const close=document.createElement("button");
-    close.textContent="Dismiss";
-    close.onclick=()=>report();
-    alert.prepend(close);
-    alert.scrollTop=alert.scrollLeft=0;
+    showDiagnostic("Could not open this file.", err);
   }
 };
-report(restoreSystems());
-systems();
+async function boot() {
+  const storageNotice = await restoreSystems();
+  const preloadUrl = document.querySelector('meta[name="rolemodel-preload"]')?.content;
+  if (preloadUrl) {
+    const response = await fetch(preloadUrl);
+    if (!response.ok) throw new Error(`Could not load preloaded system (HTTP ${response.status}).`);
+    bundled = parseRolemodel(await response.text(), "json", preloadUrl);
+  }
+  report(storageNotice);
+  systems();
+  const linked = new URLSearchParams(location.search).get("system");
+  if (linked) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    modal(
+      "Install linked system?",
+      `<p>Install rules from:</p><p><code>${esc(linked)}</code></p><p>Existing characters keep their embedded rules.</p>`,
+      async () => {
+        const res = await resolveRemoteSource(linked);
+        if (res.kind === "site") {
+          const installed = await installSiteVersion(res.siteUrl, res.index);
+          await loadSystem(installed.doc, installed.meta);
+        } else {
+          await loadSystem(res.doc, res.meta);
+        }
+      },
+      "Install system",
+      true,
+    );
+  }
+}
+await boot();

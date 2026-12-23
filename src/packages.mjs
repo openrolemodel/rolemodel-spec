@@ -3,163 +3,40 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
-import { parseDocument, stringify } from "yaml";
-import { compileModule } from "./authoring.mjs";
-import { withSource } from "./diagnostics.mjs";
+import { stringify } from "yaml";
 import { fileFormat, parseRolemodel } from "./documents.mjs";
-import { equal, mergeAliases, validate } from "./library.mjs";
-import { flattenDefinitions } from "./semantic.mjs";
+import {
+  LOCAL_MANIFEST_KEYS,
+  LOCAL_MANIFEST_NAME,
+  LOCKFILE_NAME,
+  MANIFEST_NAME,
+  assertAllowedKeys,
+  assertMapping,
+  compareLex,
+  compilePackageGraph,
+  globToRegex,
+  isCompleteDocument,
+  isLocalPath,
+  isPlainObject,
+  parseImportSpecifier,
+  parseModulePath,
+  parseYamlFile,
+  recordModule,
+  validateManifestData,
+  validateRelativePackagePattern,
+} from "./package-core.mjs";
+
+export { parseImportSpecifier } from "./package-core.mjs";
 
 const execFileAsync = promisify(execFile);
-
-const SCHEMA_URI = "urn:rolemodel:schema:character:0.2.0";
-const ROLEMODEL_VERSION = "0.2.0";
-const MANIFEST_NAME = "rolemodel.yaml";
-const LOCAL_MANIFEST_NAME = "rolemodel.local.yaml";
-const LOCKFILE_NAME = "rolemodel.lock.yaml";
-
-const MANIFEST_KEYS = new Set([
-  "module",
-  "rolemodelVersion",
-  "base",
-  "document",
-  "character",
-  "sources",
-  "pins",
-  "aliases",
-  "sourceRef",
-  "activation",
-  "imports",
-  "files",
-  "replace",
-]);
-const LOCAL_MANIFEST_KEYS = new Set(["replace", "base"]);
 const LOCK_KEYS = new Set(["lockVersion", "packages"]);
-
-const HOST_RE = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
-const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
-const DOC_HEADER_RE = /^(character|instance|template|ruleset)\s+\S+$/;
-
-function isPlainObject(value) {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function assertMapping(value, label) {
-  if (!isPlainObject(value)) throw new Error(`Expected a mapping for ${label}`);
-  return value;
-}
-
-function assertAllowedKeys(obj, allowed, label) {
-  for (const key of Object.keys(obj)) {
-    if (!allowed.has(key)) throw new Error(`Unknown ${label} field "${key}"`);
-  }
-}
-
-function isLocalPath(spec) {
-  return spec.startsWith("./") || spec.startsWith("../") || spec.startsWith("/");
-}
 
 function isInside(parent, child) {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-}
-
-function parseModulePath(value, label = "module path") {
-  if (typeof value !== "string" || !value.length) throw new Error(`Expected a non-empty ${label}`);
-  if (value.includes("://")) {
-    throw new Error(`Invalid ${label} "${value}". Use Go-style host/owner/repo[/subpath] without a URL scheme.`);
-  }
-  if (value.includes("@")) {
-    throw new Error(`Invalid ${label} "${value}". Do not include @<ref> in ${label}.`);
-  }
-  const parts = value.split("/");
-  if (parts.length < 3) {
-    throw new Error(`Invalid ${label} "${value}". Expected host/owner/repo[/subpath].`);
-  }
-  const host = parts[0].toLowerCase();
-  if (!HOST_RE.test(host)) {
-    throw new Error(`Invalid host "${parts[0]}" in ${label} "${value}".`);
-  }
-  const owner = parts[1];
-  const repo = parts[2];
-  const rest = parts.slice(3);
-  for (const seg of [owner, repo, ...rest]) {
-    if (!seg || seg === "." || seg === ".." || !SEGMENT_RE.test(seg)) {
-      throw new Error(`Invalid path segment "${seg}" in ${label} "${value}".`);
-    }
-  }
-  if (repo.endsWith(".git")) {
-    throw new Error(`Invalid repository "${repo}" in ${label} "${value}". Omit the ".git" suffix.`);
-  }
-  const repoPath = `${host}/${owner}/${repo}`;
-  const subpath = rest.join("/");
-  return {
-    modulePath: subpath ? `${repoPath}/${subpath}` : repoPath,
-    repoPath,
-    host,
-    owner,
-    repo,
-    subpath,
-  };
-}
-
-function validateRef(ref, spec) {
-  if (!ref) {
-    throw new Error(`Remote import "${spec}" must pin an explicit tag or commit SHA with @<ref>.`);
-  }
-  if (ref.startsWith("-")) {
-    throw new Error(`Invalid ref "${ref}" in remote import "${spec}". Refs cannot start with "-".`);
-  }
-  if (/[\s~^:?*[\\]/.test(ref) || ref.includes("..") || ref.includes("@{")) {
-    throw new Error(`Invalid ref "${ref}" in remote import "${spec}".`);
-  }
-  if (ref.toLowerCase() === "head") {
-    throw new Error(`Remote import "${spec}" cannot use moving ref "${ref}". Pin a tag or commit SHA instead.`);
-  }
-}
-
-export function parseImportSpecifier(spec) {
-  if (typeof spec !== "string" || !spec.length) {
-    throw new Error("Import specifier must be a non-empty string");
-  }
-  if (isLocalPath(spec)) return { kind: "local", spec };
-  if (spec.includes("://")) {
-    throw new Error(`Invalid remote import "${spec}". Use Go-style host/owner/repo[/subpath]@<ref> instead of a URL.`);
-  }
-  const at = spec.indexOf("@");
-  if (at === -1) {
-    throw new Error(`Remote import "${spec}" must pin an explicit tag or commit SHA with @<ref>.`);
-  }
-  if (spec.indexOf("@", at + 1) !== -1) {
-    throw new Error(`Invalid remote import "${spec}". Expected a single "@<ref>" suffix.`);
-  }
-  const rawPath = spec.slice(0, at);
-  const ref = spec.slice(at + 1);
-  validateRef(ref, spec);
-  const parsedPath = parseModulePath(rawPath, "remote import");
-  return {
-    kind: "remote",
-    spec: `${parsedPath.modulePath}@${ref}`,
-    ...parsedPath,
-    ref,
-  };
-}
-
-function parseYamlFile(text, file) {
-  return withSource(text, file, () => {
-    const doc = parseDocument(text, { stringKeys: true, prettyErrors: false, resolveKnownTags: false });
-    const issue = doc.errors[0] ?? doc.warnings[0];
-    if (issue) throw issue;
-    const data = doc.toJS({ maxAliasCount: 0 });
-    return data ?? {};
-  });
-}
-
-function compareLex(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 async function listFilesRecursive(dir, options = {}) {
@@ -202,48 +79,6 @@ export async function hashPath(targetPath) {
     hash.update(data);
   }
   return `sha256:${hash.digest("hex")}`;
-}
-
-function globToRegex(pattern) {
-  let out = "^";
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
-    if (ch === "*") {
-      if (pattern[i + 1] === "*") {
-        if (pattern[i + 2] === "/") {
-          out += "(?:.*/)?";
-          i += 2;
-        } else {
-          out += ".*";
-          i += 1;
-        }
-      } else {
-        out += "[^/]*";
-      }
-    } else if (ch === "?") {
-      out += "[^/]";
-    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
-      out += "\\" + ch;
-    } else {
-      out += ch;
-    }
-  }
-  return new RegExp(out + "$");
-}
-
-function validateRelativePackagePattern(pattern, label) {
-  if (typeof pattern !== "string" || !pattern.length) {
-    throw new Error(`Expected a non-empty relative path in ${label}`);
-  }
-  if (pattern.startsWith("/") || isAbsolute(pattern)) {
-    throw new Error(`Path "${pattern}" in ${label} must be relative to the package directory.`);
-  }
-  const normalized = pattern.replaceAll("\\", "/");
-  const segments = normalized.split("/");
-  if (segments.includes("..")) {
-    throw new Error(`Path "${pattern}" in ${label} cannot escape the package directory.`);
-  }
-  return posix.normalize(normalized);
 }
 
 async function expandFilePatterns(pkgDir, patterns) {
@@ -298,7 +133,7 @@ function normalizeReplaceEntries(raw, baseDir, label) {
     const at = key.indexOf("@");
     let normalizedKey;
     if (at === -1) {
-      normalizedKey = parseModulePath(key, `replace key`).modulePath;
+      normalizedKey = parseModulePath(key, "replace key").modulePath;
     } else {
       const parsedKey = parseImportSpecifier(key);
       if (parsedKey.kind !== "remote") throw new Error(`Invalid replace key "${key}" in ${label}`);
@@ -314,11 +149,13 @@ function normalizeReplaceEntries(raw, baseDir, label) {
 }
 
 function loadReplaceLayers(layers) {
-  return layers.map((entries) => {
-    const map = new Map();
-    for (const entry of entries) map.set(entry.key, entry);
-    return map;
-  }).filter((map) => map.size > 0);
+  return layers
+    .map((entries) => {
+      const map = new Map();
+      for (const entry of entries) map.set(entry.key, entry);
+      return map;
+    })
+    .filter((map) => map.size > 0);
 }
 
 function findReplaceInLayer(parsed, layer) {
@@ -366,62 +203,19 @@ function applyReplace(parsed, replaceLayers) {
   };
 }
 
-function normalizeSources(rawSources, file) {
-  if (rawSources === undefined) return {};
-  const map = assertMapping(rawSources, `${file} sources`);
-  const out = {};
-  for (const [id, entry] of Object.entries(map)) {
-    const obj = assertMapping(entry, `${file} sources.${id}`);
-    if (obj.id !== undefined && obj.id !== id) {
-      throw new Error(`Source "${id}" has mismatched id "${obj.id}" in ${file}`);
-    }
-    out[id] = { id, ...structuredClone(obj) };
-  }
-  return out;
-}
-
 async function readManifest(pkgDir, isRoot, isRemote) {
   const manifestPath = join(pkgDir, MANIFEST_NAME);
   if (!existsSync(manifestPath)) {
     throw new Error(`Missing ${MANIFEST_NAME} in ${pkgDir}`);
   }
   const text = await readFile(manifestPath, "utf8");
-  const data = assertMapping(parseYamlFile(text, manifestPath), manifestPath);
-  assertAllowedKeys(data, MANIFEST_KEYS, MANIFEST_NAME);
+  const rawData = parseYamlFile(text, manifestPath);
+  const manifest = validateManifestData(rawData, manifestPath);
 
-  if (data.rolemodelVersion !== undefined && data.rolemodelVersion !== ROLEMODEL_VERSION) {
-    throw new Error(
-      `Unsupported rolemodelVersion "${data.rolemodelVersion}" in ${manifestPath} (expected "${ROLEMODEL_VERSION}").`,
-    );
+  if (manifest.base !== undefined && !isInside(pkgDir, resolve(pkgDir, manifest.base))) {
+    throw new Error(`Base file "${manifest.base}" escapes package directory ${pkgDir}.`);
   }
-  const moduleInfo = data.module !== undefined ? parseModulePath(data.module, "module") : undefined;
-  if (data.base !== undefined && data.document !== undefined) {
-    throw new Error(`Cannot specify both "base" and "document" in ${manifestPath}.`);
-  }
-  if (data.character !== undefined) {
-    if (data.document === undefined) {
-      throw new Error(`"character" requires "document" in ${manifestPath}.`);
-    }
-    if (data.document?.kind === "ruleset") {
-      throw new Error(`"character" is not allowed when document.kind is "ruleset" in ${manifestPath}.`);
-    }
-  }
-  if (data.base !== undefined) {
-    const baseRel = validateRelativePackagePattern(data.base, "base");
-    if (!isInside(pkgDir, resolve(pkgDir, baseRel))) {
-      throw new Error(`Base file "${data.base}" escapes package directory ${pkgDir}.`);
-    }
-  }
-  if (data.imports !== undefined && !Array.isArray(data.imports)) {
-    throw new Error(`Expected an array for imports in ${manifestPath}.`);
-  }
-  if (data.files !== undefined && !Array.isArray(data.files)) {
-    throw new Error(`Expected an array for files in ${manifestPath}.`);
-  }
-  const replaceEntries = normalizeReplaceEntries(data.replace, pkgDir, `${manifestPath} replace`);
-  const sources = normalizeSources(data.sources, manifestPath);
-  const pins = data.pins !== undefined ? assertMapping(data.pins, `${manifestPath} pins`) : undefined;
-  const aliases = data.aliases !== undefined ? assertMapping(data.aliases, `${manifestPath} aliases`) : undefined;
+  const replaceEntries = normalizeReplaceEntries(manifest.rawReplace, pkgDir, `${manifestPath} replace`);
 
   let localBase;
   let localReplaceEntries = [];
@@ -432,7 +226,7 @@ async function readManifest(pkgDir, isRoot, isRemote) {
       const localData = assertMapping(parseYamlFile(localText, localPath), localPath);
       assertAllowedKeys(localData, LOCAL_MANIFEST_KEYS, LOCAL_MANIFEST_NAME);
       if (localData.base !== undefined) {
-        if (data.document !== undefined) {
+        if (manifest.document !== undefined) {
           throw new Error(`Cannot override "base" in ${localPath} when ${manifestPath} declares "document".`);
         }
         const baseRel = validateRelativePackagePattern(localData.base, "base");
@@ -448,22 +242,22 @@ async function readManifest(pkgDir, isRoot, isRemote) {
   }
 
   return {
-    manifestPath,
-    modulePath: moduleInfo?.modulePath,
-    rolemodelVersion: data.rolemodelVersion ?? ROLEMODEL_VERSION,
-    base: localBase ?? (data.base !== undefined ? validateRelativePackagePattern(data.base, "base") : undefined),
-    document: data.document,
-    character: data.character,
-    sources,
-    pins,
-    aliases,
-    sourceRef: data.sourceRef,
-    activation: data.activation,
-    imports: data.imports ?? [],
-    files: data.files ?? [],
+    ...manifest,
+    pkgDir,
+    base: localBase ?? manifest.base,
     replaceEntries,
     localReplaceEntries,
   };
+}
+
+export async function readPackageManifest(target, options = {}) {
+  const cwd = options.cwd ?? process.cwd();
+  const full = isAbsolute(target) ? target : resolve(cwd, target);
+  if (!existsSync(full)) return null;
+  const info = await stat(full);
+  const pkgDir = info.isDirectory() ? full : basename(full) === MANIFEST_NAME ? dirname(full) : null;
+  if (!pkgDir || !existsSync(join(pkgDir, MANIFEST_NAME))) return null;
+  return readManifest(pkgDir, true, false);
 }
 
 async function readLockfile(lockPath) {
@@ -490,9 +284,7 @@ async function readLockfile(lockPath) {
 }
 
 async function writeLockfile(lockPath, packagesMap) {
-  const sorted = Object.fromEntries(
-    [...packagesMap.entries()].sort(([a], [b]) => compareLex(a, b)),
-  );
+  const sorted = Object.fromEntries([...packagesMap.entries()].sort(([a], [b]) => compareLex(a, b)));
   const content = stringify({ lockVersion: 1, packages: sorted }, { lineWidth: 0 });
   await writeFile(lockPath, content, "utf8");
 }
@@ -708,135 +500,22 @@ async function fetchRemote(parsed, ctx) {
   return result;
 }
 
-function isCompleteDocument(data) {
-  if (!isPlainObject(data)) return false;
-  if (Object.hasOwn(data, "rolemodelVersion") || Object.hasOwn(data, "$schema") || Object.hasOwn(data, "document")) {
-    return true;
-  }
-  return Object.keys(data).some((k) => DOC_HEADER_RE.test(k));
-}
-
-function recordModule(ctx, moduleKey, targetKey, label, requester) {
-  if (!moduleKey) return;
-  const existing = ctx.seenModules.get(moduleKey);
-  if (!existing) {
-    ctx.seenModules.set(moduleKey, {
-      targetKey,
-      label,
-      requesters: new Set([requester]),
-    });
-    return;
-  }
-  if (existing.targetKey !== targetKey) {
-    const prior = [...existing.requesters].join(", ");
-    throw new Error(
-      `Version conflict for module "${moduleKey}": ${prior} requires ${existing.label}, while ${requester} requires ${label}. Resolve it with "replace" in the root rolemodel.yaml, rolemodel.local.yaml, or --replace.`,
-    );
-  }
-  existing.requesters.add(requester);
-}
-
-function mergeRulesetInto(target, supplement, importLabel) {
-  if (supplement.document.kind !== "ruleset" || supplement.document.systemRef !== target.document.systemRef) {
-    throw new Error(
-      `Incompatible ruleset "${importLabel}" (expected kind "ruleset" and systemRef "${target.document.systemRef}").`,
-    );
-  }
-  if (supplement.aliases) target.aliases = mergeAliases(target.aliases, supplement.aliases);
-  target.rules.sources ??= {};
-  for (const group of ["sources", "pins"]) {
-    const srcBucket = supplement.rules[group];
-    if (!srcBucket) continue;
-    const dstBucket = (target.rules[group] ??= {});
-    for (const [id, value] of Object.entries(srcBucket)) {
-      if (Object.hasOwn(dstBucket, id) && !equal(dstBucket[id], value)) {
-        throw new Error(`Conflicting revisions of ${id}`);
-      }
-      dstBucket[id] = structuredClone(value);
-    }
-  }
-  const existingFlat = flattenDefinitions(target.rules.definitions).definitions;
-  const incomingFlat = flattenDefinitions(supplement.rules.definitions).definitions;
-  for (const [id, incomingDef] of Object.entries(incomingFlat)) {
-    if (Object.hasOwn(existingFlat, id) && !equal(existingFlat[id], incomingDef)) {
-      throw new Error(`Conflicting revisions of ${id}`);
-    }
-  }
-  target.rules.definitions ??= {};
-  for (const [id, value] of Object.entries(supplement.rules.definitions ?? {})) {
-    if (Object.hasOwn(target.rules.definitions, id)) {
-      if (!equal(target.rules.definitions[id], value)) {
-        throw new Error(`Conflicting revisions of ${id}`);
-      }
-      continue;
-    }
-    if (Object.hasOwn(existingFlat, id)) continue;
-    target.rules.definitions[id] = structuredClone(value);
-  }
-  delete target.resolved;
-}
-
-function mergeManifestMaps(doc, manifest) {
-  if (manifest.aliases) doc.aliases = mergeAliases(doc.aliases, manifest.aliases);
-  for (const group of ["sources", "pins"]) {
-    const src = manifest[group];
-    if (!src || !Object.keys(src).length) continue;
-    const dst = (doc.rules[group] ??= {});
-    for (const [id, value] of Object.entries(src)) {
-      if (Object.hasOwn(dst, id) && !equal(dst[id], value)) {
-        throw new Error(`Conflicting revisions of ${id}`);
-      }
-      dst[id] = structuredClone(value);
-    }
-  }
-}
-
-function createSkeleton(manifest) {
-  const docHeader = structuredClone(assertMapping(manifest.document, `${manifest.manifestPath} document`));
-  if (!docHeader.kind) docHeader.kind = "ruleset";
-  const doc = {
-    $schema: SCHEMA_URI,
-    rolemodelVersion: manifest.rolemodelVersion,
-    document: docHeader,
-    ...(manifest.character !== undefined && { character: structuredClone(manifest.character) }),
-    rules: { sources: {}, definitions: {} },
-  };
-  return doc;
-}
-
-async function loadPackageDir(pkgDir, ctx, meta) {
-  const stackKey = `pkg:${pkgDir}`;
-  if (ctx.activeStack.includes(stackKey)) {
-    const cycle = [...ctx.activeStack.slice(ctx.activeStack.indexOf(stackKey)), stackKey]
-      .map((k) => k.replace(/^pkg:/, ""));
-    throw new Error(`Import cycle detected: ${cycle.join(" -> ")}`);
-  }
-  if (ctx.compiledCache.has(stackKey)) {
-    const cached = ctx.compiledCache.get(stackKey);
-    if (cached.modulePath) {
-      recordModule(ctx, cached.modulePath, meta.targetKey, meta.label, meta.requester);
-    }
-    return cached.doc;
-  }
-
-  ctx.activeStack.push(stackKey);
-  try {
-    const manifest = await readManifest(pkgDir, meta.isRoot, meta.isRemote);
-    if (manifest.modulePath) {
-      recordModule(ctx, manifest.modulePath, meta.targetKey, meta.label, meta.requester);
-    }
-
-    const importedDocs = [];
-    const importedRuleModules = [];
-    for (const rawImport of manifest.imports) {
+function createNodeLoader() {
+  return {
+    stackKey: (pkgDir) => `pkg:${pkgDir}`,
+    displayStackKey: (key) => key.replace(/^pkg:/, ""),
+    readManifest: (pkgDir, meta) => readManifest(pkgDir, meta.isRoot, meta.isRemote),
+    async resolveImport(rawImport, pkgDir, manifest, ctx, meta) {
       const parsed = parseImportSpecifier(rawImport);
       const { resolved, replaced } = applyReplace(parsed, ctx.replaceLayers);
-      let loaded;
+      let resolvedPath;
+      let childMeta;
       if (resolved.kind === "remote") {
         const fetched = await fetchRemote(resolved, ctx);
         const childTargetKey = `remote:${resolved.spec}`;
         recordModule(ctx, resolved.modulePath, childTargetKey, resolved.spec, manifest.manifestPath);
-        loaded = await loadResolvedTarget(fetched.resolvedPath, ctx, {
+        resolvedPath = fetched.resolvedPath;
+        childMeta = {
           isRoot: false,
           isRemote: true,
           targetKey: childTargetKey,
@@ -844,105 +523,83 @@ async function loadPackageDir(pkgDir, ctx, meta) {
           displayFile: resolved.spec,
           requester: manifest.manifestPath,
           allowRuleModule: true,
-        });
+        };
       } else {
-        const localPath =
-          resolved.localPath ??
-          (isAbsolute(resolved.spec) ? resolved.spec : resolve(pkgDir, resolved.spec));
-        const childTargetKey = `local:${localPath}`;
+        resolvedPath =
+          resolved.localPath ?? (isAbsolute(resolved.spec) ? resolved.spec : resolve(pkgDir, resolved.spec));
+        const childTargetKey = `local:${resolvedPath}`;
         if (replaced && parsed.kind === "remote") {
-          recordModule(ctx, parsed.modulePath, childTargetKey, `${localPath} (replaces ${parsed.spec})`, manifest.manifestPath);
+          recordModule(
+            ctx,
+            parsed.modulePath,
+            childTargetKey,
+            `${resolvedPath} (replaces ${parsed.spec})`,
+            manifest.manifestPath,
+          );
         }
-        loaded = await loadResolvedTarget(localPath, ctx, {
+        childMeta = {
           isRoot: false,
           isRemote: meta.isRemote && !replaced,
           targetKey: childTargetKey,
-          label: localPath,
-          displayFile: localPath,
+          label: resolvedPath,
+          displayFile: resolvedPath,
           requester: manifest.manifestPath,
           allowRuleModule: true,
-        });
+        };
       }
-      if (loaded.kind === "rule-module") importedRuleModules.push(loaded);
-      else importedDocs.push({ doc: loaded.doc, label: loaded.label });
-    }
-
-    let doc;
-    if (manifest.base !== undefined) {
+      if (!existsSync(resolvedPath)) throw new Error(`Target not found: ${resolvedPath}`);
+      const info = await stat(resolvedPath);
+      if (info.isDirectory()) return { kind: "package", pkgRef: resolvedPath, meta: childMeta };
+      if (!info.isFile()) throw new Error(`Unsupported target: ${resolvedPath}`);
+      if (basename(resolvedPath) === MANIFEST_NAME) {
+        return { kind: "package", pkgRef: dirname(resolvedPath), meta: childMeta };
+      }
+      const displayFile = childMeta.displayFile ?? resolvedPath;
+      const text = await readFile(resolvedPath, "utf8");
+      const format = fileFormat(resolvedPath);
+      if (format === "json") {
+        return { kind: "document", doc: parseRolemodel(text, "json", displayFile), label: childMeta.label };
+      }
+      const raw = parseYamlFile(text, displayFile);
+      if (isCompleteDocument(raw)) {
+        return { kind: "document", doc: parseRolemodel(text, "yaml", displayFile), label: childMeta.label };
+      }
+      return { kind: "rule-module", text, file: displayFile, label: childMeta.label };
+    },
+    async loadBase(pkgDir, manifest) {
       const basePath = resolve(pkgDir, manifest.base);
       const baseText = await readFile(basePath, "utf8");
-      doc = structuredClone(parseRolemodel(baseText, fileFormat(basePath), basePath));
-    } else if (manifest.document !== undefined) {
-      doc = createSkeleton(manifest);
-    } else if (importedDocs.length) {
-      doc = structuredClone(importedDocs.shift().doc);
-    } else {
-      throw new Error(
-        `Package ${manifest.manifestPath} must declare "base", "document", or import a ruleset/document.`,
-      );
-    }
-
-    for (const imp of importedDocs) {
-      mergeRulesetInto(doc, imp.doc, imp.label);
-    }
-    mergeManifestMaps(doc, manifest);
-
-    const moduleOpts = {
-      validate: false,
-      ...(manifest.sourceRef !== undefined && { sourceRef: manifest.sourceRef }),
-      ...(manifest.activation !== undefined && { activation: manifest.activation }),
-    };
-
-    for (const mod of importedRuleModules) {
-      doc = compileModule(doc, mod.text, { ...moduleOpts, file: mod.file });
-    }
-
-    const ruleFiles = await expandFilePatterns(pkgDir, manifest.files);
-    for (const entry of ruleFiles) {
-      const text = await readFile(entry.full, "utf8");
-      doc = compileModule(doc, text, { ...moduleOpts, file: entry.full });
-    }
-
-    doc = validate(doc);
-    ctx.compiledCache.set(stackKey, { doc, modulePath: manifest.modulePath });
-    return doc;
-  } finally {
-    ctx.activeStack.pop();
-  }
+      return parseRolemodel(baseText, fileFormat(basePath), basePath);
+    },
+    async loadFiles(pkgDir, manifest) {
+      const entries = await expandFilePatterns(pkgDir, manifest.files);
+      const out = [];
+      for (const entry of entries) {
+        out.push({ file: entry.full, text: await readFile(entry.full, "utf8") });
+      }
+      return out;
+    },
+  };
 }
 
-async function loadResolvedTarget(resolvedPath, ctx, meta) {
-  if (!existsSync(resolvedPath)) {
-    throw new Error(`Target not found: ${resolvedPath}`);
-  }
+async function loadSingleTarget(resolvedPath, ctx, meta) {
+  if (!existsSync(resolvedPath)) throw new Error(`Target not found: ${resolvedPath}`);
   const info = await stat(resolvedPath);
-  if (info.isDirectory()) {
-    const doc = await loadPackageDir(resolvedPath, ctx, meta);
-    return { kind: "document", doc, label: meta.label };
-  }
-  if (!info.isFile()) {
-    throw new Error(`Unsupported target: ${resolvedPath}`);
-  }
+  const loader = createNodeLoader();
+  if (info.isDirectory()) return compilePackageGraph(resolvedPath, loader, ctx, meta);
+  if (!info.isFile()) throw new Error(`Unsupported target: ${resolvedPath}`);
   if (basename(resolvedPath) === MANIFEST_NAME) {
-    const doc = await loadPackageDir(dirname(resolvedPath), ctx, meta);
-    return { kind: "document", doc, label: meta.label };
+    return compilePackageGraph(dirname(resolvedPath), loader, ctx, meta);
   }
   const displayFile = meta.displayFile ?? resolvedPath;
   const text = await readFile(resolvedPath, "utf8");
   const format = fileFormat(resolvedPath);
-  if (format === "json") {
-    return { kind: "document", doc: parseRolemodel(text, "json", displayFile), label: meta.label };
-  }
+  if (format === "json") return parseRolemodel(text, "json", displayFile);
   const raw = parseYamlFile(text, displayFile);
-  if (isCompleteDocument(raw)) {
-    return { kind: "document", doc: parseRolemodel(text, "yaml", displayFile), label: meta.label };
-  }
-  if (!meta.allowRuleModule) {
-    throw new Error(
-      `YAML file "${displayFile}" is a rule module, not a complete document. Import it from a ${MANIFEST_NAME} package or pass a base document.`,
-    );
-  }
-  return { kind: "rule-module", text, file: displayFile, label: meta.label };
+  if (isCompleteDocument(raw)) return parseRolemodel(text, "yaml", displayFile);
+  throw new Error(
+    `YAML file "${displayFile}" is a rule module, not a complete document. Import it from a ${MANIFEST_NAME} package or pass a base document.`,
+  );
 }
 
 function normalizeOptionsReplace(rawReplace, cwd) {
@@ -1004,7 +661,7 @@ export async function compilePackage(target, options = {}) {
       throw new Error(`--update-lock requires a local ${MANIFEST_NAME} package.`);
     }
     const fetched = await fetchRemote(parsedTarget, ctx);
-    const loaded = await loadResolvedTarget(fetched.resolvedPath, ctx, {
+    return loadSingleTarget(fetched.resolvedPath, ctx, {
       isRoot: true,
       isRemote: true,
       targetKey: `remote:${parsedTarget.spec}`,
@@ -1013,29 +670,21 @@ export async function compilePackage(target, options = {}) {
       requester: "<root>",
       allowRuleModule: false,
     });
-    return loaded.doc;
   }
 
   const localPath = parsedTarget.localPath;
-  if (!existsSync(localPath)) {
-    throw new Error(`Target not found: ${target}`);
-  }
+  if (!existsSync(localPath)) throw new Error(`Target not found: ${target}`);
   const info = await stat(localPath);
   let rootPkgDir;
-  if (info.isDirectory()) {
-    rootPkgDir = localPath;
-  } else if (info.isFile() && basename(localPath) === MANIFEST_NAME) {
-    rootPkgDir = dirname(localPath);
-  }
+  if (info.isDirectory()) rootPkgDir = localPath;
+  else if (info.isFile() && basename(localPath) === MANIFEST_NAME) rootPkgDir = dirname(localPath);
 
   if (rootPkgDir) {
     const manifest = await readManifest(rootPkgDir, true, false);
     ctx.replaceLayers = loadReplaceLayers([cliReplace, manifest.localReplaceEntries, manifest.replaceEntries]);
     ctx.lockPath = join(rootPkgDir, LOCKFILE_NAME);
-    if (!updateLock) {
-      ctx.lock = await readLockfile(ctx.lockPath);
-    }
-    const doc = await loadPackageDir(rootPkgDir, ctx, {
+    if (!updateLock) ctx.lock = await readLockfile(ctx.lockPath);
+    const doc = await compilePackageGraph(rootPkgDir, createNodeLoader(), ctx, {
       isRoot: true,
       isRemote: false,
       targetKey: `local:${rootPkgDir}`,
@@ -1043,16 +692,14 @@ export async function compilePackage(target, options = {}) {
       displayFile: target,
       requester: "<root>",
     });
-    if (updateLock) {
-      await writeLockfile(ctx.lockPath, ctx.nextLockPackages);
-    }
+    if (updateLock) await writeLockfile(ctx.lockPath, ctx.nextLockPackages);
     return doc;
   }
 
   if (updateLock) {
     throw new Error(`--update-lock requires a local ${MANIFEST_NAME} package.`);
   }
-  const loaded = await loadResolvedTarget(localPath, ctx, {
+  return loadSingleTarget(localPath, ctx, {
     isRoot: true,
     isRemote: false,
     targetKey: `local:${localPath}`,
@@ -1061,5 +708,4 @@ export async function compilePackage(target, options = {}) {
     requester: "<root>",
     allowRuleModule: false,
   });
-  return loaded.doc;
 }

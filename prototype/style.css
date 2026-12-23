@@ -892,6 +892,57 @@ label,
   margin: 12px auto 0;
   max-width: 40ch;
 }
+.home .remote-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 16px;
+}
+.home .remote-form input {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.home .remote-form button {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.home .remote-hint {
+  font-size: 13px;
+  color: var(--muted, #5b625a);
+  overflow-wrap: anywhere;
+}
+.home .catalog-list {
+  margin-top: 24px;
+}
+.home .catalog-list > h2 {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0 0 12px;
+}
+.home .catalog-card .row {
+  flex-wrap: wrap;
+}
+.home .catalog-card h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.home .catalog-card small {
+  color: var(--gold);
+}
+.home .catalog-card .actions {
+  margin: 14px 0 8px;
+}
+.home .catalog-card details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.home .catalog-card summary {
+  font-size: 14px;
+}
 .saved-character {
   width: 100%;
   justify-content: space-between;

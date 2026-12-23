@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node scripts/validate.mjs && node --test tests/*.test.mjs",
     "compile": "node scripts/compile.mjs",
+    "site": "node scripts/site.mjs",
     "start": "node prototype/server.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:pkl": "node scripts/pkl-trial.mjs"

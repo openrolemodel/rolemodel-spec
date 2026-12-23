@@ -657,3 +657,37 @@ npm run --silent compile -- --update-lock ./my-homebrew > out.json
 
 In JavaScript (Node only), import `compilePackage(target, options)` from
 [src/packages.mjs](src/packages.mjs).
+
+## Publishing a static release site
+
+To publish a versioned, browser-installable archive (for GitHub Pages,
+Cloudflare Pages, or any CORS-enabled static host), add an optional `site:`
+block to `rolemodel.yaml`:
+
+```yaml
+site:
+  title: Nimble (1E)
+  summary: Fast, tactical fantasy RPG rules pack for Rolemodel (1E).
+  home: site.md
+  url: https://example.github.io/my-pack/
+  spaUrl: https://example.github.io/rolemodel/
+```
+
+Run `npm run --silent site -- --version v1.0-beta1 --out dist-site [--archive prev-site] [--notes notes.md] <target>`
+to generate:
+
+- `index.html` and `style.css` — landing page with optional Markdown (`site.home` / `--home`), latest downloads, copyable SPA link, version archive table, and license attribution.
+- `index.json` — machine-readable catalog of archived versions, metadata, sources, and SHA-256 checksums.
+- `<version>/ruleset.rolemodel.json`, `<version>/ruleset.rolemodel.yaml`, `<version>/manifest.json`, and `<version>/index.html` — immutable per-version artifacts.
+
+Re-running with a new `--version` against the same `--out` (or `--archive`)
+preserves prior versions; pass `--no-latest` to publish a maintenance patch
+without changing `latest`.
+
+In the Rolemodel SPA, installed systems are cached in **IndexedDB** (no
+rulesets are baked into `app.js`). Players can install rules from:
+- Featured catalog entries (e.g. Nimble 1E).
+- A published site URL (with version picker and SHA-256 integrity check).
+- A direct HTTPS `.rolemodel.json` / `.rolemodel.yaml` URL.
+- A minimal raw GitHub homebrew package (`github.com/owner/repo[/subpath]@<tag-or-sha>` with explicit `files:` — no CI or release site required).
+- A local `.rolemodel.json` / `.rolemodel.yaml` file (or local path when running `prototype/server.mjs`).
