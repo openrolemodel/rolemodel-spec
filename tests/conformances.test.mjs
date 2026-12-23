@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "../src/resolver.mjs";
 import { validate } from "../src/library.mjs";
+import { semanticValidate } from "../src/semantic.mjs";
+import { compileModule } from "../src/authoring.mjs";
+import { parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
+import { startOperation } from "../src/operations.mjs";
 import example from "../examples/valid/throwing.rolemodel.json" with { type: "json" };
+import mage from "../examples/valid/spellcaster.rolemodel.json" with { type: "json" };
 
 function setup() {
   const doc = structuredClone(example);
@@ -262,4 +267,210 @@ test("Protocol appliesTo rejects meta kinds and incompatible rank or onUse contr
     () => validate(doc),
     (err) => err.diagnostics.some((d) => d.code === "protocol.incompatible" && /onUse/.test(d.message)),
   );
+});
+
+test("Protocol properties are scoped by declaring protocol: clashes require disambiguation even with identical types", () => {
+  const baseYaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Attack: dusk.proto.attack
+  MeleeAttack: dusk.proto.meleeAttack
+  WeaponAttack: dusk.proto.weaponAttack
+  Blink: dusk.proto.blink
+value dusk.reach: { valueType: integer, default: 2 }
+value dusk.blinkDist: { valueType: integer, default: 6 }
+value dusk.die: { valueType: dice, default: { kind: dice, count: 1, faces: 6 } }
+protocol Attack:
+  appliesTo: capability
+  properties:
+    distance: { type: value, valueType: integer }
+  roll:
+    outcomes:
+      - { id: hit, name: Hit }
+  contributions:
+    - id: attackBonus
+      protocolRef: Attack
+      stage: afterOutcome
+      participation: automatic
+      bonus: =$property.distance
+protocol MeleeAttack:
+  conformsTo: [Attack]
+protocol WeaponAttack:
+  conformsTo: [Attack]
+protocol Blink:
+  appliesTo: capability
+  properties:
+    distance: { type: value, valueType: integer }
+  contributions:
+    - id: blinkBonus
+      protocolRef: Blink
+      stage: afterOutcome
+      participation: automatic
+      bonus: =$property.distance
+capability dusk.swordStrike:
+  conformsTo: [MeleeAttack, WeaponAttack]
+  propertyRefs:
+    distance: dusk.reach
+  roll:
+    property: dusk.die
+    outcomes: [{ id: hit, name: Hit }]
+feature dusk.blinkMod:
+  modify:
+    - { protocolRef: Blink, property: distance, phase: add, operation: add, priority: 1, value: 3 }
+type dusk.mage:
+  grants: [dusk.swordStrike, dusk.blinkMod]
+`;
+  // Wait: roll.property must name a published property; bind die properly.
+  const fixedYaml = baseYaml
+    .replace("  roll:\n    property: dusk.die", "  propertyRefs:\n    distance: dusk.reach\n    die: dusk.die\n  roll:\n    property: die")
+    .replace("  propertyRefs:\n    distance: dusk.reach\n  propertyRefs:", "  propertyRefs:");
+
+  // Diamond inheritance (MeleeAttack -> Attack, WeaponAttack -> Attack) keeps bare distance valid.
+  const diamondDoc = compileModule(mage, fixedYaml);
+  assert.deepEqual(semanticValidate(diamondDoc).errors, []);
+
+  // Same-type clash: conforming to both Attack and Blink with bare distance fails with property.conflict.
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        fixedYaml.replace(
+          "conformsTo: [MeleeAttack, WeaponAttack]",
+          "conformsTo: [Attack, Blink]",
+        ),
+      ),
+    (err) => err.diagnostics.some((d) => d.code === "property.conflict"),
+  );
+
+  // Missing qualified slots fail with protocol.property.
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        fixedYaml
+          .replace("conformsTo: [MeleeAttack, WeaponAttack]", "conformsTo: [Attack, Blink]")
+          .replace("    distance: dusk.reach\n", ""),
+      ),
+    (err) => err.diagnostics.filter((d) => d.code === "protocol.property").length >= 2,
+  );
+
+  // Disambiguating both slots succeeds, isolates modify/contributions, and round-trips through YAML/JSON.
+  const disambiguatedYaml = fixedYaml
+    .replace("conformsTo: [MeleeAttack, WeaponAttack]", "conformsTo: [Attack, Blink]")
+    .replace(
+      "    distance: dusk.reach\n",
+      "    Attack.distance: dusk.reach\n    Blink.distance: dusk.blinkDist\n",
+    )
+    .replace(
+      "  roll:\n    property: die",
+      "  availability: =$property.Attack.distance < $property.Blink.distance\n  roll:\n    property: die",
+    )
+    .replace(
+      "    - { protocolRef: Blink, property: distance, phase: add, operation: add, priority: 1, value: 3 }",
+      "    - { protocolRef: Blink, property: Blink.distance, phase: add, operation: add, priority: 1, value: 3 }",
+    );
+  const doc = compileModule(mage, disambiguatedYaml);
+  const actor = resolve(validate(doc));
+  assert.equal(actor.values["dusk.reach"], 2);
+  assert.equal(actor.values["dusk.blinkDist"], 9);
+  const op = startOperation(doc, actor, "dusk.swordStrike").advance({}, () => 0).advance().advance();
+  // Attack.distance (2) + Blink.distance (9) = 11 bonus on top of d6 result (1).
+  assert.equal(op.total, 12);
+
+  // Bare $property.distance on the clashing capability itself fails with property.conflict.
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        disambiguatedYaml.replace(
+          "$property.Attack.distance < $property.Blink.distance",
+          "$property.distance > 0",
+        ),
+      ),
+    (err) => err.diagnostics.some((d) => d.code === "property.conflict"),
+  );
+
+  // Binding both Attack.distance and derived MeleeAttack.distance fails with property.duplicate.
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        fixedYaml.replace(
+          "    distance: dusk.reach\n",
+          "    Attack.distance: dusk.reach\n    MeleeAttack.distance: dusk.reach\n",
+        ),
+      ),
+    (err) => err.diagnostics.some((d) => d.code === "property.duplicate"),
+  );
+
+  // YAML and JSON round-trip qualified keys losslessly using protocol aliases.
+  for (const format of ["json", "yaml"]) {
+    const text = stringifyRolemodel(doc, format);
+    assert.match(text, /Attack\.distance/);
+    assert.match(text, /Blink\.distance/);
+    assert.match(text, /\$property\.Attack\.distance/);
+    assert.deepEqual(parseRolemodel(text, format), doc);
+  }
+
+  // Binding both clashing slots explicitly to the same value ID is permitted.
+  const shared = compileModule(
+    mage,
+    disambiguatedYaml.replace("Blink.distance: dusk.blinkDist", "Blink.distance: dusk.reach"),
+  );
+  assert.deepEqual(semanticValidate(shared).errors, []);
+});
+
+test("Different-type clash disambiguates cleanly and runtime confer isolates clashing protocols", () => {
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+aliases:
+  Attack: dusk.proto.attack
+  Blink: dusk.proto.blink
+value dusk.reach: { valueType: integer, default: 2 }
+value dusk.blinkDist: { valueType: string, default: far }
+protocol Attack:
+  appliesTo: capability
+  properties:
+    distance: { type: value, valueType: integer }
+protocol Blink:
+  appliesTo: capability
+  properties:
+    distance: { type: value, valueType: string }
+capability dusk.strike:
+  conformsTo: [Attack]
+  propertyRefs:
+    distance: dusk.reach
+feature dusk.grantBlink:
+  confer:
+    - targetRef: dusk.strike
+      protocolRef: Blink
+      propertyRefs:
+        distance: dusk.blinkDist
+type dusk.mage:
+  grants: [dusk.strike, dusk.grantBlink]
+`;
+  const doc = compileModule(mage, yaml);
+  const actor = resolve(validate(doc));
+  assert.deepEqual(
+    actor.diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert.equal(actor.propertyRefs["dusk.strike"]["dusk.proto.attack.distance"], "dusk.reach");
+  assert.equal(actor.propertyRefs["dusk.strike"]["dusk.proto.blink.distance"], "dusk.blinkDist");
+  assert.equal(actor.propertyRefs["dusk.strike"].distance, undefined);
+
+  // Direct conformance to both with different types also succeeds when qualified.
+  const direct = compileModule(
+    mage,
+    yaml
+      .replace("conformsTo: [Attack]", "conformsTo: [Attack, Blink]")
+      .replace(
+        "    distance: dusk.reach",
+        "    Attack.distance: dusk.reach\n    Blink.distance: dusk.blinkDist",
+      )
+      .replace("grants: [dusk.strike, dusk.grantBlink]", "grants: [dusk.strike]"),
+  );
+  assert.deepEqual(semanticValidate(direct).errors, []);
 });

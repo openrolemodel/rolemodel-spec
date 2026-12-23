@@ -1,11 +1,32 @@
 import { evaluate, boolean, typed } from "./expressions.mjs";
+import { resolveBindingRef } from "./protocols.mjs";
 
-export function availability(cap, read, resources, types, defs, owner, properties, inherited, shared) {
+export function availability(
+  cap,
+  read,
+  resources,
+  types,
+  defs,
+  owner,
+  properties,
+  inherited,
+  shared,
+  def,
+  protocols,
+) {
   const prefix = "rolemodel.context.owner.";
   const property = "rolemodel.context.property.";
-  function input(id) {
-    if (id.startsWith(property)) return read(properties?.[id.slice(property.length)] ?? id);
-    return read(!owner && id.startsWith(prefix) ? id.slice(prefix.length) : id);
+  function makeInput(protocolScope) {
+    return function input(id) {
+      if (id.startsWith(property)) {
+        const key = id.slice(property.length);
+        const ref = def
+          ? resolveBindingRef(properties, def, key, defs, protocolScope, protocols)
+          : properties?.[key];
+        return read(ref ?? id);
+      }
+      return read(!owner && id.startsWith(prefix) ? id.slice(prefix.length) : id);
+    };
   }
   const reasons = [],
     costs = {},
@@ -21,6 +42,7 @@ export function availability(cap, read, resources, types, defs, owner, propertie
         throw new Error("Invalid activation type");
     }
     for (const rule of [...inherited, cap]) {
+      const input = makeInput(rule.protocol);
       if (rule.availability && !boolean(evaluate(rule.availability, input)))
         reasons.push(rule.reason ?? "Requirements not met");
       for (const [field, totals] of [

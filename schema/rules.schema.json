@@ -103,7 +103,7 @@
     },
     "propertyRefs": {
       "type": "object",
-      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_.]*$" },
+      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
       "additionalProperties": { "$ref": "#/$defs/identifier" }
     },
     "mechanic": {
@@ -150,13 +150,13 @@
           "required": ["kind", "operation", "phase", "priority", "value"],
           "properties": {
             "kind": { "const": "modify" },
-            "property": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.]*$" },
+            "property": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
             "definitionRef": { "$ref": "#/$defs/identifier" },
             "sourceProtocolRef": { "$ref": "#/$defs/identifier" },
             "protocolRef": { "$ref": "#/$defs/identifier" },
             "attached": { "type": "boolean" },
             "targetValueRef": { "$ref": "#/$defs/identifier" },
-            "whenProperty": { "type":"object", "required":["key","equals"], "properties":{"key":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_.]*$"},"equals":{"type":"string"}}, "additionalProperties":false },
+            "whenProperty": { "type":"object", "required":["key","equals"], "properties":{"key":{"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_.-]*$"},"equals":{"type":"string"}}, "additionalProperties":false },
             "operation": { "enum": ["set", "add", "multiply", "minimum", "maximum", "append", "appendAll", "remove", "removeAll"] },
             "phase": { "enum": ["replace", "add", "multiply", "bounds", "collection"] },
             "priority": { "type": "integer" },
@@ -194,7 +194,7 @@
     },
     "referenceMap": {
       "type": "object",
-      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+      "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$" },
       "additionalProperties": { "$ref": "#/$defs/identifier" },
       "minProperties": 1
     },

@@ -1,4 +1,4 @@
-import { resolveRollConfig, valueBindings } from "./protocols.mjs";
+import { resolveBindingRef, resolveRollConfig, valueBindings } from "./protocols.mjs";
 import { matches, rankOf, rankSources } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
@@ -516,6 +516,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     const d = defs[id];
     if (d.kind === "protocol") protocols.push(id);
     if (d.capability) {
+      const activeProtocols = Object.keys(effective.conformances[id] ?? {});
       const propertyRefs = effective.properties[id] ?? valueBindings(d, defs);
       const capability = (capabilities[id] = availability(
         d.capability,
@@ -525,10 +526,10 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         defs,
         owner,
         propertyRefs,
-        Object.keys(effective.conformances[id] ?? {})
-          .map((p) => defs[p].onUse)
-          .filter(Boolean),
+        activeProtocols.filter((p) => defs[p].onUse).map((p) => ({ ...defs[p].onUse, protocol: p })),
         sharedValues,
+        d,
+        activeProtocols,
       ));
       if (propertyRefs) {
         capability.properties = {};
@@ -545,10 +546,27 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const spec = d.capability.roll;
       if (spec && capability.operation) {
-        const rollConfig = resolveRollConfig(spec, defs, Object.keys(effective.conformances[id] ?? {}));
-        const value = rollConfig.property ? capability.properties?.[rollConfig.property]?.value : undefined;
+        const rollSources = {};
+        const rollConfig = resolveRollConfig(spec, defs, activeProtocols, undefined, rollSources);
+        const value = rollConfig.property
+          ? resolveBindingRef(
+              capability.properties,
+              d,
+              rollConfig.property,
+              defs,
+              rollSources.property,
+              activeProtocols,
+            )?.value
+          : undefined;
         const adjustment = rollConfig.adjustmentProperty
-          ? capability.properties?.[rollConfig.adjustmentProperty]?.value
+          ? resolveBindingRef(
+              capability.properties,
+              d,
+              rollConfig.adjustmentProperty,
+              defs,
+              rollSources.adjustmentProperty,
+              activeProtocols,
+            )?.value
           : 0;
         if (adjustment === undefined || !rollable(value, adjustment)) {
           capability.operation = null;

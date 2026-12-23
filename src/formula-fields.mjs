@@ -1,4 +1,4 @@
-import { propertiesOf } from "./protocols.mjs";
+import { propertySlots } from "./protocols.mjs";
 import { checkAmbiguity, visibleChildren } from "./definition-names.mjs";
 import documentSchema from "../schema/rolemodel.schema.json" with { type: "json" };
 import rules from "../schema/rules.schema.json" with { type: "json" };
@@ -18,6 +18,18 @@ const allContextRoots = [...contextRefRoots, ...contextFieldRoots, ...contextSca
   (r) => "$" + r,
 );
 
+export function expandPropertyKey(key, expandRef) {
+  const dot = typeof key === "string" ? key.lastIndexOf(".") : -1;
+  if (dot === -1) return key;
+  return expandRef(key.slice(0, dot)) + "." + key.slice(dot + 1);
+}
+
+export function shortenPropertyKey(key, shortenRef) {
+  const dot = typeof key === "string" ? key.lastIndexOf(".") : -1;
+  if (dot === -1) return key;
+  return shortenRef(key.slice(0, dot)) + "." + key.slice(dot + 1);
+}
+
 export function expandContext(name, resolveTarget) {
   if (typeof name !== "string" || !name.startsWith("$")) return undefined;
   const body = name.slice(1);
@@ -25,6 +37,8 @@ export function expandContext(name, resolveTarget) {
   const root = dot === -1 ? body : body.slice(0, dot);
   const rest = dot === -1 ? "" : body.slice(dot + 1);
   if (contextScalarRoots.has(root) && dot === -1) return contextPrefix + root;
+  if (root === "property" && rest)
+    return contextPrefix + "property." + (rest.includes(".") ? expandPropertyKey(rest, resolveTarget) : rest);
   if (contextRefRoots.has(root) && rest) return contextPrefix + root + "." + resolveTarget(rest);
   if (contextFieldRoots.has(root) && rest) return contextPrefix + root + "." + rest;
   throw Object.assign(new Error("Unknown context reference " + name), {
@@ -45,6 +59,8 @@ export function compactContext(id, shortenTarget) {
   const root = dot === -1 ? body : body.slice(0, dot);
   const rest = dot === -1 ? "" : body.slice(dot + 1);
   if (contextScalarRoots.has(root) && dot === -1) return "$" + root;
+  if (root === "property" && rest)
+    return "$property." + (rest.includes(".") ? shortenPropertyKey(rest, shortenTarget) : rest);
   if (contextRefRoots.has(root) && rest) return "$" + root + "." + shortenTarget(rest);
   if (contextFieldRoots.has(root) && rest) return "$" + root + "." + rest;
   return undefined;
@@ -238,6 +254,10 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
     inner = childScope(inner, value.aliases);
   }
   const namedKeys = schema.propertyNames?.$ref === "#/$defs/identifier";
+  const propertyMap = schema === rules.$defs.propertyRefs || schema === rules.$defs.referenceMap;
+  const mapPropertyKey = encode
+    ? (k) => shortenPropertyKey(k, bindings.shorten)
+    : (k) => expandPropertyKey(k, bindings.expand);
   const entries = new Map();
   for (const [key, item] of Object.entries(value)) {
     const child =
@@ -245,7 +265,7 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
         ? schema.properties[key]
         : schema.additionalProperties;
     const definitionTable = schema.additionalProperties?.$ref === "#/$defs/definition";
-    const short = namedKeys ? reference(key) : key;
+    const short = namedKeys ? reference(key) : propertyMap ? mapPropertyKey(key) : key;
     // A relative path is useful in a reference but cannot declare a child.
     const shadowed = bindings.explicit.has(short) && bindings.explicit.get(short) !== key;
     const field = encode && definitionTable && (short.includes(".") || shadowed) ? key : short;
@@ -271,6 +291,13 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
       !Array.isArray(item) &&
       typeof item === "object" &&
       !Object.hasOwn(item, "id");
+    const isPropertyField =
+      typeof item === "string" &&
+      item.includes(".") &&
+      (((schema === rules.$defs.rollConfig || schema === rules.$defs.capability.properties.roll) &&
+        (key === "property" || key === "adjustmentProperty")) ||
+        (schema.properties?.kind?.const === "modify" && key === "property") ||
+        (schema.properties?.key && schema.properties?.equals && key === "key"));
     const mapped =
       schema === rules.$defs.contributions.items && key === "useRef"
         ? encode
@@ -283,19 +310,21 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
                 throw new Error("Cannot resolve self useRef at " + path + ".useRef");
               })())
             : bindings.expand(item)
-        : schema === rules.$defs.capability && key === "activation"
-          ? reference(item)
-          : transform(
-              declaration ? { ...item, id: key } : item,
-              child,
-              encode,
-              path + "." + key,
-              nested,
-              root,
-              issues,
-              defs,
-              innerSelfId,
-            );
+        : isPropertyField
+          ? mapPropertyKey(item)
+          : schema === rules.$defs.capability && key === "activation"
+            ? reference(item)
+            : transform(
+                declaration ? { ...item, id: key } : item,
+                child,
+                encode,
+                path + "." + key,
+                nested,
+                root,
+                issues,
+                defs,
+                innerSelfId,
+              );
     if (encode && definitionTable) mapped.id = field;
     entries.set(field, mapped);
   }
@@ -306,8 +335,8 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
     value.conformsTo?.length
   ) {
     const refs = entries.get("propertyRefs");
-    for (const key of propertiesOf(value, defs).keys()) {
-      if (!Object.hasOwn(refs, key) || Object.hasOwn(schema.properties, key)) continue;
+    for (const [key, list] of propertySlots(value, defs).byName) {
+      if (list.length !== 1 || !Object.hasOwn(refs, key) || Object.hasOwn(schema.properties, key)) continue;
       if (
         value.kind === "capability" &&
         (Object.hasOwn(rules.$defs.capability.properties, key) ||

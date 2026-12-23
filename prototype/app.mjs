@@ -1,6 +1,6 @@
 import { dicePrompt } from "./dice.mjs";
 import { settings, picker, preferred, withDice } from "./rolling.mjs";
-import { resolveRollConfig } from "../src/protocols.mjs";
+import { resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
 import { startOperation } from "../src/operations.mjs";
 import { adjustmentHtml, optionsHtml, resultHtml, updateSelection } from "./operations.mjs";
 import { overrideDialog, resourceDialog } from "./resources.mjs";
@@ -394,10 +394,24 @@ function action(
   const { defs } = model;
   const spec = defs[key].capability?.roll;
   const props = result.capabilities[key]?.properties;
+  const activeProtocols = Object.keys(result.conformances[key] ?? {});
+  const rollSources = {};
   const rollConfig = spec
-    ? resolveRollConfig(spec, defs, Object.keys(result.conformances[key] ?? {}))
+    ? resolveRollConfig(spec, defs, activeProtocols, undefined, rollSources)
     : undefined;
-  const rollRef = rollConfig?.property ? props?.[rollConfig.property]?.ref : undefined;
+  const rollRef = rollConfig?.property
+    ? resolveBindingRef(props, defs[key], rollConfig.property, defs, rollSources.property, activeProtocols)?.ref
+    : undefined;
+  const adjRef = rollConfig?.adjustmentProperty
+    ? resolveBindingRef(
+        props,
+        defs[key],
+        rollConfig.adjustmentProperty,
+        defs,
+        rollSources.adjustmentProperty,
+        activeProtocols,
+      )?.ref
+    : undefined;
   const stage = spec ? startOperation(doc, result, key, { situational }) : undefined;
   const preview = stage?.preview(selected);
   if (!stage && !ready)
@@ -538,11 +552,7 @@ function action(
           ? formatValue(preview.value, names) +
             (preview.bonus ? (preview.bonus > 0 ? " + " : " − ") + Math.abs(preview.bonus) : "")
           : formatValue(value, names);
-      if (
-        (stage?.choices.length || preview?.adjustmentInput) &&
-        ref === props?.[rollConfig?.adjustmentProperty]?.ref
-      )
-        return "";
+      if ((stage?.choices.length || preview?.adjustmentInput) && ref === adjRef) return "";
       const control =
         ref !== rollRef && rollable(value)
           ? picker(preferred(), "Rolling method for " + esc(name), true, "standaloneMethod") +
@@ -558,7 +568,7 @@ function action(
     d.name,
     (stage
       ? optionsHtml(stage, selected, preview) +
-        adjustmentHtml(preview, props?.[rollConfig?.adjustmentProperty]?.ref, result.subject, defs)
+        adjustmentHtml(preview, adjRef, result.subject, defs)
       : html) +
       properties +
       (d.capability?.trigger ? "<p>" + esc(d.capability.trigger) + "</p>" : "") +

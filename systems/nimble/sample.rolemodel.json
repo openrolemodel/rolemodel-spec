@@ -5305,10 +5305,6 @@
         },
         "appliesTo": "capability",
         "properties": {
-          "actionCost": {
-            "type": "value",
-            "valueType": "integer"
-          },
           "distance": {
             "type": "value",
             "valueType": "integer"

@@ -1,9 +1,11 @@
 import {
   allowedKinds,
   declares,
-  propertiesOf,
+  propertySlots,
   protocolsOf,
+  resolveBindingRef,
   resolveRollConfig,
+  resolveSlot,
   valueBindings,
 } from "./protocols.mjs";
 import { rankSources, matches } from "./progressions.mjs";
@@ -187,8 +189,42 @@ export function semanticValidate(document) {
   }
 
   const rankGraph = new Map();
-  function checkReference(id, key, ref, fields) {
-    const required = fields.get(key)?.conformsTo;
+  function checkPropertyRefs(expr, ownerDef, protocolScope, locationId = ownerDef?.id) {
+    if (!ownerDef) return;
+    for (const ref of expressionReferences(expr)) {
+      if (!ref.startsWith("rolemodel.context.property.")) continue;
+      const propKey = ref.slice("rolemodel.context.property.".length);
+      const res = resolveSlot(ownerDef, propKey, definitions, protocolScope);
+      if (res.status === "ambiguous")
+        error(
+          "property.conflict",
+          locationId +
+            " references ambiguous property " +
+            propKey +
+            "; qualify as " +
+            res.entries.map((e) => e.key).join(" or "),
+          { owner: locationId, token: propKey },
+        );
+      else if (res.status === "unknown")
+        error("property.unknown", locationId + " references unknown property " + propKey, {
+          owner: locationId,
+          token: propKey,
+        });
+    }
+  }
+  function checkReference(id, key, ref, ownerDef, protocolScope) {
+    const res = resolveSlot(ownerDef, key, definitions, protocolScope);
+    if (res.status === "ambiguous")
+      return error(
+        "property.conflict",
+        id +
+          " has ambiguous property " +
+          key +
+          "; qualify as " +
+          res.entries.map((e) => e.key).join(" or "),
+        { owner: id, token: key },
+      );
+    const required = res.status === "ok" ? res.slot.spec.conformsTo : undefined;
     if (!required)
       return error("property.unknown", id + " has no protocol declaring " + key, { owner: id, token: key });
     const target = requireDefinition(ref, id + " " + key);
@@ -248,28 +284,84 @@ export function semanticValidate(document) {
       error("property.owner", id + " must be a protocol to declare properties");
     for (const spec of Object.values(d.properties ?? {}))
       if (spec.type === "reference") requireDefinition(spec.conformsTo, id, "protocol");
-    const fields = propertiesOf(d, definitions, (key) =>
-      error("property.conflict", id + " inherits incompatible declarations for " + key),
+    const { slots, byName } = propertySlots(d, definitions, (name, ancestors) =>
+      error(
+        "property.conflict",
+        id + " has incompatible declarations for " + name + " (already declared by " + ancestors.join(", ") + ")",
+      ),
     );
-    if (kind !== "protocol")
-      for (const [key, spec] of fields) {
-        const ref = d.propertyRefs?.[key];
+    if (kind !== "protocol") {
+      const boundBySlot = new Map();
+      const ambiguousBare = new Set();
+      for (const [key, ref] of Object.entries(d.propertyRefs ?? {})) {
+        if (key.includes(".")) {
+          const res = resolveSlot(d, key, definitions);
+          if (res.status === "unknown")
+            error("property.unknown", id + " has no protocol declaring " + key, { owner: id, token: key });
+          else if (res.status === "ambiguous")
+            error(
+              "property.conflict",
+              id +
+                " has ambiguous property " +
+                key +
+                "; qualify with declaring protocol (" +
+                res.entries.map((e) => e.key).join(", ") +
+                ")",
+              { owner: id, token: key },
+            );
+          else if (boundBySlot.has(res.slot.key))
+            error("property.duplicate", id + " binds " + res.slot.key + " more than once", {
+              owner: id,
+              token: key,
+            });
+          else boundBySlot.set(res.slot.key, ref);
+        } else {
+          const entries = byName.get(key) ?? [];
+          if (entries.length > 1) {
+            ambiguousBare.add(key);
+            error(
+              "property.conflict",
+              id +
+                " has ambiguous property " +
+                key +
+                " declared by " +
+                entries.map((e) => e.protocol).join(" and ") +
+                "; qualify as " +
+                entries.map((e) => e.key).join(" and "),
+              { owner: id, token: key },
+            );
+          } else if (entries.length === 1) {
+            if (boundBySlot.has(entries[0].key))
+              error("property.duplicate", id + " binds " + entries[0].key + " more than once", {
+                owner: id,
+                token: key,
+              });
+            else boundBySlot.set(entries[0].key, ref);
+          }
+        }
+      }
+      for (const { name, key: slotKey, spec } of slots.values()) {
+        const ref = boundBySlot.get(slotKey);
+        const label = byName.get(name).length > 1 ? slotKey : name;
         if (spec.type === "reference") {
-          if (ref) checkReference(id, key, ref, fields);
-          else
+          if (ref) checkReference(id, slotKey, ref, d);
+          else if (!ambiguousBare.has(name))
             error(
               "property.missing",
-              id + " must supply " + key + " referencing a definition conforming to " + spec.conformsTo,
+              id + " must supply " + label + " referencing a definition conforming to " + spec.conformsTo,
               { owner: id },
             );
         } else if (!ref && kind !== "extension") {
-          error("protocol.property", id + " must publish " + key + " as " + spec.valueType, { owner: id });
+          if (!ambiguousBare.has(name))
+            error("protocol.property", id + " must publish " + label + " as " + spec.valueType, {
+              owner: id,
+            });
         } else if (ref && definitions[ref] && definitions[ref].valueType !== spec.valueType) {
           error(
             "property.type",
             id +
               "." +
-              key +
+              label +
               " requires " +
               spec.valueType +
               ", but " +
@@ -280,13 +372,14 @@ export function semanticValidate(document) {
           );
         }
       }
+    }
     const filter = d.choice?.optionFilter;
     if (filter?.conformsTo) {
       requireDefinition(filter.conformsTo, id, "protocol");
       checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
     }
     for (const [key, ref] of Object.entries(filter?.where ?? {}))
-      checkReference(id, key, ref, propertiesOf(definitions[filter.conformsTo], definitions));
+      checkReference(id, key, ref, definitions[filter.conformsTo], filter.conformsTo);
     const sources = rankSources(d, definitions);
     if (!sources.length) continue;
     if (kind !== "protocol" && kind !== "progression")
@@ -295,6 +388,7 @@ export function semanticValidate(document) {
       error("rank.source", id + " already derives its rank and cannot also use a track or progressionRef");
     if (sources.length > 1 && kind !== "protocol")
       error("rank.conflict", id + " inherits multiple ranks. Define rank explicitly.");
+    const rankScope = sources[0].kind === "protocol" ? sources[0].id : undefined;
     const edges = new Set();
     for (const ref of expressionReferences(sources[0].rank)) {
       if (ref === "owner.level") continue;
@@ -303,9 +397,20 @@ export function semanticValidate(document) {
         continue;
       }
       const key = ref.slice(0, -5);
-      if (fields.get(key)?.type !== "reference")
+      const res = resolveSlot(d, key, definitions, rankScope);
+      if (res.status === "ambiguous")
+        error(
+          "property.conflict",
+          id +
+            " has ambiguous property " +
+            key +
+            "; qualify as " +
+            res.entries.map((e) => e.key).join(" or "),
+          { owner: id, token: key },
+        );
+      else if (res.status !== "ok" || res.slot.spec.type !== "reference")
         error("rank.property", id + " has no declared reference property " + key, { owner: id, token: key });
-      const parent = d.propertyRefs?.[key];
+      const parent = resolveBindingRef(d.propertyRefs, d, key, definitions, rankScope);
       if (parent) {
         requireDefinition(parent, id + " " + key, "progression");
         edges.add(parent);
@@ -701,26 +806,31 @@ export function semanticValidate(document) {
           error("roll.binding", id + " references unavailable roll binding " + ref);
       }
     }
-    function checkRollConfig(resolved, local, { requireOutcomes = false } = {}) {
+    function checkRollConfig(resolved, local, { requireOutcomes = false, sources = {}, ownerDef = d } = {}) {
       const groups = resolved.groups ?? [];
       if (new Set(groups).size !== groups.length)
         error("roll.groups", id + " requires distinct component groups");
       for (const step of resolved.steps ?? [])
         if (!groups.includes(step.group)) error("roll.group", id + " lacks group " + step.group);
+      const stepScope = sources.steps ?? (ownerDef?.kind === "protocol" ? ownerDef.id : undefined);
       for (const step of local.steps ?? []) {
         check(step.count);
         checkRollRefs(step.count, { mode: "step" });
+        checkPropertyRefs(step.count, ownerDef, stepScope, id);
       }
       if (resolved.adjustmentInput && !(resolved.steps?.length))
         error("roll.input", id + " requires roll steps for situational adjustments");
       for (const rows of [local.outcomes, local.bindings])
         if (rows && new Set(rows.map((r) => r.id)).size !== rows.length)
           error("roll.duplicate", id + " contains duplicate IDs");
+      const outcomeScope = sources.outcomes ?? (ownerDef?.kind === "protocol" ? ownerDef.id : undefined);
       for (const [i, row] of (local.outcomes ?? []).entries()) {
         if (Boolean(row.when) === (i === local.outcomes.length - 1))
           error("roll.default", id + " requires exactly one unconditional outcome, last");
         check(row.when);
         check(row.draw?.repeatWhile);
+        checkPropertyRefs(row.when, ownerDef, outcomeScope, id);
+        checkPropertyRefs(row.draw?.repeatWhile, ownerDef, outcomeScope, id);
         for (const event of row.emits ?? []) checkEmission(event, id);
       }
       for (const row of resolved.outcomes ?? []) {
@@ -746,13 +856,37 @@ export function semanticValidate(document) {
       const allowed = allowedKinds(d, definitions);
       if (allowed && !allowed.has("capability"))
         error("roll.kind", id + " roll protocol must allow capabilities");
-      const resolved = resolveRollConfig(d.roll, definitions, protocolsOf(d, definitions), (field, srcs) =>
-        error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
+      const rollSources = {};
+      const resolved = resolveRollConfig(
+        d.roll,
+        definitions,
+        protocolsOf(d, definitions),
+        (field, srcs) =>
+          error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", ")),
+        rollSources,
       );
-      checkRollConfig(resolved, d.roll, { requireOutcomes: false });
+      for (const field of ["property", "adjustmentProperty"]) {
+        const key = d.roll[field];
+        if (!key) continue;
+        const res = resolveSlot(d, key, definitions, d.id);
+        if (res.status === "ambiguous")
+          error(
+            "property.conflict",
+            id +
+              " has ambiguous property " +
+              key +
+              "; qualify as " +
+              res.entries.map((e) => e.key).join(" or "),
+            { owner: id, token: key },
+          );
+        else if (res.status === "unknown")
+          error("property.unknown", id + " references unknown property " + key, { owner: id, token: key });
+      }
+      checkRollConfig(resolved, d.roll, { requireOutcomes: false, sources: rollSources, ownerDef: d });
     }
     if (d.capability?.roll) {
       const conflicted = new Set();
+      const rollSources = {};
       const resolved = resolveRollConfig(
         d.capability.roll,
         definitions,
@@ -761,12 +895,34 @@ export function semanticValidate(document) {
           conflicted.add(field);
           error("roll.conflict", id + " has conflicting roll " + field + " from " + srcs.join(", "));
         },
+        rollSources,
       );
-      checkRollConfig(resolved, d.capability.roll, { requireOutcomes: true });
+      checkRollConfig(resolved, d.capability.roll, {
+        requireOutcomes: true,
+        sources: rollSources,
+        ownerDef: d,
+      });
       if (!resolved.property && !conflicted.has("property"))
         error("capability.roll", id + " requires a roll property");
-      for (const key of [resolved.property, resolved.adjustmentProperty].filter(Boolean))
-        if (!valueBindings(d, definitions)?.[key]) error("capability.roll", id + " must publish " + key);
+      for (const field of ["property", "adjustmentProperty"]) {
+        const key = resolved[field];
+        if (!key) continue;
+        const res = resolveSlot(d, key, definitions, rollSources[field]);
+        if (res.status === "ambiguous")
+          error(
+            "property.conflict",
+            id +
+              " has ambiguous property " +
+              key +
+              "; qualify as " +
+              res.entries.map((e) => e.key).join(" or "),
+            { owner: id, token: key },
+          );
+        else if (res.status === "unknown")
+          error("property.unknown", id + " references unknown property " + key, { owner: id, token: key });
+        else if (!resolveBindingRef(valueBindings(d, definitions), d, key, definitions, rollSources[field]))
+          error("capability.roll", id + " must publish " + key);
+      }
     }
     if (d.contributions && new Set(d.contributions.map((r) => r.id)).size !== d.contributions.length)
       error("roll.duplicate", id + " contains duplicate IDs");
@@ -830,6 +986,9 @@ export function semanticValidate(document) {
         for (const ref of expressionReferences(expr))
           if (ref.startsWith(prefix))
             error("contribution.output", id + " cannot reference " + ref + " in condition, check, or costs");
+      const contribOwner = c.actionRef ? target : definitions[c.protocolRef];
+      const contribScope = c.actionRef ? undefined : c.protocolRef;
+      for (const expr of Object.values(c.costs ?? {})) checkPropertyRefs(expr, contribOwner, contribScope, id);
       const hasRollEffect = Boolean(
         c.adjustment || c.bonus || c.extraDice || c.check || c.dieOperations !== undefined,
       );
@@ -866,6 +1025,9 @@ export function semanticValidate(document) {
         check(c.value);
         check(c.when);
         check(c.condition);
+        checkPropertyRefs(c.value, contribOwner, contribScope, id);
+        checkPropertyRefs(c.when, contribOwner, contribScope, id);
+        checkPropertyRefs(c.condition, contribOwner, contribScope, id);
       } else {
         if (c.when !== undefined || c.input !== undefined)
           error("contribution.kind", id + " cannot use when or input without value");
@@ -939,6 +1101,7 @@ export function semanticValidate(document) {
         ]) {
           check(expr);
           checkRollRefs(expr, { mode: c.stage, bindingSets });
+          checkPropertyRefs(expr, contribOwner, contribScope, id);
         }
         if (c.adjustment && c.stage !== "beforeRoll")
           error("roll.adjustment", id + " must adjust before rolling");
@@ -1090,7 +1253,20 @@ export function semanticValidate(document) {
         if (target && !["type", "feature", "capability", "resource", "effect"].includes(target.kind))
           error("protocol.target", owner + " cannot confer on " + target.id);
       }
-      for (const ref of Object.values(mechanic.propertyRefs ?? {})) {
+      for (const [key, ref] of Object.entries(mechanic.propertyRefs ?? {})) {
+        const res = resolveSlot(definitions[mechanic.protocolRef], key, definitions, mechanic.protocolRef);
+        if (res.status === "ambiguous")
+          error(
+            "property.conflict",
+            owner +
+              " has ambiguous property " +
+              key +
+              "; qualify as " +
+              res.entries.map((e) => e.key).join(" or "),
+            { owner, token: key },
+          );
+        else if (res.status === "unknown")
+          error("property.unknown", owner + " has no protocol declaring " + key, { owner, token: key });
         requireDefinition(ref, owner, "value");
         if (currentValues.has(ref))
           error("resource.property", owner + " cannot expose stored quantities as modifier targets");
@@ -1107,22 +1283,66 @@ export function semanticValidate(document) {
       }
       if (protocolRef) requireDefinition(protocolRef, owner, "protocol");
       const target = definitionRef && requireDefinition(definitionRef, owner);
-      if (
+      const propOwner = target || definitions[protocolRef];
+      const propRes = resolveSlot(propOwner, property, definitions, protocolRef);
+      if (propRes.status === "ambiguous")
+        error(
+          "property.conflict",
+          owner +
+            " has ambiguous property " +
+            property +
+            "; qualify as " +
+            propRes.entries.map((e) => e.key).join(" or "),
+          { owner, token: property },
+        );
+      else if (propRes.status === "unknown")
+        error("property.unknown", owner + " has no protocol declaring " + property, {
+          owner,
+          token: property,
+        });
+      if (mechanic.whenProperty) {
+        const whenRes = resolveSlot(propOwner, mechanic.whenProperty.key, definitions, protocolRef);
+        if (whenRes.status === "ambiguous")
+          error(
+            "property.conflict",
+            owner +
+              " has ambiguous property " +
+              mechanic.whenProperty.key +
+              "; qualify as " +
+              whenRes.entries.map((e) => e.key).join(" or "),
+            { owner, token: mechanic.whenProperty.key },
+          );
+        else if (whenRes.status === "unknown")
+          error("property.unknown", owner + " has no protocol declaring " + mechanic.whenProperty.key, {
+            owner,
+            token: mechanic.whenProperty.key,
+          });
+      }
+      const hasBoundProperty =
         target &&
-        !(property === "maximum" && target.resource?.maximumValueRef) &&
-        !Object.hasOwn(target.propertyRefs ?? {}, property) &&
-        !publishers.some(
-          (m) =>
-            (m.targetRef === target.id || m.targetKind === target.kind) &&
-            Object.hasOwn(m.propertyRefs, property),
-        )
-      )
+        (Boolean(resolveBindingRef(target.propertyRefs, target, property, definitions, protocolRef)) ||
+          publishers.some(
+            (m) =>
+              (m.targetRef === target.id || m.targetKind === target.kind) &&
+              (propRes.status === "ok"
+                ? Boolean(
+                    resolveBindingRef(
+                      m.propertyRefs,
+                      definitions[m.protocolRef] ?? target,
+                      propRes.slot.key,
+                      definitions,
+                      m.protocolRef,
+                    ),
+                  )
+                : Object.hasOwn(m.propertyRefs, property)),
+          ));
+      if (target && !(property === "maximum" && target.resource?.maximumValueRef) && !hasBoundProperty)
         error("property.unknown", definitionRef + " has no property " + property);
       const key =
         property === "maximum" && target?.resource
           ? target.resource.maximumValueRef
-          : target?.propertyRefs?.[property];
-      if (propertiesOf(target || definitions[protocolRef], definitions).get(property)?.type === "reference")
+          : resolveBindingRef(target?.propertyRefs, target, property, definitions, protocolRef);
+      if (propRes.status === "ok" && propRes.slot.spec.type === "reference")
         error("property.static", owner + " cannot modify reference property " + property);
       if (key && !mechanic.attached) addValueEdges(key, mechanic.value, owner);
       else for (const ref of expressionReferences(mechanic.value)) requireValue(ref, owner);
@@ -1182,12 +1402,15 @@ export function semanticValidate(document) {
     if (definition.onUse && definition.kind !== "protocol")
       error("protocol.onUse", id + " must be a protocol");
     const cap = definition.capability ?? definition.onUse;
+    const capScope = definition.kind === "protocol" ? id : undefined;
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
+    checkPropertyRefs(cap?.availability, definition, capScope, id);
     for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {
         if (!currentValues.has(ref.replace(/^rolemodel\.context\.owner\./, "")))
           error("capability.pool", id + " must spend or gain a resource quantity: " + ref);
         for (const value of expressionReferences(expr)) requireValue(value, id);
+        if (map === cap?.gains || map === cap?.costs) checkPropertyRefs(expr, definition, capScope, id);
       }
     }
     for (const ref of expressionReferences(definition.requirements)) requireValue(ref, `${id} requirements`);

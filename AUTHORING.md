@@ -103,6 +103,15 @@ aliases start with a letter, `$` references never collide with definitions.
 `$owner.`, `$linked.`, `$progressionLevel.`, `$before.` and `$after.` also
 work in identifier-keyed maps such as `costs:` and `gains:`.
 
+Protocol properties are identified by `(declaringProtocol, name)`. When two
+unrelated protocols declare the same property name (even with identical
+types), the definition that conforms to both must qualify them using the
+protocol alias or ID — e.g. `Attack.distance` and `Blink.distance` in
+`propertyRefs:`, `modify`, `confer`, `roll`, and `$property.Attack.distance`.
+Diamond inheritance through a shared parent stays unambiguous, and rules
+authored on a protocol itself resolve bare `$property.<name>` within that
+protocol's scope.
+
 Alias targets must be full IDs. A short name must start with a letter,
 contain only letters, digits or underscores and be distinct from a qualified
 ID or boolean keyword. For example, prefer `MaxHP` to `max_hp`, which already

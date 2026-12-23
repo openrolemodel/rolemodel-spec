@@ -1,5 +1,5 @@
 import { flattenDefinitions } from "./semantic.mjs";
-import { protocolsOf, resolveRollConfig } from "./protocols.mjs";
+import { protocolsOf, resolveBindingRef, resolveRollConfig } from "./protocols.mjs";
 import { availability } from "./capabilities.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { roll, planDice, rollable, requestDice, selectedDice, filterAndBind, updatePart } from "./rolls.mjs";
@@ -36,7 +36,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
   const protocols = Object.keys(actor.conformances[id] ?? {});
-  const inherited = protocols.map((p) => defs[p].onUse).filter(Boolean);
+  const inherited = protocols.filter((p) => defs[p].onUse).map((p) => ({ ...defs[p].onUse, protocol: p }));
   const candidates = [...new Set([...root.active, ...actor.active])].flatMap((source) =>
     (defs[source].contributions ?? [])
       .filter(
@@ -52,7 +52,9 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         source,
       })),
   );
-  const rule = resolveRollConfig(spec, defs, protocols);
+  const ruleSources = {};
+  const rule = resolveRollConfig(spec, defs, protocols, undefined, ruleSources);
+  const contribScope = (c) => c.protocolRef ?? (defs[c.source]?.kind === "protocol" ? c.source : undefined);
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
     throw new Error("Invalid situational adjustment");
   const original = cap.operation.roll;
@@ -156,7 +158,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
     const adj = check.adjustment ? typed("integer", evaluate(check.adjustment, baseRead)) : 0;
     return { diceList, bonus, adj, checkRule, checkProps };
   }
-  function reader(parts, outcome, entries = [], useOutputs) {
+  function reader(parts, outcome, entries = [], useOutputs, propertyScope) {
     const inputs = context(
       parts,
       outcome,
@@ -170,7 +172,14 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         return root.context[key];
       if (key.startsWith(ownerPrefix)) return root.values[key.slice(ownerPrefix.length)];
       if (key.startsWith("rolemodel.context.property."))
-        return cap.properties[key.slice("rolemodel.context.property.".length)]?.value;
+        return resolveBindingRef(
+          cap.properties,
+          defs[id],
+          key.slice("rolemodel.context.property.".length),
+          defs,
+          propertyScope,
+          protocols,
+        )?.value;
       if (Object.hasOwn(actor.context, key)) return actor.context[key];
       if (Object.hasOwn(actor.values, key)) return actor.values[key];
       throw new Error("Unresolved operation input " + key);
@@ -187,6 +196,8 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       propertyRefs,
       [...inherited, ...entries],
       shared,
+      defs[id],
+      protocols,
     );
     if (!payment.available) throw new Error(payment.reasons.join(" · "));
     const merged = { ...cap.operation, ...payment.operation };
@@ -272,9 +283,10 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
           const useSubject = actor.capabilities[c.useRef] ? actor : root;
           if (!useSubject.capabilities[c.useRef]?.available) return false;
         }
-        return !c.condition || boolean(evaluate(c.condition, read));
+        return !c.condition || boolean(evaluate(c.condition, reader(parts, outcome, prior, undefined, contribScope(c))));
       })
       .map((c) => {
+        const cRead = reader(parts, outcome, prior, undefined, contribScope(c));
         const useSubject = c.useRef ? (actor.capabilities[c.useRef] ? actor : root) : undefined;
         const useCap = c.useRef ? useSubject.capabilities[c.useRef] : undefined;
         const useInputs =
@@ -287,13 +299,13 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
               ? root.resources[k.slice(ownerPrefix.length)]
               : actor.resources[k];
             if (pool?.items) {
-              const raw = evaluate(expr, read);
+              const raw = evaluate(expr, cRead);
               const list = [...new Set(Array.isArray(raw) ? raw : [raw])];
               if (!list.every((x) => typeof x === "string"))
                 throw new Error("Expected string item for " + (defs[pool.ref]?.name ?? k));
               return [k, { kind: "literal", value: list }];
             }
-            return [k, { kind: "literal", value: typed("number", evaluate(expr, read)) }];
+            return [k, { kind: "literal", value: typed("number", evaluate(expr, cRead)) }];
           }),
         );
         const input = c.dieOperations?.find((o) => o.input);
@@ -336,7 +348,9 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             previewOutputs = undefined;
           }
         }
-        const evalRead = previewOutputs ? reader(parts, outcome, prior, previewOutputs) : read;
+        const evalRead = previewOutputs
+          ? reader(parts, outcome, prior, previewOutputs, contribScope(c))
+          : cRead;
         const defer = (expr) => usesOutputs(expr) && (useInputs.length > 0 || (c.useRef && !previewOutputs));
         const amount = (expr) => (!expr || defer(expr) ? 0 : typed("integer", evaluate(expr, evalRead)));
         const extra = c.extraDice && !defer(c.extraDice) ? [evaluate(c.extraDice, evalRead)].flat() : [];
@@ -388,7 +402,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         if (!e.useRef) return e;
         const useOutputs = applyUseRef(e, base, seenUseRefs);
         if (i < prior.length) return e;
-        const localRead = reader(parts, outcome, prior, useOutputs);
+        const localRead = reader(parts, outcome, prior, useOutputs, contribScope(e));
         const amount = (expr) => (expr ? typed("integer", evaluate(expr, localRead)) : 0);
         const extra = e.extraDiceExpr ? [evaluate(e.extraDiceExpr, localRead)].flat() : [];
         if (extra.length && !rollable(extra)) throw new Error("Invalid extra dice");
@@ -410,7 +424,9 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         mainGroup = planDice(
           value,
           adjustment,
-          config(rule, { read: stepReader(adjustment, undefined, read) }),
+          config(rule, {
+            read: stepReader(adjustment, undefined, reader(parts, outcome, prior, undefined, ruleSources.steps)),
+          }),
         ).find((p) => p.size);
         const checkEntry = entries.find((c) => c.check);
         if (checkEntry) {
@@ -506,7 +522,18 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         return stage(
           "afterRoll",
           tested,
-          roll(value, random, adjustment, config(rule, { read: stepReader(adjustment, undefined, read) })),
+          roll(
+            value,
+            random,
+            adjustment,
+            config(rule, {
+              read: stepReader(
+                adjustment,
+                undefined,
+                reader(parts, outcome, prior, undefined, ruleSources.steps),
+              ),
+            }),
+          ),
         );
       }
       let next = structuredClone(parts),
@@ -519,7 +546,13 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
               [...dice, ...prior.flatMap((e) => e.extra)],
               random,
               adjustment,
-              config(rule, { read: stepReader(adjustment, undefined, read) }),
+              config(rule, {
+                read: stepReader(
+                  adjustment,
+                  undefined,
+                  reader(parts, outcome, prior, undefined, ruleSources.steps),
+                ),
+              }),
             );
             changes.push({ name: c.name, before: sum(next), after: sum(fresh) });
             next = fresh;
@@ -543,7 +576,10 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
             } else {
               const n = op.input
                 ? c.input
-                : typed("integer", evaluate(op.value, reader(next, undefined, entries, c.useOutputs)));
+                : typed(
+                    "integer",
+                    evaluate(op.value, reader(next, undefined, entries, c.useOutputs, contribScope(c))),
+                  );
               die.result = typed("integer", op.operation === "add" ? before + n : n);
             }
             if (op.clamp) die.result = Math.min(die.faces, Math.max(1, die.result));
@@ -562,7 +598,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
         const { outcome: match } = resolveOutcome(
           rule,
           next,
-          (p, o) => reader(p, o, entries),
+          (p, o) => reader(p, o, entries, undefined, ruleSources.outcomes),
           random,
           offset,
         );

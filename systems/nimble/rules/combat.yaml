@@ -58,7 +58,6 @@ protocol nimble.protocol.attack:
   name: Attack
   appliesTo: capability
   properties:
-    actionCost: { type: value, valueType: integer }
     distance: { type: value, valueType: integer }
 protocol nimble.protocol.meleeAttack:
   name: MeleeAttack

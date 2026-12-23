@@ -1,6 +1,6 @@
 import { evaluate } from "./expressions.mjs";
 
-import { declares } from "./protocols.mjs";
+import { declares, resolveBindingRef } from "./protocols.mjs";
 
 export function matches(option, filter, defs = {}) {
   return (
@@ -9,7 +9,9 @@ export function matches(option, filter, defs = {}) {
     (!filter.category || filter.category === option.category) &&
     (filter.tagsAll ?? []).every((t) => option.tags?.includes(t)) &&
     (!filter.conformsTo || declares(option, filter.conformsTo, defs)) &&
-    Object.entries(filter.where ?? {}).every(([key, ref]) => option.propertyRefs?.[key] === ref)
+    Object.entries(filter.where ?? {}).every(
+      ([key, ref]) => resolveBindingRef(option.propertyRefs, option, key, defs, filter.conformsTo) === ref,
+    )
   );
 }
 
@@ -27,11 +29,14 @@ export function rankSources(d, defs) {
 }
 
 export function rankOf(d, defs, levels, level, read) {
-  const expression = rankSources(d, defs)[0]?.rank;
+  const source = rankSources(d, defs)[0];
+  const expression = source?.rank;
   if (!expression) return levels[d.progressionRef ?? d.id] ?? 0;
+  const protocolScope = source.kind === "protocol" ? source.id : undefined;
   const rank = evaluate(expression, (ref) => {
     if (ref === "owner.level") return level;
-    if (ref.endsWith(".rank") && !defs[ref]) return levels[d.propertyRefs[ref.slice(0, -5)]] ?? 0;
+    if (ref.endsWith(".rank") && !defs[ref])
+      return levels[resolveBindingRef(d.propertyRefs, d, ref.slice(0, -5), defs, protocolScope)] ?? 0;
     return read(ref.replace(/^owner\./, ""));
   });
   if (!Number.isSafeInteger(rank) || rank < 0)

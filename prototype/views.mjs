@@ -3,7 +3,7 @@ import { icon, scene } from "./art.mjs";
 import { diceNames, show, rollable } from "./rolls.mjs";
 import { primary, inventory } from "./model.mjs";
 import { inspectPlan } from "../src/advancement.mjs";
-import { resolveRollConfig } from "../src/protocols.mjs";
+import { resolveBindingRef, resolveRollConfig } from "../src/protocols.mjs";
 
 export const esc = (s) =>
   String(s ?? "").replace(
@@ -356,16 +356,18 @@ function mechanics(result, { defs, system }, live, items) {
               : "Costs " + amount + " " + (amount === 1 ? label(defs[pool.ref]) : defs[pool.ref].name),
           );
       }
+      const activeProtocols = Object.keys(result.conformances[id] ?? {});
+      const rollSources = {};
       const rollConfig = d.capability.roll
-        ? resolveRollConfig(d.capability.roll, defs, Object.keys(result.conformances[id] ?? {}))
+        ? resolveRollConfig(d.capability.roll, defs, activeProtocols, undefined, rollSources)
         : undefined;
       const adj = rollConfig?.adjustmentProperty;
-      if (adj && c.properties?.[adj]?.value) {
+      const adjProp =
+        adj && resolveBindingRef(c.properties, d, adj, defs, rollSources.adjustmentProperty, activeProtocols);
+      if (adjProp?.value) {
         const labels = rollConfig.adjustmentInput;
         info.push(
-          labels
-            ? rollLabel(labels, c.properties[adj].value)
-            : defs[c.properties[adj].ref].name + " " + c.properties[adj].value,
+          labels ? rollLabel(labels, adjProp.value) : defs[adjProp.ref].name + " " + adjProp.value,
         );
       }
       if (live) {

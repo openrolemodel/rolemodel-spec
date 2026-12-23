@@ -3,7 +3,7 @@ import expressionSchema from "../schema/expression.schema.json" with { type: "js
 import schema from "../schema/rules.schema.json" with { type: "json" };
 import { CompilationError, issuesOf, suggestion, withSource } from "./diagnostics.mjs";
 import { parseDocument } from "yaml";
-import { checkAliases, expandContext, expandRules } from "./formula-fields.mjs";
+import { checkAliases, expandContext, expandPropertyKey, expandRules } from "./formula-fields.mjs";
 import { readFormula } from "./author-expression.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { mergeAliases, validate } from "./library.mjs";
@@ -150,6 +150,14 @@ function readSource(source, options) {
         const entry = { ...row, kind: "modify" };
         for (const key of ["targetValueRef", "definitionRef", "protocolRef", "sourceProtocolRef"])
           if (row[key] !== undefined) entry[key] = ref(row[key]);
+        if (row.property !== undefined) entry.property = expandPropertyKey(row.property, ref);
+        if (row.whenProperty !== undefined) {
+          mapping(row.whenProperty, "whenProperty");
+          entry.whenProperty = {
+            ...row.whenProperty,
+            key: expandPropertyKey(row.whenProperty.key, ref),
+          };
+        }
         for (const key of ["value", "condition"]) if (row[key] !== undefined) entry[key] = formula(row[key]);
         if (!mechanics.some((m) => JSON.stringify(m) === JSON.stringify(entry))) mechanics.push(entry);
       }
@@ -159,7 +167,13 @@ function readSource(source, options) {
         const entry = { ...row, kind: "confer" };
         for (const key of ["protocolRef", "targetRef", "matchProtocolRef", "sourceProtocolRef"])
           if (row[key] !== undefined) entry[key] = ref(row[key]);
-        if (row.propertyRefs !== undefined) entry.propertyRefs = mapValues(row.propertyRefs, ref);
+        if (row.propertyRefs !== undefined)
+          entry.propertyRefs = Object.fromEntries(
+            Object.entries(mapping(row.propertyRefs, "propertyRefs")).map(([k, v]) => [
+              expandPropertyKey(k, ref),
+              ref(v),
+            ]),
+          );
         if (row.condition !== undefined) entry.condition = formula(row.condition);
         if (!mechanics.some((m) => JSON.stringify(m) === JSON.stringify(entry))) mechanics.push(entry);
       }
@@ -183,8 +197,16 @@ function readSource(source, options) {
       } else {
         Object.assign(definition, base, fields, { name }, origin && { sourceRef: ref(origin) });
       }
-      if (propertyRefs)
-        definition.propertyRefs = { ...definition.propertyRefs, ...mapValues(propertyRefs, ref) };
+      if (propertyRefs) {
+        const expandedRefs = {};
+        for (const [k, v] of Object.entries(mapping(propertyRefs, "propertyRefs"))) {
+          const propKey = expandPropertyKey(k, ref);
+          if (Object.hasOwn(expandedRefs, propKey))
+            throw new Error("Duplicate propertyRef " + propKey);
+          expandedRefs[propKey] = ref(v);
+        }
+        definition.propertyRefs = { ...definition.propertyRefs, ...expandedRefs };
+      }
       if (conformsTo) definition.conformsTo = conformsTo.map(ref);
       if (mechanics.length) definition.mechanics = mechanics;
       if (capability) definition.capability = capability;

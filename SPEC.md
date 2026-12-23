@@ -836,6 +836,18 @@ proposal cannot fund a cost. Activation remains a presentation grouping.
 
 In these expressions and the capability's own availability, costs and gains,
 `rolemodel.context.property.<name>` reads the effective published property.
+A protocol property's identity is `(declaringProtocol, name)`: diamond
+inheritance from a shared ancestor yields a single slot, whereas two
+unrelated protocols declaring the same property name clash even when their
+types match. Conforming definitions, `propertyRefs`, `modify`, `confer`,
+`roll` and `$property.<key>` MUST qualify clashing names as
+`<protocolId>.<name>` (or `<ProtocolAlias>.<name>` in authoring/compact
+form); unqualified names remain valid when unambiguous and inside the
+declaring protocol's own rules (`onUse`, `roll`, `contributions`, `rank`,
+`modify`, `confer`). Sub-protocols redeclaring an ancestor's property emit
+`property.conflict`. Duplicate bindings for the same slot (for example
+binding both `Attack.distance` and `MeleeAttack.distance`) emit
+`property.duplicate`, and unknown qualified keys emit `property.unknown`.
 `rolemodel.context.owner.<value-id>` addresses the document root, including
 when the acting subject is the root. The latter also works as a cost or gain
 key. An unqualified key addresses the acting subject. Explicitly shared

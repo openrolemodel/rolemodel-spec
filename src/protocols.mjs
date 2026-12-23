@@ -29,36 +29,117 @@ export function declares(d, protocolRef, defs) {
   );
 }
 
-export function propertiesOf(d, defs, conflict) {
-  const fields = new Map();
-  const protocols = protocolsOf(d, defs);
-  if (d?.kind === "protocol") protocols.add(d.id);
-  for (const id of protocols) {
-    for (const [key, spec] of Object.entries(defs[id]?.properties ?? {})) {
-      const previous = fields.get(key);
-      if (
-        previous &&
-        (previous.type !== spec.type ||
-          previous.conformsTo !== spec.conformsTo ||
-          previous.valueType !== spec.valueType)
-      )
-        conflict?.(key);
-      fields.set(key, spec);
+export function parsePropertyKey(key) {
+  const dot = typeof key === "string" ? key.lastIndexOf(".") : -1;
+  if (dot === -1) return { name: key };
+  return { protocol: key.slice(0, dot), name: key.slice(dot + 1) };
+}
+
+function collectSlots(protocolIds, defs) {
+  const slots = new Map();
+  const byName = new Map();
+  for (const pid of [...protocolIds].sort()) {
+    for (const [name, spec] of Object.entries(defs[pid]?.properties ?? {})) {
+      const key = pid + "." + name;
+      const entry = { protocol: pid, name, key, spec };
+      slots.set(key, entry);
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name).push(entry);
     }
+  }
+  return { slots, byName };
+}
+
+export function propertySlots(d, defs, onRedeclare) {
+  const ancestors = protocolsOf(d, defs);
+  const protocols = new Set(ancestors);
+  if (d?.kind === "protocol") protocols.add(d.id);
+  const result = collectSlots(protocols, defs);
+  if (onRedeclare && d?.kind === "protocol" && d.properties) {
+    for (const name of Object.keys(d.properties)) {
+      const existing = [...ancestors].sort().filter((pid) => Object.hasOwn(defs[pid]?.properties ?? {}, name));
+      if (existing.length) onRedeclare(name, existing);
+    }
+  }
+  return result;
+}
+
+export function propertiesOf(d, defs, conflict) {
+  const { byName } = propertySlots(d, defs, conflict);
+  const fields = new Map();
+  for (const [name, entries] of byName) {
+    if (entries.length === 1) fields.set(name, entries[0].spec);
   }
   return fields;
 }
 
+function effectiveProtocols(d, defs, extraProtocols) {
+  const protocols = protocolsOf(d, defs);
+  if (d?.kind === "protocol") protocols.add(d.id);
+  for (const pid of extraProtocols ?? []) {
+    protocols.add(pid);
+    for (const parent of defs[pid]?.conformsTo ?? []) protocols.add(parent);
+  }
+  for (const pid of protocols) for (const parent of defs[pid]?.conformsTo ?? []) protocols.add(parent);
+  return protocols;
+}
+
+export function resolveSlot(d, key, defs, protocolScope, extraProtocols) {
+  const protocols = effectiveProtocols(d, defs, extraProtocols);
+  const { slots, byName } = collectSlots(protocols, defs);
+  if (typeof key === "string" && key.includes(".")) {
+    const { protocol, name } = parsePropertyKey(key);
+    const qualified = protocol + "." + name;
+    if (slots.has(qualified)) return { status: "ok", slot: slots.get(qualified) };
+    if (defs[protocol]?.kind === "protocol" && (d?.id === protocol || protocols.has(protocol))) {
+      const entries = propertySlots(defs[protocol], defs).byName.get(name) ?? [];
+      if (entries.length === 1) return { status: "ok", slot: entries[0] };
+      if (entries.length > 1) return { status: "ambiguous", entries };
+    }
+    return { status: "unknown" };
+  }
+  if (protocolScope && defs[protocolScope]) {
+    const entries = propertySlots(defs[protocolScope], defs).byName.get(key) ?? [];
+    if (entries.length === 1) return { status: "ok", slot: entries[0] };
+    if (entries.length > 1) return { status: "ambiguous", entries };
+  }
+  const entries = byName.get(key) ?? [];
+  if (entries.length === 1) return { status: "ok", slot: entries[0] };
+  if (entries.length > 1) return { status: "ambiguous", entries };
+  return { status: "undeclared" };
+}
+
+export function resolveBindingRef(bindings, d, key, defs, protocolScope, extraProtocols) {
+  if (!bindings || !key) return undefined;
+  const res = resolveSlot(d, key, defs, protocolScope, extraProtocols);
+  if (res.status === "ambiguous" || res.status === "unknown") return undefined;
+  if (res.status === "undeclared") return bindings[key];
+  if (Object.hasOwn(bindings, res.slot.key)) return bindings[res.slot.key];
+  for (const k of Object.keys(bindings)) {
+    if (!k.includes(".")) continue;
+    const other = resolveSlot(d, k, defs, undefined, extraProtocols);
+    if (other.status === "ok" && other.slot.key === res.slot.key) return bindings[k];
+  }
+  const protocols = effectiveProtocols(d, defs, extraProtocols);
+  const { byName } = collectSlots(protocols, defs);
+  if (byName.get(res.slot.name)?.length === 1 && Object.hasOwn(bindings, res.slot.name)) {
+    return bindings[res.slot.name];
+  }
+  return undefined;
+}
+
 // Only bound values participate in calculations. Structural links are used for discovery and rank.
 export function valueBindings(d, defs) {
-  if (!d.propertyRefs || !d.conformsTo?.length) return d.propertyRefs;
-  const fields = propertiesOf(d, defs);
+  if (!d?.propertyRefs || !d?.conformsTo?.length) return d?.propertyRefs;
   return Object.fromEntries(
-    Object.entries(d.propertyRefs).filter(([key]) => fields.get(key)?.type !== "reference"),
+    Object.entries(d.propertyRefs).filter(([key]) => {
+      const res = resolveSlot(d, key, defs);
+      return !(res.status === "ok" && res.slot.spec.type === "reference");
+    }),
   );
 }
 
-export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict) {
+export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict, sources) {
   const seen = new Set();
   const protocols = [];
   for (const id of protocolIds) {
@@ -78,11 +159,14 @@ export function resolveRollConfig(local = {}, defs, protocolIds = [], conflict) 
   for (const field of ["property", "adjustmentProperty", "groups", "steps", "adjustmentInput", "outcomes"]) {
     if (local[field] !== undefined) {
       result[field] = local[field];
+      if (sources) sources[field] = undefined;
       continue;
     }
     const winners = maximal(protocols.filter((p) => p.roll[field] !== undefined));
-    if (winners.length === 1) result[field] = winners[0].roll[field];
-    else if (winners.length > 1) fail(field, winners);
+    if (winners.length === 1) {
+      result[field] = winners[0].roll[field];
+      if (sources) sources[field] = winners[0].id;
+    } else if (winners.length > 1) fail(field, winners);
   }
   const onOutcome = {};
   for (const src of [...protocols.map((p) => p.roll), local]) {

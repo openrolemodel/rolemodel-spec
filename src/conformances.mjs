@@ -1,4 +1,4 @@
-import { allowedKinds, protocolsOf, propertiesOf, valueBindings } from "./protocols.mjs";
+import { allowedKinds, protocolsOf, propertySlots, resolveBindingRef, resolveSlot, valueBindings } from "./protocols.mjs";
 
 // One table per subject. Entries are keyed by the definition being extended,
 // so a protocol on one capability never makes its peers match a selector.
@@ -34,7 +34,7 @@ export function resolveConformances({ defs, active, previous, sources, requests,
   }
   for (const [id, rows] of candidates) {
     const base = valueBindings(defs[id], defs) ?? {};
-    const declared = propertiesOf(defs[id], defs);
+    const declared = propertySlots(defs[id], defs);
     const bindings = new Map();
     const valid = [];
     for (const row of rows) {
@@ -50,11 +50,11 @@ export function resolveConformances({ defs, active, previous, sources, requests,
       }
       const protocols = protocolsOf(protocol, defs);
       protocols.add(row.protocolRef);
-      const fields = propertiesOf(protocol, defs);
+      const protoSlots = propertySlots(protocol, defs);
       // A runtime grant cannot retroactively change discovery or supply static rank bindings.
       if (
         ([...protocols].some((p) => defs[p].rank) ||
-          [...fields.values()].some((spec) => spec.type === "reference")) &&
+          [...protoSlots.slots.values()].some((s) => s.spec.type === "reference")) &&
         !protocolsOf(defs[id], defs).has(row.protocolRef)
       ) {
         issue("conformance.static", id, row.protocolRef + " requires a declaration on " + id);
@@ -63,14 +63,24 @@ export function resolveConformances({ defs, active, previous, sources, requests,
       if (![...protocols].every(eligible)) continue;
       const missing = [];
       const invalid = [];
-      for (const key of Object.keys(row.propertyRefs ?? {})) {
-        if (declared.get(key)?.type === "reference") invalid.push(key + " is a fixed reference");
+      const normalized = new Map();
+      for (const [key, ref] of Object.entries(row.propertyRefs ?? {})) {
+        const pRes = resolveSlot(protocol, key, defs, row.protocolRef);
+        const dRes = pRes.status === "ok" ? pRes : resolveSlot(defs[id], key, defs);
+        const canon = dRes.status === "ok" ? dRes.slot.key : key;
+        if (declared.slots.get(canon)?.spec.type === "reference")
+          invalid.push(key + " is a fixed reference");
+        normalized.set(canon, ref);
       }
-      for (const [key, spec] of fields) {
-        if (spec.type !== "value") continue;
-        const ref = row.propertyRefs?.[key] ?? base[key];
-        if (!ref) missing.push(key);
-        else if (defs[ref]?.valueType !== spec.valueType) invalid.push(key + " requires " + spec.valueType);
+      for (const slot of protoSlots.slots.values()) {
+        if (slot.spec.type !== "value") continue;
+        const ref =
+          normalized.get(slot.key) ??
+          resolveBindingRef(base, defs[id], slot.key, defs, row.protocolRef, [row.protocolRef]);
+        const label = protoSlots.byName.get(slot.name).length > 1 ? slot.key : slot.name;
+        if (!ref) missing.push(label);
+        else if (defs[ref]?.valueType !== slot.spec.valueType)
+          invalid.push(label + " requires " + slot.spec.valueType);
       }
       if (invalid.length) {
         issue("conformance.type", id, row.owner + ": " + invalid.join(", "));
@@ -86,16 +96,23 @@ export function resolveConformances({ defs, active, previous, sources, requests,
       }
       // A newly supplied binding must be usable before it can enable defaults.
       try {
-        for (const ref of Object.values(row.propertyRefs ?? {})) read(ref);
+        for (const ref of normalized.values()) read(ref);
       } catch (error) {
         issue("conformance.unresolved", id, row.owner + ": " + error.message);
         continue;
       }
-      for (const [key, ref] of Object.entries(row.propertyRefs ?? {})) {
-        if (!bindings.has(key)) bindings.set(key, new Set(Object.hasOwn(base, key) ? [base[key]] : []));
-        bindings.get(key).add(ref);
+      for (const [canon, ref] of normalized) {
+        if (!bindings.has(canon)) {
+          const baseRef = declared.slots.has(canon)
+            ? resolveBindingRef(base, defs[id], canon, defs)
+            : Object.hasOwn(base, canon)
+              ? base[canon]
+              : undefined;
+          bindings.set(canon, new Set(baseRef !== undefined ? [baseRef] : []));
+        }
+        bindings.get(canon).add(ref);
       }
-      valid.push({ row, protocols });
+      valid.push({ row, protocols, normalized });
     }
     for (const [key, refs] of bindings)
       if (refs.size > 1)
@@ -104,15 +121,56 @@ export function resolveConformances({ defs, active, previous, sources, requests,
           id,
           "Conflicting bindings for " + id + "." + key + ": " + [...refs].sort().join(", "),
         );
-    for (const { row, protocols } of valid) {
-      if (Object.keys(row.propertyRefs ?? {}).some((key) => bindings.get(key).size > 1)) continue;
+    const accepted = [];
+    for (const item of valid) {
+      if ([...item.normalized.keys()].some((key) => bindings.get(key).size > 1)) continue;
+      accepted.push(item);
       const effective = (conformances[id] ??= {});
-      for (const protocol of protocols) {
+      for (const protocol of item.protocols) {
         providers.add(protocol);
         const owners = (effective[protocol] ??= []);
-        if (!owners.includes(row.owner)) owners.push(row.owner);
+        if (!owners.includes(item.row.owner)) owners.push(item.row.owner);
       }
-      if (row.propertyRefs) Object.assign((properties[id] ??= { ...base }), row.propertyRefs);
+    }
+    const allProtos = Object.keys(conformances[id] ?? {});
+    const allSlots = { slots: new Map(), byName: new Map() };
+    for (const pid of [...new Set([...protocolsOf(defs[id], defs), ...allProtos])].sort()) {
+      for (const [name, spec] of Object.entries(defs[pid]?.properties ?? {})) {
+        const key = pid + "." + name;
+        const entry = { protocol: pid, name, key, spec };
+        allSlots.slots.set(key, entry);
+        if (!allSlots.byName.has(name)) allSlots.byName.set(name, []);
+        allSlots.byName.get(name).push(entry);
+      }
+    }
+    const hasClashingSlot = [...allSlots.byName.values()].some((list) => list.length > 1);
+    if (accepted.some((item) => item.row.propertyRefs) || hasClashingSlot) {
+      const boundBySlot = new Map();
+      const undeclared = {};
+      for (const [key, ref] of Object.entries(base)) {
+        const res = resolveSlot(defs[id], key, defs);
+        if (res.status === "ok") boundBySlot.set(res.slot.key, ref);
+        else undeclared[key] = ref;
+      }
+      for (const item of accepted) {
+        for (const [canon, ref] of item.normalized) {
+          if (allSlots.slots.has(canon)) boundBySlot.set(canon, ref);
+          else undeclared[canon] = ref;
+        }
+      }
+      const out = { ...undeclared };
+      for (const [slotKey, ref] of boundBySlot) {
+        const slot = allSlots.slots.get(slotKey);
+        if (
+          slot &&
+          allSlots.byName.get(slot.name)?.length === 1 &&
+          (Object.hasOwn(base, slot.name) || !Object.hasOwn(base, slotKey))
+        )
+          out[slot.name] = ref;
+        else out[slotKey] = ref;
+      }
+      if (accepted.some((item) => item.row.propertyRefs) || Object.keys(base).some((k) => !Object.hasOwn(out, k)))
+        properties[id] = out;
     }
   }
   for (const table of Object.values(conformances)) for (const owners of Object.values(table)) owners.sort();
