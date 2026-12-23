@@ -904,6 +904,10 @@ label,
   min-width: 0;
   max-width: 100%;
   margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #c6c1b2;
+  border-radius: 8px;
+  background: var(--paper);
 }
 .home .remote-form button {
   flex: 0 0 auto;
@@ -918,10 +922,15 @@ label,
   margin-top: 24px;
 }
 .home .catalog-list > h2 {
-  font-size: 14px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 1.5px;
   text-transform: uppercase;
+  color: var(--gold);
   margin: 0 0 12px;
+}
+.home .catalog-card {
+  border-left: 3px solid #bd985c;
 }
 .home .catalog-card .row {
   flex-wrap: wrap;

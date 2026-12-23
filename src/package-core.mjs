@@ -27,7 +27,7 @@ export const MANIFEST_KEYS = new Set([
   "site",
 ]);
 export const LOCAL_MANIFEST_KEYS = new Set(["replace", "base"]);
-export const SITE_KEYS = new Set(["title", "summary", "home", "spaUrl", "url"]);
+export const SITE_KEYS = new Set(["title", "summary", "home", "spaUrl", "url", "accent", "css"]);
 
 const HOST_RE = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
@@ -245,6 +245,15 @@ export function validateSiteConfig(rawSite, manifestPath) {
   }
   if (site.spaUrl !== undefined) {
     out.spaUrl = validateHttpUrl(site.spaUrl, `${manifestPath} site.spaUrl`);
+  }
+  if (site.accent !== undefined) {
+    if (typeof site.accent !== "string" || !/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(site.accent.trim())) {
+      throw new Error(`site.accent must be a hex color like #1d5146 in ${manifestPath}.`);
+    }
+    out.accent = site.accent.trim();
+  }
+  if (site.css !== undefined) {
+    out.css = validateRelativePackagePattern(site.css, "site.css");
   }
   return out;
 }

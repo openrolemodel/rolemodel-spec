@@ -4,12 +4,15 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { icon } from "../prototype/art.mjs";
 import { markdown } from "../prototype/markdown.mjs";
 import { stringifyRolemodel } from "./documents.mjs";
 import { compilePackage, readPackageManifest } from "./packages.mjs";
 
 const execFileAsync = promisify(execFile);
 const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const HEX_COLOR_RE = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
+const DEFAULT_ACCENT = "#1d5146";
 
 function esc(value) {
   return String(value ?? "").replace(
@@ -24,6 +27,14 @@ function safeHref(url) {
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) || trimmed.startsWith("//")) return "";
   return trimmed;
+}
+
+function renderSiteMarkdown(source) {
+  // markdown() escapes all HTML first, so only explicit http(s) links are promoted.
+  return markdown(source).replace(
+    /\[([^\]\n<>]+)\]\((https?:\/\/[^\s"'<>()]+)\)/g,
+    '<a href="$2" rel="noopener noreferrer">$1</a>',
+  );
 }
 
 function sha256(text) {
@@ -75,131 +86,317 @@ async function readExistingIndex(dir) {
   return parsed;
 }
 
-const SITE_CSS = `:root {
+function buildSiteCss(accent) {
+  return `:root {
   color-scheme: light;
-  --bg: #f6f2e9;
-  --card: #fffdf8;
-  --ink: #1f2421;
-  --muted: #5b625a;
-  --line: #d9d1c2;
-  --accent: #2f5a44;
-  --accent-ink: #ffffff;
+  --ink: #193b35;
+  --pine: #143d36;
+  --accent: ${accent};
+  --accent-ink: #fffdf6;
+  --paper: #fffdf6;
+  --bg: #f6f3ea;
+  --line: #d8d3c4;
+  --muted: #62685f;
+  --gold: #92652f;
+  --gold-soft: #bd985c;
+  --gold-pale: #edd19e;
+  --serif: Georgia, "Times New Roman", serif;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-  background: var(--bg);
+  min-height: 100vh;
   color: var(--ink);
-  line-height: 1.55;
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background:
+    radial-gradient(ellipse at 50% 18%, #fffdf7, transparent 80%),
+    linear-gradient(105deg, #f3f1e7, #f8f4ea);
 }
-header, main, footer {
-  width: min(920px, calc(100% - 32px));
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
+.wrap {
+  width: min(1080px, 92%);
   margin: 0 auto;
 }
-header {
-  padding: 36px 0 18px;
-  border-bottom: 1px solid var(--line);
+.hero {
+  background: var(--pine);
+  color: #fffdf0;
+  border-bottom: 3px solid var(--gold-soft);
+  padding: 28px 0 34px;
+}
+.hero-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.hero-top svg {
+  color: #e7c58b;
+  flex-shrink: 0;
 }
 .eyebrow {
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  margin: 0;
   text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 8px;
+  font: 650 11px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 1.6px;
+  color: var(--gold-pale);
+}
+.eyebrow a {
+  color: var(--gold-pale);
+  text-decoration: none;
+}
+.eyebrow a:hover { text-decoration: underline; }
+.hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
 }
 h1 {
-  margin: 0 0 8px;
-  font-size: clamp(28px, 5vw, 40px);
-  line-height: 1.15;
+  margin: 0;
+  font: 700 clamp(30px, 5vw, 44px)/1.12 var(--serif);
+  letter-spacing: -0.6px;
+  color: #fffdf0;
 }
-.lead { margin: 0; color: var(--muted); max-width: 65ch; }
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid #edd19e80;
+  background: #ffffff14;
+  color: var(--gold-pale);
+  font: 650 12px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.lead {
+  margin: 12px 0 0;
+  color: #e4e8de;
+  font-size: 16px;
+  max-width: 62ch;
+}
+main {
+  padding: 28px 0 18px;
+}
+.grid {
+  display: grid;
+  gap: 22px;
+  align-items: start;
+}
+@media (min-width: 860px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 26px;
+  }
+  .release-card {
+    position: sticky;
+    top: 22px;
+  }
+}
+.stack {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
 .card {
-  background: var(--card);
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 20px;
-  margin: 22px 0;
+  padding: 22px 24px;
+  box-shadow: 0 8px 28px -22px #143d3680;
+  min-width: 0;
+}
+.release-card {
+  border-top: 3px solid var(--accent);
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  text-transform: uppercase;
+  font: 650 11px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 1.5px;
+  color: var(--gold);
+}
+.kicker i {
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+h2 {
+  margin: 0 0 10px;
+  font: 700 22px/1.25 var(--serif);
+  color: var(--ink);
+}
+.release-version {
+  font: 700 26px/1.15 var(--serif);
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 14px 0 8px;
+  margin: 16px 0 10px;
+}
+.release-card .actions {
+  flex-direction: column;
 }
 .btn {
-  display: inline-block;
-  padding: 8px 14px;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: 650;
   font-size: 14px;
   background: #fff;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.btn:hover {
+  border-color: var(--accent);
+  background: #f6f2e8;
 }
 .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
+.btn.primary:hover {
+  filter: brightness(1.08);
+}
 code, pre {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 13px;
 }
-pre {
-  background: #f0ebe0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px;
-  overflow-x: auto;
-  margin: 8px 0;
+code {
+  background: #efeadc;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
+pre {
+  background: #f1ecdf;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold-soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+.table-wrap { overflow-x: auto; }
 table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
 }
-th, td {
+th {
   text-align: left;
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
+  padding: 8px 10px 10px 0;
+  border-bottom: 2px solid var(--line);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  color: var(--muted);
 }
-.table-wrap { overflow-x: auto; }
-.meta { color: var(--muted); font-size: 14px; margin: 6px 0; }
-.markdown h1, .markdown h2, .markdown h3 { margin-top: 1.1em; margin-bottom: 0.4em; }
-.markdown p { margin: 0.6em 0; }
-.markdown ul, .markdown ol { padding-left: 1.4em; }
+td {
+  text-align: left;
+  padding: 12px 10px 12px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+tr:last-child td { border-bottom: none; }
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #f3e8d2;
+  color: var(--gold);
+  border: 1px solid #d9bf8e;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.meta {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.checksums {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.sources {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 12px;
+}
+.sources li {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sources li:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.markdown h1, .markdown h2, .markdown h3 {
+  font-family: var(--serif);
+  margin: 1.1em 0 0.45em;
+  color: var(--ink);
+}
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p { margin: 0.65em 0; }
+.markdown ul, .markdown ol { padding-left: 1.35em; margin: 0.6em 0; }
 footer {
-  padding: 18px 0 40px;
+  margin-top: 28px;
+  padding: 18px 0 42px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 13px;
-  border-top: 1px solid var(--line);
-  margin-top: 28px;
 }
-a { color: var(--accent); }
+footer p { margin: 0; }
+@media (max-width: 520px) {
+  .card { padding: 18px; }
+  .hero { padding: 22px 0 26px; }
+}
 `;
+}
 
 function renderSources(sources) {
   if (!sources.length) return "";
   const items = sources
     .map((s) => {
       const link = safeHref(s.url);
-      const name = link ? `<a href="${esc(link)}">${esc(s.title)}</a>` : esc(s.title);
-      const version = s.version ? ` · ${esc(s.version)}` : "";
+      const name = link ? `<a href="${esc(link)}" rel="noopener noreferrer">${esc(s.title)}</a>` : esc(s.title);
+      const version = s.version ? ` <span class="meta">· ${esc(s.version)}</span>` : "";
       const attribution = s.license?.attribution ? `<div class="meta">${esc(s.license.attribution)}</div>` : "";
       return `<li><strong>${name}</strong>${version}${attribution}</li>`;
     })
     .join("");
-  return `<section class="card"><h2>Sources &amp; License</h2><ul>${items}</ul></section>`;
+  return `<section class="card"><p class="kicker">Attribution<i></i></p><h2>Sources &amp; License</h2><ul class="sources">${items}</ul></section>`;
 }
 
-function renderVersionPage(index, entry, manifest, notesHtml) {
+function renderVersionPage(index, entry, manifest, notesHtml, hasCustomCss) {
   const openHref = buildOpenLink(index.spaUrl, index.siteUrl ? new URL(entry.version + "/", index.siteUrl).href : undefined);
   const title = `${index.title} · ${entry.version}`;
   const commitLine = manifest.commit ? ` · Commit <code>${esc(manifest.commit.slice(0, 12))}</code>` : "";
   const publishedLine = manifest.publishedAt ? `Published ${esc(manifest.publishedAt.slice(0, 10))}` : "";
+  const primaryBtn = openHref
+    ? `<a class="btn primary" href="${esc(openHref)}">Open in Rolemodel</a><a class="btn" href="${esc(manifest.json)}">${icon("save", 16)}Download JSON</a>`
+    : `<a class="btn primary" href="${esc(manifest.json)}">${icon("save", 16)}Download JSON</a>`;
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -207,29 +404,42 @@ function renderVersionPage(index, entry, manifest, notesHtml) {
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>${esc(title)}</title>
     <link rel="stylesheet" href="../style.css" />
+    ${hasCustomCss ? '<link rel="stylesheet" href="../custom.css" />' : ""}
   </head>
   <body>
-    <header>
-      <p class="eyebrow"><a href="../index.html">← ${esc(index.title)}</a></p>
-      <h1>${esc(entry.version)}</h1>
-      <p class="meta">${publishedLine}${commitLine} · Rolemodel ${esc(manifest.rolemodelVersion)}</p>
-    </header>
-    <main>
-      <section class="card">
-        <h2>Downloads</h2>
-        <div class="actions">
-          ${openHref ? `<a class="btn primary" href="${esc(openHref)}">Open in Rolemodel</a>` : ""}
-          <a class="btn" href="${esc(manifest.json)}">Download JSON</a>
-          <a class="btn" href="${esc(manifest.yaml)}">Download YAML</a>
-          <a class="btn" href="manifest.json">Manifest</a>
+    <header class="hero">
+      <div class="wrap">
+        <div class="hero-top">
+          ${icon("logo", 28)}
+          <p class="eyebrow"><a href="../index.html">← ${esc(index.title)}</a></p>
         </div>
-        <p class="meta">JSON integrity: <code>${esc(manifest.integrity.json)}</code></p>
-        <p class="meta">YAML integrity: <code>${esc(manifest.integrity.yaml)}</code></p>
-      </section>
-      ${notesHtml ? `<section class="card"><h2>Release notes</h2>${notesHtml}</section>` : ""}
-      ${renderSources(manifest.sources)}
+        <div class="hero-title">
+          <h1>${esc(entry.version)}</h1>
+          ${entry.version === index.latest ? '<span class="version-pill">latest</span>' : ""}
+        </div>
+        <p class="lead">${publishedLine}${commitLine} · Rolemodel ${esc(manifest.rolemodelVersion)}</p>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="stack">
+        <section class="card">
+          <p class="kicker">Artifacts<i></i></p>
+          <h2>Downloads</h2>
+          <div class="actions">
+            ${primaryBtn}
+            <a class="btn" href="${esc(manifest.yaml)}">Download YAML</a>
+            <a class="btn" href="manifest.json">Manifest</a>
+          </div>
+          <div class="checksums">
+            <p class="meta">JSON integrity: <code>${esc(manifest.integrity.json)}</code></p>
+            <p class="meta">YAML integrity: <code>${esc(manifest.integrity.yaml)}</code></p>
+          </div>
+        </section>
+        ${notesHtml ? `<section class="card"><p class="kicker">Changelog<i></i></p><h2>Release notes</h2>${notesHtml}</section>` : ""}
+        ${renderSources(manifest.sources)}
+      </div>
     </main>
-    <footer>
+    <footer class="wrap">
       <p>System ID: <code>${esc(manifest.systemRef)}</code> · Document ID: <code>${esc(manifest.documentId)}</code></p>
     </footer>
   </body>
@@ -237,7 +447,7 @@ function renderVersionPage(index, entry, manifest, notesHtml) {
 `;
 }
 
-function renderIndexPage(index, homeHtml, currentSources) {
+function renderIndexPage(index, homeHtml, currentSources, hasCustomCss) {
   const latestEntry = index.versions.find((v) => v.version === index.latest) ?? index.versions[0];
   const openHref = buildOpenLink(index.spaUrl, index.siteUrl);
   const installSnippets = [];
@@ -245,7 +455,7 @@ function renderIndexPage(index, homeHtml, currentSources) {
   if (index.module && latestEntry) installSnippets.push(`${index.module}@${latestEntry.version}`);
   const rows = index.versions
     .map((v) => {
-      const badge = v.version === index.latest ? " <strong>(latest)</strong>" : "";
+      const badge = v.version === index.latest ? ' <span class="badge">Latest</span>' : "";
       const date = v.publishedAt ? esc(v.publishedAt.slice(0, 10)) : "—";
       const commit = v.commit ? `<code>${esc(v.commit.slice(0, 8))}</code>` : "—";
       return `<tr>
@@ -256,28 +466,17 @@ function renderIndexPage(index, homeHtml, currentSources) {
       </tr>`;
     })
     .join("");
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>${esc(index.title)}</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <header>
-      <p class="eyebrow">Rolemodel rules pack</p>
-      <h1>${esc(index.title)}</h1>
-      ${index.summary ? `<p class="lead">${esc(index.summary)}</p>` : ""}
-    </header>
-    <main>
-      ${
-        latestEntry
-          ? `<section class="card">
-        <h2>Latest release · ${esc(latestEntry.version)}</h2>
+  const releaseAside = latestEntry
+    ? `<aside class="card release-card">
+        <p class="kicker">Latest release<i></i></p>
+        <p class="release-version">${esc(latestEntry.version)}</p>
+        ${latestEntry.publishedAt ? `<p class="meta">Published ${esc(latestEntry.publishedAt.slice(0, 10))}</p>` : ""}
         <div class="actions">
-          ${openHref ? `<a class="btn primary" href="${esc(openHref)}">Open in Rolemodel</a>` : ""}
-          <a class="btn" href="${esc(safeHref(latestEntry.json))}">Download JSON</a>
+          ${
+            openHref
+              ? `<a class="btn primary" href="${esc(openHref)}">Open in Rolemodel</a><a class="btn" href="${esc(safeHref(latestEntry.json))}">${icon("save", 16)}Download JSON</a>`
+              : `<a class="btn primary" href="${esc(safeHref(latestEntry.json))}">${icon("save", 16)}Download JSON</a>`
+          }
           <a class="btn" href="${esc(safeHref(latestEntry.yaml))}">Download YAML</a>
           <a class="btn" href="${esc(safeHref(latestEntry.page))}">Release page</a>
         </div>
@@ -286,22 +485,51 @@ function renderIndexPage(index, homeHtml, currentSources) {
             ? `<p class="meta">Paste into Rolemodel SPA or <code>rolemodel.yaml</code>:</p><pre>${esc(installSnippets.join("\n"))}</pre>`
             : ""
         }
-      </section>`
-          : ""
-      }
-      ${homeHtml ? `<section class="card">${homeHtml}</section>` : ""}
-      <section class="card">
-        <h2>Version archive</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Version</th><th>Published</th><th>Commit</th><th>Files</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
+      </aside>`
+    : "";
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>${esc(index.title)}</title>
+    <link rel="stylesheet" href="style.css" />
+    ${hasCustomCss ? '<link rel="stylesheet" href="custom.css" />' : ""}
+  </head>
+  <body>
+    <header class="hero">
+      <div class="wrap">
+        <div class="hero-top">
+          ${icon("logo", 30)}
+          <p class="eyebrow">Rolemodel rules pack</p>
         </div>
-      </section>
-      ${renderSources(currentSources)}
+        <div class="hero-title">
+          <h1>${esc(index.title)}</h1>
+          ${latestEntry ? `<span class="version-pill">${esc(latestEntry.version)}</span>` : ""}
+        </div>
+        ${index.summary ? `<p class="lead">${esc(index.summary)}</p>` : ""}
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="grid">
+        <div class="stack">
+          ${homeHtml ? `<section class="card">${homeHtml}</section>` : ""}
+          <section class="card">
+            <p class="kicker">Releases<i></i></p>
+            <h2>Version archive</h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Version</th><th>Published</th><th>Commit</th><th>Files</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          </section>
+          ${renderSources(currentSources)}
+        </div>
+        ${releaseAside}
+      </div>
     </main>
-    <footer>
+    <footer class="wrap">
       <p>System ID: <code>${esc(index.systemRef)}</code> · Catalog: <a href="index.json">index.json</a></p>
     </footer>
   </body>
@@ -360,6 +588,24 @@ export async function buildSite(options = {}) {
     throw new Error(`spaUrl must be an http:// or https:// URL (got "${spaUrl}").`);
   }
 
+  const accent = options.accent ?? siteCfg.accent ?? DEFAULT_ACCENT;
+  if (typeof accent !== "string" || !HEX_COLOR_RE.test(accent.trim())) {
+    throw new Error(`accent must be a hex color like ${DEFAULT_ACCENT} (got "${accent}").`);
+  }
+
+  const cssPath = options.css
+    ? isAbsolute(options.css)
+      ? options.css
+      : resolve(cwd, options.css)
+    : siteCfg.css && pkgManifest?.pkgDir
+      ? resolve(pkgManifest.pkgDir, siteCfg.css)
+      : undefined;
+  let customCss;
+  if (cssPath) {
+    if (!existsSync(cssPath)) throw new Error(`Custom CSS file not found: ${cssPath}`);
+    customCss = await readFile(cssPath, "utf8");
+  }
+
   const homePath = options.home
     ? isAbsolute(options.home)
       ? options.home
@@ -399,7 +645,9 @@ export async function buildSite(options = {}) {
 
   const commit =
     options.commit ??
-    (await detectCommit(pkgManifest?.pkgDir ?? (existsSync(resolve(cwd, options.target)) ? resolve(cwd, options.target) : cwd)));
+    (await detectCommit(
+      pkgManifest?.pkgDir ?? (existsSync(resolve(cwd, options.target)) ? resolve(cwd, options.target) : cwd),
+    ));
   const publishedAt = options.publishedAt ?? new Date().toISOString();
 
   const manifest = {
@@ -433,7 +681,11 @@ export async function buildSite(options = {}) {
   const markLatest = options.markLatest !== false;
   const remaining = existingVersions.filter((v) => v.version !== version);
   const versions = markLatest ? [entry, ...remaining] : [...remaining, entry];
-  const latest = markLatest ? version : existingIndex?.latest && remaining.some((v) => v.version === existingIndex.latest) ? existingIndex.latest : version;
+  const latest = markLatest
+    ? version
+    : existingIndex?.latest && remaining.some((v) => v.version === existingIndex.latest)
+      ? existingIndex.latest
+      : version;
 
   const index = {
     schemaVersion: 1,
@@ -456,15 +708,18 @@ export async function buildSite(options = {}) {
   await writeFile(join(versionDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
   await writeFile(
     join(versionDir, "index.html"),
-    renderVersionPage(index, entry, manifest, notesMarkdown ? markdown(notesMarkdown) : ""),
+    renderVersionPage(index, entry, manifest, notesMarkdown ? renderSiteMarkdown(notesMarkdown) : "", Boolean(customCss)),
     "utf8",
   );
 
-  await writeFile(join(outDir, "style.css"), SITE_CSS, "utf8");
+  await writeFile(join(outDir, "style.css"), buildSiteCss(accent.trim()), "utf8");
+  if (customCss !== undefined) {
+    await writeFile(join(outDir, "custom.css"), customCss, "utf8");
+  }
   await writeFile(join(outDir, "index.json"), JSON.stringify(index, null, 2) + "\n", "utf8");
   await writeFile(
     join(outDir, "index.html"),
-    renderIndexPage(index, homeMarkdown ? markdown(homeMarkdown) : "", sources),
+    renderIndexPage(index, homeMarkdown ? renderSiteMarkdown(homeMarkdown) : "", sources, Boolean(customCss)),
     "utf8",
   );
 

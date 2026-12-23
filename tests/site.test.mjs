@@ -177,3 +177,37 @@ value test.stat.str: { name: Strength, valueType: integer, default: 12 }
     await assert.rejects(() => buildSite({ target: pkg, version: "../bad", outDir: out2 }), /Invalid site version/);
   });
 });
+
+test("buildSite supports site.accent, site.css, and safe Markdown links while blocking unsafe schemes", async () => {
+  await withTemp(async (temp) => {
+    const pkg = join(temp, "themed-pack");
+    const outDir = join(temp, "themed-site");
+    makePack(pkg, 10);
+    writeFile(
+      pkg,
+      "rolemodel.yaml",
+      readFileSync(join(pkg, "rolemodel.yaml"), "utf8") +
+        `  accent: "#9d432c"\n  css: docs/theme.css\n`,
+    );
+    writeFile(pkg, "docs/theme.css", `.hero { border-bottom-color: #9d432c; }\n`);
+    writeFile(
+      pkg,
+      "docs/home.md",
+      `## About\n\nSee [Rolemodel](https://example.com/rolemodel) and [bad](javascript:alert(1)).\n\n<script>alert(1)</script>\n`,
+    );
+
+    await buildSite({ target: pkg, version: "v1.0.0", outDir });
+    const css = readFileSync(join(outDir, "style.css"), "utf8");
+    const customCss = readFileSync(join(outDir, "custom.css"), "utf8");
+    const indexHtml = readFileSync(join(outDir, "index.html"), "utf8");
+    const versionHtml = readFileSync(join(outDir, "v1.0.0/index.html"), "utf8");
+
+    assert.match(css, /--accent:\s*#9d432c;/);
+    assert.match(customCss, /border-bottom-color:\s*#9d432c/);
+    assert.match(indexHtml, /href="custom\.css"/);
+    assert.match(versionHtml, /href="\.\.\/custom\.css"/);
+    assert.match(indexHtml, /<a href="https:\/\/example\.com\/rolemodel" rel="noopener noreferrer">Rolemodel<\/a>/);
+    assert.doesNotMatch(indexHtml, /href="javascript:/i);
+    assert.doesNotMatch(indexHtml, /<script>/i);
+  });
+});
