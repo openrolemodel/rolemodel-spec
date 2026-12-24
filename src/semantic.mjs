@@ -112,6 +112,11 @@ export function semanticValidate(document) {
   const error = (code, message, details) => errors.push({ code, message, ...details });
 
   errors.push(...indexed.issues);
+  for (const [name, target] of Object.entries(document.rules.publicAliases ?? {})) {
+    if (Object.hasOwn(definitions, name)) error("alias.conflict", "Alias conflicts with definition " + name);
+    if (!Object.hasOwn(definitions, target))
+      error("alias.target", `Alias ${name} requires a definition, got ${target}`, { token: target });
+  }
 
   for (const [id, source] of Object.entries(sources)) {
     if (source.id !== id) error("source.idMismatch", `${id} repeats the ID ${source.id}`);
@@ -387,6 +392,7 @@ export function semanticValidate(document) {
       }
     }
     const filter = d.choice?.optionFilter;
+    if (filter?.within) requireDefinition(filter.within, id);
     if (filter?.conformsTo) {
       requireDefinition(filter.conformsTo, id, "protocol");
       checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
@@ -658,6 +664,9 @@ export function semanticValidate(document) {
       }
       if (optionFilter.category && option.category !== optionFilter.category) {
         error("selection.optionCategory", `${optionRef} does not match category ${optionFilter.category}`);
+      }
+      if (optionFilter.within && !Object.hasOwn(definitions[optionFilter.within]?.definitions ?? {}, option.id)) {
+        error("selection.optionScope", `${optionRef} is not declared within ${optionFilter.within}`);
       }
       for (const tag of optionFilter.tagsAll ?? []) {
         if (!(option.tags ?? []).includes(tag)) error("selection.optionTag", `${optionRef} lacks tag ${tag}`);

@@ -159,8 +159,8 @@ test("aliased protocol.kind points to the alias on the conformsTo line", () => {
   const mage = JSON.parse(readFileSync("examples/valid/spellcaster.rolemodel.json", "utf8"));
   const yaml = [
     "sourceRef: dusk.source",
-    "aliases:",
-    "  Attack: dusk.attack",
+    "using:",
+    "  dusk: [attack: Attack]",
     "protocol Attack:",
     "  appliesTo: capability",
     "type dusk.axe:",

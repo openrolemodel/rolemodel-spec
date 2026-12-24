@@ -100,14 +100,14 @@ test("Channel restores a spent slot and disables itself at capacity", () => {
   const source = readFileSync(new URL("../examples/yaml/channel.yaml", import.meta.url), "utf8");
   const doc = compileModule(mage, source);
   const before = resolve(doc);
-  assert.equal(before.capabilities["dusk.channel"].available, false);
+  assert.equal(before.capabilities["dusk.Channel"].available, false);
   const cast = applyProposal(doc, before, proposeUse(doc, before, "dusk.flare"));
   const actor = resolve(cast);
   assert.equal(actor.values["dusk.slots"], 1);
-  const action = resourceForm(cast, actor, "dusk.channel");
+  const action = resourceForm(cast, actor, "dusk.Channel");
   const restored = action.preview({ amount: 1 }).after;
   assert.equal(restored.values["dusk.slots"], 2);
-  assert.equal(restored.capabilities["dusk.channel"].available, false);
+  assert.equal(restored.capabilities["dusk.Channel"].available, false);
 });
 
 test("JSON modules retain document and definition aliases across subsequent edits", () => {
@@ -658,34 +658,34 @@ resource dusk.dicePool:
 `;
   const doc = compileModule(mage, yaml);
   const trick = doc.rules.definitions["dusk.trick"];
-  const uses = trick.definitions["dusk.trick.uses"];
-  assert.equal(uses.resource.currentValueRef, "dusk.trick.uses.current");
-  assert.equal(uses.resource.maximumValueRef, "dusk.trick.uses.maximum");
-  assert.equal(uses.definitions["dusk.trick.uses.current"].valueType, "integer");
-  assert.equal(uses.definitions["dusk.trick.uses.maximum"].name, "Maximum Trick uses");
+  const uses = trick.definitions["dusk.trick.Uses"];
+  assert.equal(uses.resource.currentValueRef, "dusk.trick.Uses.Current");
+  assert.equal(uses.resource.maximumValueRef, "dusk.trick.Uses.Maximum");
+  assert.equal(uses.definitions["dusk.trick.Uses.Current"].valueType, "integer");
+  assert.equal(uses.definitions["dusk.trick.Uses.Maximum"].name, "Maximum Trick uses");
   assert.deepEqual(uses.mechanics, [
-    { kind: "derive", valueRef: "dusk.trick.uses.maximum", expression: { kind: "literal", value: 1 } },
+    { kind: "derive", valueRef: "dusk.trick.Uses.Maximum", expression: { kind: "literal", value: 1 } },
   ]);
   assert.deepEqual(uses.on, [
-    { eventRef: "dusk.ev.turn", resourceRef: "dusk.trick.uses" },
-    { eventRef: "dusk.ev.rest", resourceRef: "dusk.trick.uses" },
+    { eventRef: "dusk.ev.turn", resourceRef: "dusk.trick.Uses" },
+    { eventRef: "dusk.ev.rest", resourceRef: "dusk.trick.Uses" },
   ]);
   assert.equal(
-    trick.contributions[0].costs["rolemodel.context.owner.dusk.trick.uses.current"].value,
+    trick.contributions[0].costs["rolemodel.context.owner.dusk.trick.Uses.Current"].value,
     1,
   );
   assert.equal(doc.rules.definitions["dusk.uncapped"].resource.maximumValueRef, undefined);
   assert.equal(
-    doc.rules.definitions["dusk.tags"].definitions["dusk.tags.current"].valueType,
+    doc.rules.definitions["dusk.tags"].definitions["dusk.tags.Current"].valueType,
     "set",
   );
   assert.equal(
     doc.rules.definitions["dusk.cappedElsewhere"].resource.maximumValueRef,
-    "dusk.cappedElsewhere.maximum",
+    "dusk.cappedElsewhere.Maximum",
   );
   assert.equal(doc.rules.definitions["dusk.cappedElsewhere"].mechanics, undefined);
   const pool = doc.rules.definitions["dusk.dicePool"];
-  assert.equal(pool.definitions["dusk.dicePool.current"].name, "Held Fury Dice");
+  assert.equal(pool.definitions["dusk.dicePool.Current"].name, "Held Fury Dice");
   assert.deepEqual(pool.resource.dice, { facesRef: "dusk.faces", minimumRef: "dusk.minDie" });
 
   // Extending an existing resource with resetsOn preserves its existing resource block.
@@ -693,7 +693,7 @@ resource dusk.dicePool:
     doc,
     `sourceRef: dusk.source\nevent dusk.ev.dawn: { name: Dawn }\nresource dusk.uncapped:\n  resetsOn: [dusk.ev.dawn]\n`,
   );
-  assert.equal(extended.rules.definitions["dusk.uncapped"].resource.currentValueRef, "dusk.uncapped.current");
+  assert.equal(extended.rules.definitions["dusk.uncapped"].resource.currentValueRef, "dusk.uncapped.Current");
   assert.deepEqual(extended.rules.definitions["dusk.uncapped"].on, [
     { eventRef: "dusk.ev.dawn", resourceRef: "dusk.uncapped" },
   ]);

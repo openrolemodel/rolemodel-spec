@@ -78,8 +78,8 @@ sources:
     license:
       id: CC-BY-4.0
       attribution: Test Core
-aliases:
-  Strength: test.stat.str
+using:
+  test.stat: [str: Strength]
 sourceRef: test.source.core
 ${extra}`;
 

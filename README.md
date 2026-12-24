@@ -68,7 +68,7 @@ Both files work offline. JSON and YAML use the same [formulas](AUTHORING.md#form
 in calculation fields, for example `"=dusk.will + 1"`. Start a literal with
 `==` to preserve an initial equals sign in those fields.
 
-Declare [aliases](AUTHORING.md#aliases) in either format to use short names in
+Declare [namespaces, public aliases and imports](AUTHORING.md#namespaces-public-aliases-and-using) in either format to use short names in
 references and formulas. The editor retains these declarations on export.
 
 Convert a complete document in either direction with the same command.

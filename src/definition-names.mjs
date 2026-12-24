@@ -1,12 +1,12 @@
-// Only direct children use implicit names. An unrelated qualified ID stays explicit.
+// Intervening namespace segments remain part of the relative name.
 export function childId(parent, name) {
-  return parent + "." + name[0].toLowerCase() + name.slice(1);
+  return parent + "." + name;
 }
 
 export function localName(parent, id) {
   if (!id.startsWith(parent + ".")) return;
   const tail = id.slice(parent.length + 1);
-  if (/^[a-z][A-Za-z0-9]*$/.test(tail)) return tail[0].toUpperCase() + tail.slice(1);
+  if (/^(?:[a-z][A-Za-z0-9]*\.)*[A-Z][A-Za-z0-9]*$/.test(tail)) return tail;
 }
 
 // Collect declarations before resolving any references, including forward references.

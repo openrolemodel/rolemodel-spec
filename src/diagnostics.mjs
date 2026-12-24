@@ -1,3 +1,4 @@
+import { importsOf } from "./namespaces.mjs";
 import {isMap, isSeq, parseDocument} from "yaml";
 
 export class CompilationError extends Error {
@@ -85,6 +86,26 @@ function indexSource(source) {
   return rows;
 }
 
+// Recover local spellings for diagnostics after references have been expanded.
+function localSpellings(rows, id) {
+  const result = [];
+  for (const row of rows) {
+    if (row.path.at(-2) === "aliases" && row.value === id) result.push(row.field);
+    const i = row.path.lastIndexOf("using");
+    if (i < 0 || typeof row.value !== "string") continue;
+    const prefix = row.path[i + 1];
+    const depth = row.path.length - i;
+    const entry = depth === 4 ? { [row.field]: row.value } : row.value;
+    try {
+      const names = importsOf({ [prefix]: depth === 2 ? row.value : [entry] });
+      for (const [name, target] of Object.entries(names)) if (target === id) result.push(name);
+    } catch {
+      // A malformed import may itself be the diagnostic.
+    }
+  }
+  return result;
+}
+
 function locate(issue, rows, source) {
   if(issue.range) return issue.range;
   if(issue.code==="json.syntax") {
@@ -98,7 +119,7 @@ function locate(issue, rows, source) {
   const field=issue.key ?? parts.at(-1);
   const owner=issue.owner ?? (parts.includes("definitions") ? parts[parts.lastIndexOf("definitions")+1] : undefined);
   const names=new Set([owner,issue.declaration?.split(" ").at(-1)].filter(Boolean));
-  for(const row of rows) if(row.path.at(-2)==="aliases" && row.value===owner) names.add(row.field);
+  if (owner) for (const name of localSpellings(rows, owner)) names.add(name);
   const local=rows.filter(row=>row.owner && names.has(row.owner));
   const pool=local.length?local:rows;
   const unique=matches=>matches.length===1?matches[0]:undefined;
@@ -122,8 +143,8 @@ function locate(issue, rows, source) {
   }
   if(issue.token) {
     const tokens = new Set([issue.token]);
-    for (const row of rows) if (row.path.at(-2) === "aliases" && row.value === issue.token) tokens.add(row.field);
-    const nonAlias = pool.filter((r) => r.path.at(-2) !== "aliases");
+    for (const name of localSpellings(rows, issue.token)) tokens.add(name);
+    const nonAlias = pool.filter((r) => r.path.at(-2) !== "aliases" && !r.path.includes("using"));
     const search = nonAlias.length ? nonAlias : pool;
     const matches = search.filter((r) => tokens.has(r.value) || tokens.has(r.field));
     if (matches.length) return tokens.has(matches[0].value) ? matches[0].range : matches[0].key;
@@ -280,7 +301,7 @@ export function schemaIssues(errors) {
     } else if(keyword==="pattern") {
       message='Invalid '+name+' '+JSON.stringify(data)+'.';
       if(error.schemaPath.includes("identifier") || params.pattern.includes("[._-]"))
-        help="Use a qualified ID such as example.strength, or declare a short name in aliases.";
+        help="Use a qualified ID such as example.strength, or import a short name with using.";
     }
     issues.push({code:"schema."+keyword,parts,key,path:[...parts,...(key?[key]:[])].join("."),message:"Invalid Rolemodel document. "+message,help});
     if(issues.length>=50) break;

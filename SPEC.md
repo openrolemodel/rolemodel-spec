@@ -59,18 +59,22 @@ inputs. They need a base document before they can be opened for play.
 
 ## Scoped definition names
 
-A root declaration uses a qualified ID or explicit alias. A nested declaration
-may use a local name matching `[A-Z][A-Za-z0-9]*`. Append a dot and the name
-with its first letter lowercased to the enclosing ID. Under `example.hero`,
-`Wizard` therefore declares `example.hero.wizard`. The display name has no
-effect on identity. In JSON a local key can supply the ID of the nested
-record. In YAML the declaration key also supplies its kind.
+A root declaration uses a qualified ID, explicit alias or a name relative
+to its namespace. A nested declaration may use a local name matching
+`[A-Z][A-Za-z0-9]*`, appended verbatim after a dot to the enclosing ID.
+Under `example.Hero`, `Wizard` therefore declares `example.Hero.Wizard`
+with no case conversion. The display name has no effect on identity.
+In JSON a local key can supply the ID of the nested record. In YAML the
+declaration key also supplies its kind. In authoring files, child
+declarations may be placed inline in the parent body or nested under
+`definitions`, but not both at the same level.
 
 Readers MUST index all children before resolving their references. A direct
 child with a matching qualified ID also introduces the same local name.
 A descendant may be addressed through its visible parent, as in
-`Wizard.Focus`. Operation locals have priority in their formulas. Within
-each lexical scope, explicit aliases take precedence over child names.
+`Wizard.Focus`, including through intervening lowercase namespace segments
+such as `level1.Rage`. Operation locals have priority in their formulas.
+Within each lexical scope, explicit aliases take precedence over child names.
 Then search enclosing definitions, document aliases and the embedded
 system's aliases. An exact qualified definition ID always takes priority
 over a relative path. A name with no visible binding MUST NOT be guessed
@@ -78,16 +82,46 @@ from an unrelated definition with a similar ID.
 
 Writers should prefer a visible local or relative name when it resolves
 to the identical ID. Use a qualified ID if shortening would change the
-binding. A declaration cannot use a relative path to introduce an ID.
+binding.
 
-## Identifier aliases
+## Namespaces, public aliases and explicit imports
 
-A document or rule definition MAY declare an `aliases` map of case-sensitive
-short names to fully qualified IDs. Alias chains are invalid. A declaration
-uses the containing scope for its own ID and table key. Its aliases apply
-to its contents and nested declarations. A nearer definition shadows the
-same name in an outer definition or the document. In operation changes
-and outputs, input names and selection `.results` take priority in formulas.
+A module or document MAY specify a default `namespace`. A `namespace name`
+block groups declarations and preserves case verbatim. By convention,
+organisational namespaces and namespace shorthand use `lowerCamelCase`,
+while definitions use `PascalCase`. Grouping creates no runtime definition.
+Readers MUST register declarations before resolving references, including
+forward references across blocks.
+
+An `alias Name: Target` declaration publishes an alternative qualified name
+for an existing definition in `rules.publicAliases`, such as
+`nimble.stat.STR` targeting `nimble.stat.Strength`. A public alias MUST
+target a definition (not a namespace), MUST NOT conflict with a definition
+ID or inherited alias, and MUST NOT form a cycle. Children of an aliased
+definition remain addressable through the alias (for example,
+`Fury.Maximum` resolves to `...FuryDice.Maximum`). Compilers resolve public
+aliases to canonical IDs and preserve `rules.publicAliases` on export.
+
+The `using` mapping binds case-sensitive names to existing paths. It performs
+no package loading or activation. Each key is a source path. A scalar value
+is a local name for that path (such as `game.event: event`). A nonempty array
+lists direct members to bind. A string names one member. A single-entry
+object maps a source member to its local name. For example,
+`game.action: [Defend, Damage: TakeDamage]` binds `Defend` and `TakeDamage`
+only. Wildcards, empty lists and duplicate names in one mapping are invalid.
+
+File and block imports are lexical. Names declared locally take precedence
+over file imports. An individual definition can bind names for its body and
+children. Module imports MUST NOT be re-exported to subsequent modules.
+Explicit package and document bindings are shared within their own scope.
+A declaration resolves its own ID in the containing scope. Operation inputs
+and selection `.results` have priority in their formulas.
+
+Portable writers use `using` for explicit bindings. The reference compiler
+normalises shared bindings to the existing `aliases` table in the expanded
+schema. A writer may retain an expanded table when grouping would lose a
+binding. Source layout and namespace blocks need not survive export.
+
 Implicit runtime context uses a `$` prefix in formulas and context-keyed
 maps, compiling 1:1 to `rolemodel.context.*`: `$roll.<field>`,
 `$property.<name>`, `$use.outputs.<name>`, `$item.<field>`,
@@ -315,11 +349,20 @@ alongside accepted direct ranks. A definition that simply forwards another
 track's rank via `progressionRef` cannot also declare or inherit a rank.
 
 A choice's `optionFilter` can match a declared protocol using `conformsTo`
-and require exact reference bindings using `where`. These constraints combine
+and require exact reference bindings using `where`, or restrict candidates
+to direct child definitions of a container using `within` (which accepts
+`self` in authoring files and portable exports). These constraints combine
 with kind, category and tag filters. Candidate discovery precedes activation,
 so runtime conformance grants cannot supply these static contracts.
-A choice with a single required pick can use `selection` as shorthand for
-the filter. See [the authoring example](AUTHORING.md#protocol-defined-progressions).
+In authoring files, `minimum`, `maximum`, `distinctGroup` and `optionFilter`
+may be written directly on the `choice` declaration (defaulting `minimum` and
+`maximum` to `1`), or nested under `choice`, or via `selection` shorthand for
+a single required pick. Do not mix inline fields with `choice` or `selection`.
+When a `choice` declares child definitions and omits `optionFilter` (and
+`selection`), all direct children MUST share one selectable kind; the compiler
+defaults `optionFilter` to `{kind: <kind>, within: self}` (and `minimum`/`maximum`
+to `1`). Mixed or non-selectable children require an explicit `optionFilter` or
+`selection`. See [the authoring example](AUTHORING.md#protocol-defined-progressions).
 
 ### Planned selections
 

@@ -11,7 +11,8 @@ test("Modules can be applied before or after converting a complete document", ()
   const module = readFileSync("examples/yaml/channel.yaml", "utf8");
   const original = compileModule(mage, module);
   const yaml = stringifyRolemodel(original, "yaml");
-  assert.match(yaml, /capability Channel:/);
+  assert.match(yaml, /capability dusk\.Channel:/);
+  assert.doesNotMatch(yaml, /^(using|aliases):/m);
   assert.match(yaml, /availability: =dusk.slots < dusk.capacity/);
   assert.match(yaml, /inputs:\s+amount:/);
   const restored = parseRolemodel(yaml, "yaml");
@@ -122,14 +123,14 @@ test("Document aliases and nested definition aliases shadow without leaking to s
   for (const format of ["json", "yaml"])
     assert.deepEqual(parseRolemodel(stringifyRolemodel(doc, format), format), doc);
   const yaml = stringifyRolemodel(doc, "yaml");
-  assert(yaml.indexOf("\naliases:\n") < yaml.indexOf("\ncharacter:\n"));
+  assert(yaml.includes("\nusing:\n") && yaml.indexOf("\nusing:\n") < yaml.indexOf("\ncharacter:\n"));
   const json = stringifyRolemodel(doc, "json");
-  assert(json.indexOf('"aliases"') < json.indexOf('"character"'));
+  assert(json.includes('"using"') && json.indexOf('"using"') < json.indexOf('"character"'));
 });
 
 test("Named inputs shadow aliases only inside operation formulas", () => {
   const doc = compileModule(mage, readFileSync("examples/yaml/channel.yaml", "utf8"));
-  doc.aliases.amount = "dusk.slots";
+  doc.aliases = { Channel: "dusk.Channel", Will: "dusk.will", amount: "dusk.slots" };
   const json = stringifyRolemodel(doc, "json");
   const cap = JSON.parse(json).rules.definitions.Channel.capability;
   assert.equal(cap.availability, "=amount < dusk.capacity");

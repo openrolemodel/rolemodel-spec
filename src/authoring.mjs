@@ -1,3 +1,4 @@
+import { canonicalId, collectChildren, declarationsIn, importsOf, lookup, namespaceNames, resolveAliases, under } from "./namespaces.mjs";
 import { checkAmbiguity, childId, visibleChildren } from "./definition-names.mjs";
 import expressionSchema from "../schema/expression.schema.json" with { type: "json" };
 import schema from "../schema/rules.schema.json" with { type: "json" };
@@ -52,13 +53,15 @@ function readSource(source, options) {
   const doc = parseDocument(source, { stringKeys: true, prettyErrors: false });
   const problem = doc.errors[0] ?? doc.warnings[0];
   if (problem) throw problem;
-  const { aliases = {}, activation, sourceRef, ...rows } = mapping(doc.toJS({ maxAliasCount: 0 }), "module");
+  const { aliases = {}, using, namespace, activation, sourceRef, ...rows } = mapping(doc.toJS({ maxAliasCount: 0 }), "module");
+  if (using !== undefined && Object.keys(aliases).length) throw new Error("Cannot combine using and aliases");
   const declared = mergeAliases(options.aliases, mapping(aliases, "aliases"));
   checkAliases(declared);
+  const imports = importsOf(using);
   function globalRef(name) {
     if (typeof name !== "string") throw new Error("Expected a reference");
-    if (Object.hasOwn(declared, name)) return declared[name];
-    if (Object.hasOwn(options.systemAliases ?? {}, name)) return options.systemAliases[name];
+    const imported = lookup(imports, name) ?? lookup(declared, name) ?? lookup(options.systemAliases ?? {}, name);
+    if (imported) return imported;
     if (qualified.test(name)) return name;
     checkAmbiguity(name, [...Object.keys(definitions), ...Object.keys(result)]);
     throw Object.assign(new Error("Unknown reference " + name), {
@@ -66,36 +69,49 @@ function readSource(source, options) {
         code: "reference.unknown",
         token: name,
         help:
-          suggestion(name, [...Object.keys(declared), ...Object.keys(definitions)]) ??
-          "Declare this name in aliases or use a fully qualified ID.",
+          suggestion(name, [...Object.keys(imports), ...Object.keys(declared), ...Object.keys(definitions)]) ??
+          "Import this name with using or use a fully qualified ID.",
       },
     });
   }
   const result = {};
   const definitions = options.definitions ?? {};
   const declarations = [];
+  const aliasTargets = {};
   const tree = {};
   // Register the complete tree before reading a single grant or formula.
   function register(group, table, parent) {
-    for (const [key, fields] of Object.entries(mapping(group, "definitions"))) {
+    const rows = declarationsIn(group, parent ?? namespace, parent ? {} : imports);
+    for (const { key, body: fields, namespace: prefix, imports: localImports } of rows) {
       const match = /^(\w+)\s+(\S+)$/.exec(key);
-      if (!match || !kinds.has(match[1])) throw new Error("Invalid declaration " + key);
+      if (!match || (!kinds.has(match[1]) && match[1] !== "alias")) throw new Error("Invalid declaration " + key);
       const [, kind, name] = match;
-      const id = parent && /^[A-Z][A-Za-z0-9]*$/.test(name) ? childId(parent, name) : globalRef(name);
-      if (Object.hasOwn(result, id)) throw new Error("Duplicate declaration " + id);
-      const { definitions: children, ...body } = mapping(fields, key);
+      let id = name;
+      if (parent && prefix === parent && /^[A-Z][A-Za-z0-9]*$/.test(name)) id = childId(parent, name);
+      else if (prefix) id = under(prefix, name);
+      else if (!qualified.test(name)) id = lookup(localImports, name) ?? globalRef(name);
+      if (Object.hasOwn(result, id) || Object.hasOwn(aliasTargets, id) || Object.hasOwn(options.publicAliases ?? {}, id))
+        throw new Error("Duplicate declaration " + id);
+      if (kind === "alias") {
+        if (!qualified.test(id) || typeof fields !== "string") throw new Error("Invalid alias declaration " + key);
+        aliasTargets[id] = lookup(localImports, fields) ?? lookup(declared, fields) ?? under(prefix, fields);
+        continue;
+      }
+      const { definitions: children, using: ownUsing, ...body } = collectChildren(mapping(fields, key));
+      if (ownUsing !== undefined && body.aliases !== undefined) throw new Error("Cannot combine using and aliases");
+      if (!qualified.test(id)) throw new Error("Invalid declaration " + key + ". Use a qualified ID or a capitalised name in a namespace.");
       const stub = {
         id,
         kind: kind === "equipment" ? "type" : kind,
         name: body.name ?? definitions[id]?.name ?? label(name),
       };
       result[id] = table[id] = stub;
-      declarations.push({ key, body, id, parent });
+      declarations.push({ key, body, id, parent, prefix: parent === prefix ? undefined : prefix, localImports, ownUsing });
       if (children !== undefined) register(children, (stub.definitions = {}), id);
     }
   }
   register(rows, tree);
-  if (!declarations.length) throw new Error("Expected at least one declaration");
+  if (!declarations.length && !Object.keys(aliasTargets).length) throw new Error("Expected at least one declaration");
   for (const { id, body } of [...declarations]) {
     if (
       result[id].kind !== "resource" ||
@@ -134,25 +150,32 @@ function readSource(source, options) {
   }
   const scope = { ...definitions, ...result };
   const known = new Set(Object.keys(scope));
+  const publicAliases = resolveAliases(aliasTargets, known, options.publicAliases);
   const lexical = new Map();
+  const localScopes = new Map();
+  const declaredIds = [...Object.keys(result), ...Object.keys(aliasTargets)];
   const issues = [];
-  for (const { key, body, id, parent } of declarations) {
+  for (const { key, body, id, parent, prefix, localImports, ownUsing } of declarations) {
     try {
       const { kind, name } = result[id];
       const base = definitions[id];
       if (body.aliases !== undefined) checkAliases(body.aliases);
       const children = { ...base?.definitions, ...result[id].definitions };
+      if (!localScopes.has(prefix)) localScopes.set(prefix, namespaceNames(prefix, declaredIds));
       const names = {
         ...options.scopes?.get(id),
         ...lexical.get(parent),
+        ...localImports,
+        ...localScopes.get(prefix),
         ...Object.fromEntries(visibleChildren(id, children, new Map(), known)),
         ...base?.aliases,
         ...body.aliases,
+        ...importsOf(ownUsing),
       };
       lexical.set(id, names);
       const ref = (name) => {
         if (typeof name === "string" && name.startsWith("$")) return expandContext(name, ref);
-        return Object.hasOwn(names, name) ? names[name] : globalRef(name);
+        return canonicalId(lookup(names, name, known) ?? globalRef(name), publicAliases);
       };
       for (const field of ["id", "kind", "__proto__", "definitions", "capability", "mechanics"])
         if (Object.hasOwn(body, field)) throw new Error("Reserved declaration field " + field);
@@ -341,11 +364,17 @@ function readSource(source, options) {
     const table = parent ? (result[parent].definitions ??= {}) : compiled;
     table[id] = result[id];
   }
-  const expanded = expandRules({ definitions: compiled }, { ...options.systemAliases, ...declared })
-    .definitions;
+  const expanded = expandRules(
+    { definitions: compiled },
+    { ...options.systemAliases, ...declared },
+    lexical,
+    known,
+    publicAliases,
+  ).definitions;
   checkSelfOutputs(expanded);
   return {
     aliases: declared,
+    publicAliases,
     definitions: expanded,
   };
 }
@@ -527,14 +556,16 @@ function applyModule(base, source, options) {
     }
   }
   index(root, {});
-  const { definitions: compiled, aliases } = readSource(source, {
+  const { definitions: compiled, aliases, publicAliases } = readSource(source, {
     ...options,
     aliases: mergeAliases(base.aliases, options.aliases),
     systemAliases: definitions[base.document.systemRef]?.aliases,
+    publicAliases: base.rules.publicAliases,
     definitions,
     scopes,
   });
   if (Object.keys(aliases).length) output.aliases = aliases;
+  if (Object.keys(publicAliases).length) output.rules.publicAliases = publicAliases;
   // Keep nested declarations in their original scope and preserve inherited sources.
   function apply(group) {
     for (const [id, original] of Object.entries(group)) {

@@ -212,6 +212,7 @@
             "conformsTo": { "$ref": "#/$defs/identifier" },
             "where": { "$ref": "#/$defs/referenceMap" },
             "category": { "$ref": "#/$defs/identifier" },
+            "within": { "$ref": "#/$defs/identifier" },
             "tagsAll": {
               "type": "array",
               "items": { "$ref": "#/$defs/identifier" },
@@ -838,6 +839,11 @@
       "type": "object",
       "required": ["sources", "definitions"],
       "properties": {
+        "publicAliases": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "$ref": "#/$defs/identifier" }
+        },
         "pins": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/identifier" },

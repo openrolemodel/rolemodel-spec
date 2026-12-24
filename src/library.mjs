@@ -52,7 +52,7 @@ export function compose(doc, supplement, enable = []) {
   }
   const next = structuredClone(doc);
   if (supplement.aliases) next.aliases = mergeAliases(next.aliases, supplement.aliases);
-  for (const group of ["definitions", "sources", "pins"]) {
+  for (const group of ["definitions", "sources", "pins", "publicAliases"]) {
     for (const [id, value] of Object.entries(supplement.rules[group] ?? {})) {
       const bucket = (next.rules[group] ??= {});
       if (Object.hasOwn(bucket, id) && !equal(bucket[id], value))

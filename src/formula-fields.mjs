@@ -1,3 +1,4 @@
+import { canonicalId, lookup, importsOf, usingOf, declarationsIn, namespaceNames, under } from "./namespaces.mjs";
 import { propertySlots } from "./protocols.mjs";
 import { checkAmbiguity, visibleChildren } from "./definition-names.mjs";
 import documentSchema from "../schema/rolemodel.schema.json" with { type: "json" };
@@ -14,9 +15,7 @@ const contextPrefix = "rolemodel.context.";
 const contextRefRoots = new Set(["owner", "linked", "progressionLevel", "before", "after"]);
 const contextFieldRoots = new Set(["roll", "property", "use", "item", "operation", "input"]);
 const contextScalarRoots = new Set(["characterLevel", "attached"]);
-const allContextRoots = [...contextRefRoots, ...contextFieldRoots, ...contextScalarRoots].map(
-  (r) => "$" + r,
-);
+const allContextRoots = [...contextRefRoots, ...contextFieldRoots, ...contextScalarRoots].map((r) => "$" + r);
 
 export function expandPropertyKey(key, expandRef) {
   const dot = typeof key === "string" ? key.lastIndexOf(".") : -1;
@@ -67,35 +66,39 @@ export function compactContext(id, shortenTarget) {
 }
 
 // Keep local names separate: they are valid in formulas only, never in a resourceRef.
-function scope(aliases = new Map(), locals = new Map(), known = new Set(), explicit = aliases) {
+function scope(aliases, locals, index, explicit = aliases) {
+  const { known, publicAliases } = index;
+  const canonical = (id) => canonicalId(id, publicAliases);
   const names = new Map();
-  for (const [name, id] of aliases) names.set(id, name);
+  for (const [name, id] of aliases) names.set(canonical(id), name);
   const formulaNames = new Map();
-  for (const [name, id] of aliases) if (!locals.has(name)) formulaNames.set(id, name);
+  for (const [name, id] of aliases) if (!locals.has(name)) formulaNames.set(canonical(id), name);
   for (const [name, id] of locals) formulaNames.set(id, name);
   const shortenId = (id) => names.get(id) ?? id;
   function resolvePlain(name) {
-    if (aliases.has(name)) return aliases.get(name);
+    const bound = lookup(aliases, name, known);
+    if (bound) return canonical(bound);
     if (!name.includes(".") && !name.includes("_") && !name.includes("-")) {
       checkAmbiguity(name, known);
       const help =
         suggestion(name, [...locals.keys(), ...aliases.keys()]) ??
-        "Declare this name in aliases or use a qualified ID.";
+        "Import this name with using or use a qualified ID.";
       throw Object.assign(new Error("Unknown reference " + name), {
         issue: { code: "reference.unknown", token: name, help },
       });
     }
-    return name;
+    return canonical(name);
   }
   return {
     aliases,
-    known,
+    index,
     explicit,
     expand: (name) => {
       if (typeof name === "string" && name.startsWith("$")) return expandContext(name, resolvePlain);
-      if (aliases.has(name)) return aliases.get(name);
+      const bound = lookup(aliases, name, known);
+      if (bound) return canonical(bound);
       checkAmbiguity(name, known);
-      return name;
+      return canonical(name);
     },
     shorten: (id) => names.get(id) ?? compactContext(id, shortenId) ?? id,
     resolve: (name) => {
@@ -122,7 +125,7 @@ function childScope(parent, aliases) {
     bindings.delete(name);
     bindings.set(name, id);
   }
-  return scope(bindings, new Map(), parent.known, new Map([...parent.explicit, ...Object.entries(aliases)]));
+  return scope(bindings, new Map(), parent.index, new Map([...parent.explicit, ...Object.entries(aliases)]));
 }
 
 function operationScope(parent, action) {
@@ -137,7 +140,7 @@ function operationScope(parent, action) {
     if (action.inputs.some((f) => f?.type === "components"))
       locals.set("$total", "rolemodel.context.operation.total");
   }
-  return scope(parent.aliases, locals, parent.known, parent.explicit);
+  return scope(parent.aliases, locals, parent.index, parent.explicit);
 }
 
 function contributionInputScope(parent, input) {
@@ -145,7 +148,7 @@ function contributionInputScope(parent, input) {
   return scope(
     parent.aliases,
     new Map([[input.id, "rolemodel.context.operation.selection"]]),
-    parent.known,
+    parent.index,
     parent.explicit,
   );
 }
@@ -169,7 +172,7 @@ function compact(node, bindings) {
 
 // Follow only the rule schemas' expression references. In particular, "value"
 // can mean a formula, an ordinary literal or extension data in different places.
-function transform(value, schema, encode, path, bindings, root, issues, defs, selfId) {
+function transform(value, schema, encode, path, bindings, root, issues, context, selfId) {
   if (!schema || typeof schema !== "object") return value;
   if (schema.$ref === rules.$id || schema.$ref?.startsWith(rules.$id + "#")) {
     root = rules;
@@ -180,7 +183,7 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
       .slice(2)
       .split("/")
       .reduce((target, key) => target[key], root);
-  if (schema === rules.$defs.aliases) return value;
+  if (schema === rules.$defs.aliases || schema === rules.$defs.bundle.properties.publicAliases) return value;
   const reference = encode ? bindings.shorten : bindings.expand;
   if (schema.$ref === expressions.$id + "#/$defs/identifier") return reference(value);
   const ref = schema.$ref;
@@ -199,7 +202,17 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
   if (Array.isArray(value))
     return schema.items
       ? value.map((item, i) =>
-          transform(item, schema.items, encode, path + "[" + i + "]", bindings, root, issues, defs, selfId),
+          transform(
+            item,
+            schema.items,
+            encode,
+            path + "[" + i + "]",
+            bindings,
+            root,
+            issues,
+            context,
+            selfId,
+          ),
         )
       : value;
   // Mechanics are discriminated by kind.
@@ -218,10 +231,48 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
   let innerSelfId = selfId;
   if (schema === rules.$defs.definition) {
     innerSelfId = typeof value.id === "string" ? (encode ? value.id : bindings.expand(value.id)) : undefined;
-    if (!encode && value.kind === "choice" && value.selection) {
-      const { selection, ...rest } = value;
-      if (rest.choice) throw new Error("Specify selection only once at " + path);
-      value = { ...rest, choice: { minimum: 1, maximum: 1, optionFilter: selection } };
+    if (!encode && value.kind === "choice") {
+      const choiceKeys = ["minimum", "maximum", "distinctGroup", "optionFilter"];
+      const hasInline = choiceKeys.some((k) => Object.hasOwn(value, k));
+      if (hasInline) {
+        if (value.choice || value.selection)
+          throw new Error("Specify choice fields either inline or under choice/selection at " + path);
+        const rest = { ...value };
+        const choiceObj = {};
+        for (const k of choiceKeys) {
+          if (Object.hasOwn(rest, k)) {
+            choiceObj[k] = rest[k];
+            delete rest[k];
+          }
+        }
+        choiceObj.minimum ??= 1;
+        choiceObj.maximum ??= 1;
+        value = { ...rest, choice: choiceObj };
+      } else if (value.selection) {
+        const { selection, ...rest } = value;
+        if (rest.choice) throw new Error("Specify selection only once at " + path);
+        value = { ...rest, choice: { minimum: 1, maximum: 1, optionFilter: selection } };
+      }
+      if (!value.choice?.optionFilter && value.definitions) {
+        const children = Object.values(value.definitions);
+        if (children.length) {
+          const selectable = new Set(rules.$defs.choice.properties.optionFilter.properties.kind.enum);
+          const childKinds = [...new Set(children.map((c) => c?.kind))];
+          if (childKinds.length !== 1 || !selectable.has(childKinds[0]))
+            throw new Error(
+              `Choice ${innerSelfId} has mixed or non-selectable child definitions (${childKinds.join(", ")}). Specify optionFilter: { kind: ..., within: self }.`,
+            );
+          value = {
+            ...value,
+            choice: {
+              minimum: 1,
+              maximum: 1,
+              ...value.choice,
+              optionFilter: { kind: childKinds[0], within: "self" },
+            },
+          };
+        }
+      }
     }
     if (!encode && value.conformsTo?.length) {
       value = { ...value };
@@ -233,21 +284,29 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
         delete value[key];
       }
     }
+    const names = context.scopes?.get(innerSelfId);
+    if (names)
+      inner = scope(
+        new Map([...bindings.aliases, ...Object.entries(names)]),
+        new Map(),
+        bindings.index,
+        bindings.explicit,
+      );
     if (value.definitions && typeof value.id === "string") {
       const parent = bindings.expand(value.id);
       const children = visibleChildren(
         parent,
         value.definitions,
         new Map([...bindings.explicit, ...Object.entries(value.aliases ?? {})]),
-        bindings.known,
+        bindings.index.known,
       );
       if (children.size) {
-        const names = new Map(bindings.aliases);
+        const names = new Map(inner.aliases);
         for (const [name, id] of children) {
           names.delete(name);
           names.set(name, id);
         }
-        inner = scope(names, new Map(), bindings.known, bindings.explicit);
+        inner = scope(names, new Map(), bindings.index, bindings.explicit);
       }
     }
     inner = childScope(inner, value.aliases);
@@ -275,7 +334,7 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
       for (const [name, id] of inner.aliases) {
         if (name !== "level") locals.set("owner." + name, "owner." + id);
       }
-      nested = scope(inner.aliases, locals, inner.known, inner.explicit);
+      nested = scope(inner.aliases, locals, inner.index, inner.explicit);
     }
     if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes"))
       nested = operationScope(inner, value);
@@ -299,7 +358,8 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
         (schema.properties?.key && schema.properties?.equals && key === "key"));
     const isSelfRef =
       (schema === rules.$defs.contributions.items && key === "useRef") ||
-      (schema === rules.$defs.response && key === "resourceRef");
+      (schema === rules.$defs.response && key === "resourceRef") ||
+      (schema === rules.$defs.choice.properties.optionFilter && key === "within");
     const mapped = isSelfRef
       ? encode
         ? item === innerSelfId
@@ -312,20 +372,20 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
             })())
           : bindings.expand(item)
       : isPropertyField
-          ? mapPropertyKey(item)
-          : schema === rules.$defs.capability && key === "activation"
-            ? reference(item)
-            : transform(
-                declaration ? { ...item, id: key } : item,
-                child,
-                encode,
-                path + "." + key,
-                nested,
-                root,
-                issues,
-                defs,
-                innerSelfId,
-              );
+        ? mapPropertyKey(item)
+        : schema === rules.$defs.capability && key === "activation"
+          ? reference(item)
+          : transform(
+              declaration ? { ...item, id: key } : item,
+              child,
+              encode,
+              path + "." + key,
+              nested,
+              root,
+              issues,
+              context,
+              innerSelfId,
+            );
     if (encode && definitionTable) mapped.id = field;
     entries.set(field, mapped);
   }
@@ -336,7 +396,7 @@ function transform(value, schema, encode, path, bindings, root, issues, defs, se
     value.conformsTo?.length
   ) {
     const refs = entries.get("propertyRefs");
-    for (const [key, list] of propertySlots(value, defs).byName) {
+    for (const [key, list] of propertySlots(value, context.defs).byName) {
       if (list.length !== 1 || !Object.hasOwn(refs, key) || Object.hasOwn(schema.properties, key)) continue;
       if (
         value.kind === "capability" &&
@@ -377,10 +437,10 @@ function expandExpression(value, bindings) {
   return node;
 }
 
-function convert(value, root, encode, path, aliases) {
+function convert(value, root, encode, path, aliases, scopes, locals, known = new Set(), publicAliases = value?.rules?.publicAliases) {
   const issues = [];
-  const known = new Set();
   const defs = Object.create(null);
+
   function collect(table) {
     for (const [key, def] of Object.entries(table ?? {})) {
       if (encode) defs[key] = def;
@@ -392,14 +452,86 @@ function convert(value, root, encode, path, aliases) {
   collect(table);
   const systemRef = value?.document?.systemRef;
   const system = root === documentSchema ? (table?.[systemRef] ?? table?.[aliases?.[systemRef]]) : undefined;
-  const base = childScope(scope(new Map(), new Map(), known), system?.aliases);
-  const result = transform(value, root, encode, path, childScope(base, aliases), root, issues, defs);
+  const index = { known, publicAliases };
+  const base = childScope(scope(new Map(), new Map(), index), system?.aliases);
+  let bindings = childScope(base, aliases);
+  if (locals)
+    bindings = scope(
+      new Map([...bindings.aliases, ...Object.entries(locals)]),
+      new Map(),
+      index,
+      bindings.explicit,
+    );
+  const result = transform(value, root, encode, path, bindings, root, issues, { defs, scopes });
   if (issues.length) throw new CompilationError(issues);
   return result;
 }
 
-export const expandRules = (value, aliases) => convert(value, rules, false, "rules", aliases);
+export const expandRules = (value, aliases, scopes, known, publicAliases) =>
+  convert(value, rules, false, "rules", aliases, scopes, undefined, known, publicAliases);
+
+// Scope syntax belongs to authored files. In memory keep a single flat binding
+// table for the resolver, editors and older expanded documents.
+function importNames(record) {
+  if (record?.using === undefined) return record;
+  if (record.aliases !== undefined) throw new Error("Specify using only once, without aliases");
+  const { using, ...rest } = record;
+  return { ...rest, aliases: importsOf(using) };
+}
+
+function exportNames(record) {
+  if (!record?.aliases) return record;
+  const { aliases, ...rest } = record;
+  const using = usingOf(aliases);
+  return using ? { ...rest, using } : record;
+}
 
 export function mapDocument(doc, encode) {
-  return convert(doc, documentSchema, encode, "document", doc?.aliases);
+  if (encode) {
+    const result = convert(doc, documentSchema, true, "document", doc?.aliases);
+    function compact(table) {
+      for (const [key, d] of Object.entries(table ?? {})) {
+        table[key] = exportNames(d);
+        if (d.definitions) compact(d.definitions);
+      }
+    }
+    compact(result.rules?.definitions);
+    return exportNames(result);
+  }
+  if (!doc?.rules?.definitions) return convert(doc, documentSchema, false, "document", doc?.aliases);
+  const { namespace, ...input } = importNames(doc);
+  const scopes = new Map();
+  const prefixes = new Map();
+  function prepare(table, prefix) {
+    const entries = new Map();
+    for (const { key, body, namespace: ns, imports } of declarationsIn(table, prefix)) {
+      const id = under(ns, key);
+      if (entries.has(id)) throw new Error("Duplicate definition " + id);
+      let d = importNames(body);
+      if (ns) {
+        if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("Invalid definition " + key);
+        d = { ...d, id: d.id === undefined || d.id === key ? id : d.id };
+        prefixes.set(id, { ns, imports });
+      }
+      if (d?.definitions) d = { ...d, definitions: prepare(d.definitions) };
+      entries.set(id, d);
+    }
+    return Object.fromEntries(entries);
+  }
+  const definitions = prepare(input.rules.definitions, namespace);
+  const ids = [...prefixes.keys()];
+  const cache = new Map();
+  for (const [id, { ns, imports }] of prefixes) {
+    if (!cache.has(ns)) cache.set(ns, namespaceNames(ns, ids));
+    scopes.set(id, { ...imports, ...cache.get(ns) });
+  }
+  return convert(
+    { ...input, rules: { ...input.rules, definitions } },
+    documentSchema,
+    false,
+    "document",
+    input.aliases,
+    scopes,
+    namespaceNames(namespace, ids),
+  );
 }

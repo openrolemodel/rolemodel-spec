@@ -7,6 +7,7 @@ export function matches(option, filter, defs = {}) {
     !!option &&
     (!filter.kind || filter.kind === option.kind) &&
     (!filter.category || filter.category === option.category) &&
+    (!filter.within || Object.hasOwn(defs[filter.within]?.definitions ?? {}, option.id)) &&
     (filter.tagsAll ?? []).every((t) => option.tags?.includes(t)) &&
     (!filter.conformsTo || declares(option, filter.conformsTo, defs)) &&
     Object.entries(filter.where ?? {}).every(

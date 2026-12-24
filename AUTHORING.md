@@ -26,7 +26,7 @@ npm run --silent compile -- --format yaml examples/valid/spellcaster.rolemodel.j
 npm run --silent compile -- mage.rolemodel.yaml > mage.rolemodel.json
 ```
 
-Complete documents accept qualified IDs and aliases. Mark a formula explicitly, for example
+Complete documents accept qualified IDs, namespaces and explicit imports. Mark a formula explicitly, for example
 `availability: =dusk.slots < dusk.capacity`. You can also write the full
 expression mapping. See [portable encodings](SPEC.md#portable-encodings).
 Conversion preserves data, including planned levels and current resources.
@@ -42,22 +42,25 @@ A child declaration can use a short name. For example, this module works
 with the minimal example. The grant refers to a later declaration.
 
 ```yaml
-type example.hero:
+type example.Hero:
   sourceRef: example.source.core
   grants: [Wizard]
-  definitions:
-    type Wizard:
-      grants: [Focus]
-      definitions:
-        feature Focus:
-          name: Arcane Focus
+  type Wizard:
+    grants: [Focus]
+    feature Focus:
+      name: Arcane Focus
 ```
 
-Inside Wizard, `Focus` resolves to `example.hero.wizard.focus`. From Hero,
+Inside Wizard, `Focus` resolves to `example.Hero.Wizard.Focus`. From Hero,
 use `Wizard.Focus`. Elsewhere use the full ID. These names also work inside
 formulas. An inner declaration can shadow an outer one. Use the full ID
 when you want the outer definition. Moving a local declaration changes its
 ID, while translating its display name leaves the ID intact.
+
+Child declarations may be written inline in the owning definition's body (as
+above) or under an explicit `definitions:` mapping, but not both at the same
+level. Arbitrary data maps such as lookup cases, presentation metadata and
+extensions are never interpreted as declarations.
 
 JSON modules use the same declaration keys. In complete JSON files, a nested
 entry such as `"Focus": {"kind":"feature", "name":"Arcane Focus",
@@ -65,27 +68,86 @@ entry such as `"Focus": {"kind":"feature", "name":"Arcane Focus",
 definition. A nested definition inherits source attribution. Rules must
 explicitly grant, equip or select it for it to affect play.
 
-## Aliases
+## Namespaces, public aliases and using
 
-JSON and YAML files can define short names at the root or on an individual
-definition. For example, this excerpt from a JSON character binds two names
-and uses one as a character value key.
+A file can set a default namespace. A block extends it. These two declarations
+produce `addon.Hero.level1.Focus` and `addon.Hero.level1.Training`.
+
+```yaml
+namespace: addon.Hero
+sourceRef: game.book
+using:
+  game.stat: [STR, DEX]
+  game.event: event
+  game.action: [Defend, Damage: TakeDamage]
+
+namespace level1:
+  resource Focus:
+    initial: maximum
+    maximum: =max(1, STR + DEX)
+    resetsOn: [event.TurnStart]
+  feature Training:
+    grants: [Focus, Defend, TakeDamage]
+```
+
+A namespace adds a prefix and a lexical scope. It creates no definition,
+provides no mechanics and changes no source attribution. Use nested
+declarations (inline or under `definitions`) when a rule actually owns other
+definitions.
+
+The same imports in JSON look like this.
 
 ```json
 {
-  "aliases": {
-    "Will": "dusk.will",
-    "Slots": "dusk.slots"
-  },
-  "character": {
-    "baseValues": { "Will": 2 }
+  "namespace": "addon.Hero",
+  "using": {
+    "game.stat": ["STR", "DEX"],
+    "game.event": "event",
+    "game.action": ["Defend", {"Damage": "TakeDamage"}]
   }
 }
 ```
 
-A definition can then use `"availability": "=Will > 0 && Slots > 0"`. Its own
-`aliases` block takes precedence inside that definition and its children.
-Sibling definitions keep their own bindings. You can always use the full ID.
+- An array imports only the named members. `Defend` resolves to `game.action.Defend`.
+- A one-entry mapping inside the array renames the source on the left.
+  `TakeDamage` resolves to `game.action.Damage`.
+- A scalar gives the namespace a local name. `event.TurnStart` resolves to
+  `game.event.TurnStart`. Bare `TurnStart` remains unavailable.
+- Exact casing is preserved everywhere with no automatic case conversion. By
+  convention, namespaces and namespace shorthand use `lowerCamelCase`, while
+  definitions use `PascalCase`.
+
+### Public aliases
+
+Standalone `alias` declarations publish alternative qualified names for
+existing definitions (not namespaces):
+
+```yaml
+namespace: game.stat
+
+value Strength:
+  valueType: integer
+
+alias STR: Strength
+```
+
+Public aliases are stored in `rules.publicAliases` and survive export so
+other modules can import `STR` directly via `using`. References to a public
+alias (including children such as `Fury.Maximum`) resolve to the canonical
+definition ID during compilation. Circular aliases, conflicts with definition
+IDs and aliases targeting namespaces are errors.
+
+Imports may appear on files, namespace blocks or individual definitions.
+A module's imports do not propagate to other modules. A package manifest
+can supply shared bindings to its files. Inner scopes may shadow outer names.
+An import list cannot introduce the same local name twice. Wildcards are
+invalid. Package `imports` determine what gets loaded. `using` only binds names.
+
+A complete document can place `namespace` and `using` alongside `document`
+and `rules`, with blocks in `rules.definitions`. Names also work in formulas,
+reference-keyed maps and character values. When exporting, the writer may
+regroup imports or use qualified IDs. It preserves IDs and values, not source
+layout. Existing expanded documents with an `aliases` table remain readable.
 
 Input names in changes and outputs are automatic and bare. For example, the
 Channel module exports `=min(amount, Will)` because it declares an input named
@@ -117,6 +179,40 @@ contain only letters, digits or underscores and be distinct from a qualified
 ID or boolean keyword. For example, prefer `MaxHP` to `max_hp`, which already
 matches the qualified ID syntax. No display name or free text is substituted.
 
+A `choice` declaration can write `minimum`, `maximum`, `distinctGroup` and
+`optionFilter` directly at top level (`minimum` and `maximum` default to `1`),
+avoiding the nested `choice:` block:
+
+```yaml
+choice ChooseSavageArsenal:
+  name: Savage Arsenal
+  distinctGroup: SavageArsenal
+  optionFilter: { conformsTo: SavageArsenal }
+```
+
+Do not mix inline choice fields with `choice:` or `selection:` on the same
+declaration. A choice's `optionFilter` also supports `within` to restrict
+options to the direct child definitions of a container (use `self` to scope to
+the choice itself). When all child definitions of a `choice` share one
+selectable kind and `optionFilter:` (and `selection:`) is omitted, it
+defaults to picking one of its own children automatically:
+
+```yaml
+choice KeyStatIncrease:
+  name: Key Stat Increase
+  feature Str:
+    name: STR
+    modify: [{ targetValueRef: STR, phase: add, operation: add, priority: 10, value: 1 }]
+  feature Dex:
+    name: DEX
+    modify: [{ targetValueRef: DEX, phase: add, operation: add, priority: 10, value: 1 }]
+```
+
+If a `choice` mixes child kinds (such as a `feature` and a helper `value`)
+or contains non-selectable children without `optionFilter:`/`selection:`,
+compilation fails with an error prompting for an explicit
+`optionFilter: { kind: feature, within: self }`.
+
 ## Rule modules
 
 A module supplies definitions for an existing Rolemodel document. The compiler
@@ -140,16 +236,14 @@ A failed compilation reports an error on stderr and exits with a nonzero status.
 
 ## Declarations and grants
 
-Each top-level key pairs a definition kind with a qualified ID or an alias.
-The module may also specify `sourceRef`, `activation` and `aliases`.
-Declare aliases explicitly so renaming a display label cannot change a binding.
+Each declaration pairs a kind with a local name or a qualified ID.
+The module may also specify `namespace`, `using`, `sourceRef` and `activation`.
+Renaming a display label leaves the binding unchanged.
 
 ```yaml
 sourceRef: dusk.source
 activation: dusk.invoke
-aliases:
-  Mage: dusk.mage
-  Signal: dusk.signal
+namespace: dusk
 
 type Mage:
   grants: [Signal]
@@ -210,10 +304,7 @@ This module assumes the base ruleset includes the source `game.book`.
 
 ```yaml
 sourceRef: game.book
-aliases:
-  Class: game.class
-  Subclass: game.subclass
-  Warrior: game.warrior
+namespace: game
 protocol Class:
   appliesTo: progression
 protocol Subclass:
@@ -232,18 +323,21 @@ choice game.path:
     where: { subclassOf: Warrior }
 ```
 
-A separate module can add a candidate using the base aliases. The author
+A separate module can import the names it needs from the base. The author
 can put the new progression in their own namespace.
 
 ```yaml
 sourceRef: game.book
-progression addon.stormheart:
+namespace: addon
+using:
+  game: [Subclass, Warrior]
+progression Stormheart:
   conformsTo: [Subclass]
   subclassOf: Warrior
   milestones:
     - level: 3
-      grants: [addon.thunder]
-feature addon.thunder: {}
+      grants: [Thunder]
+feature Thunder: {}
 ```
 
 Once chosen, Stormheart gains Thunder at Warrior rank 3. Advancing
@@ -259,6 +353,8 @@ that other rules can modify.
 
 ```yaml
 sourceRef: game.book
+using:
+  game: [Class, Warrior]
 protocol game.trained:
   properties:
     trainedBy: { type: reference, conformsTo: Class }
@@ -398,8 +494,8 @@ capability game.shieldBlock:
     - { resourceRef: game.focus, operation: remove, inputId: spend }
   outputs:
     damageReduction: =sum(spend.results)
-  aliases:
-    incomingDamage: rolemodel.context.operation.value
+  using:
+    rolemodel.context.operation: [Value: incomingDamage]
   contributions:
     - id: block
       actionRef: game.takeDamage
@@ -413,8 +509,8 @@ A component-scoped resistance hook filters each item with `when`:
 
 ```yaml
 feature game.stormWard:
-  aliases:
-    incomingDamage: rolemodel.context.operation.value
+  using:
+    rolemodel.context.operation: [Value: incomingDamage]
   contributions:
     - id: lightningResistance
       name: Lightning Resistance
@@ -591,7 +687,7 @@ For a build script, `compileModule(base, yaml, options)` in
 [src/authoring.mjs](src/authoring.mjs) returns a validated copy. Pass
 `aliases`, `activation` and `sourceRef` as options to supply bindings outside
 the module. Pack builders can use `compileSource(source, { definitions, aliases })`
-to obtain both `definitions` and `aliases` before all dependencies exist.
+to obtain `definitions` and shared `aliases` before all dependencies exist. File-local `using` entries are consumed by the compiler.
 `compileDefinitions` returns only the definition map. Validate the
 assembled document with `validate` from [src/library.mjs](src/library.mjs).
 
@@ -626,7 +722,7 @@ files:
 
 Manifest fields: `module`, `rolemodelVersion`, `base` (mutually exclusive with
 `document`), `document`, `character` (only with non-ruleset `document`),
-`sources`, `pins`, `aliases`, `sourceRef`, `activation`, `imports`, `files`
+`sources`, `pins`, `using`, `sourceRef`, `activation`, `imports`, `files`
 (paths or `*`/`**` globs in sorted order), and `replace`. The compiler never
 executes build scripts.
 

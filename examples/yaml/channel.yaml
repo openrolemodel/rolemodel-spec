@@ -1,12 +1,10 @@
 sourceRef: dusk.source
 activation: dusk.invoke
-aliases:
-  Mage: dusk.mage
-  Channel: dusk.channel
-  Magic: dusk.magic
-  Will: dusk.will
+namespace: dusk
+using:
+  dusk: [magic: Magic, will: Will]
 
-type Mage:
+type dusk.mage:
   grants: [Channel]
 
 capability Channel:

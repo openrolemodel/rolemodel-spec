@@ -1,6 +1,7 @@
 import { parseDocument, stringify } from "yaml";
 import rulesSchema from "../schema/rules.schema.json" with { type: "json" };
 import { mapDocument } from "./formula-fields.mjs";
+import { collectChildren } from "./namespaces.mjs";
 import { withSource } from "./diagnostics.mjs";
 import { validate } from "./library.mjs";
 
@@ -70,26 +71,34 @@ function expandCapability(fields) {
   nest(fields, "capability");
 }
 
-// Only definition tables have declaration keys. Other maps, including extensions,
-// are data even when a key happens to look like a declaration.
+// Only visit definition tables and their declaration bodies, never extension data.
 function definitions(table, reading) {
   if (!table || typeof table !== "object" || Array.isArray(table)) return table;
   const entries = new Map();
   for (let [key, body] of Object.entries(table)) {
     if (reading) {
+      if (key.startsWith("namespace ")) {
+        entries.set(key, definitions(body, true));
+        continue;
+      }
       const expanded = declaration(key, body);
       if (expanded) {
         key = expanded.id;
-        body = expanded;
+        body = collectChildren(expanded);
         if (body.kind === "capability") expandCapability(body);
+      } else if (body?.kind) {
+        body = collectChildren(body);
       }
     } else if (body.id === key) {
       const { kind, id, ...fields } = body;
       key = kind + " " + id;
       body = kind === "capability" ? compactCapability(fields) : fields;
     }
-    if (body && Object.hasOwn(body, "definitions"))
-      body = { ...body, definitions: definitions(body.definitions, reading) };
+    if (body && Object.hasOwn(body, "definitions")) {
+      const { definitions: children, ...fields } = body;
+      const nested = definitions(children, reading);
+      body = !reading && Object.keys(nested).length ? { ...fields, ...nested } : { ...fields, definitions: nested };
+    }
     if (entries.has(key)) throw new Error("Duplicate definition " + key);
     entries.set(key, body);
   }
@@ -110,7 +119,11 @@ export function parseRolemodel(source, format, file) {
 }
 
 function readDocument(source,format) {
-  if (format === "json") return decodeDocument(JSON.parse(source, checkValues));
+  if (format === "json") {
+    const doc = JSON.parse(source, checkValues);
+    if (doc?.rules?.definitions) doc.rules.definitions = definitions(doc.rules.definitions, true);
+    return decodeDocument(doc);
+  }
   if (format !== "yaml") throw new Error("Unknown document format " + format);
   const yaml = parseDocument(source, { stringKeys: true, prettyErrors:false, resolveKnownTags: false });
   const issue = yaml.errors[0] ?? yaml.warnings[0];
@@ -131,11 +144,11 @@ function readDocument(source,format) {
 export function stringifyRolemodel(doc, format) {
   validate(doc);
   doc = mapDocument(doc, true);
-  const { $schema, rolemodelVersion, document, aliases, rules, ...fields } = doc;
+  const { $schema, rolemodelVersion, document, using, rules, ...fields } = doc;
   const header = {
     $schema,
     rolemodelVersion,
-    ...(aliases !== undefined && { aliases }),
+    ...(using !== undefined && { using }),
   };
   if (format === "json")
     return JSON.stringify({ ...header, document, ...fields, rules }, checkValues, 2) + "\n";

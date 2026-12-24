@@ -162,3 +162,198 @@ type dusk.mage:
   for (const invalid of ["unknown", "[]", "[type, type]"])
     assert.throws(() => compileModule(mage, source.replace("[feature, capability]", invalid)));
 });
+
+test("Choices can scope options to their own children with within and strict implicit defaults", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
+  const source = `
+sourceRef: dusk.source
+namespace: dusk.hero
+choice StatIncrease:
+  name: Stat Increase
+  feature Str:
+    name: STR
+    modify: [{targetValueRef: dusk.will, phase: add, operation: add, priority: 10, value: 1}]
+  feature Dex:
+    name: DEX
+    modify: [{targetValueRef: dusk.will, phase: add, operation: add, priority: 10, value: 2}]
+choice StatIncrease2:
+  name: Second Stat Increase
+  choice:
+    minimum: 1
+    maximum: 1
+    distinctGroup: dusk.hero.StatIncrease
+    optionFilter: {kind: feature, within: StatIncrease}
+choice Explicit:
+  name: Filtered
+  selection: {kind: feature, within: self}
+  value Helper: {valueType: integer}
+  feature PickA: {name: Pick A}
+type dusk.mage:
+  grants: [StatIncrease, StatIncrease2, Explicit]
+`;
+  const doc = compileModule(mage, source);
+  const res = resolve(doc);
+  assert.deepEqual(res.decisions["dusk.hero.StatIncrease"].eligibleRefs, [
+    "dusk.hero.StatIncrease.Str",
+    "dusk.hero.StatIncrease.Dex",
+  ]);
+  assert.deepEqual(res.decisions["dusk.hero.StatIncrease2"].eligibleRefs, [
+    "dusk.hero.StatIncrease.Str",
+    "dusk.hero.StatIncrease.Dex",
+  ]);
+  assert.deepEqual(res.decisions["dusk.hero.Explicit"].eligibleRefs, [
+    "dusk.hero.Explicit.PickA",
+  ]);
+  for (const format of ["json", "yaml"]) {
+    const out = stringifyRolemodel(doc, format);
+    assert.deepEqual(parseRolemodel(out, format), doc);
+  }
+  doc.character.build.advancement = {
+    attainedLevel: 0,
+    steps: [],
+    selections: [
+      { choiceRef: "dusk.hero.StatIncrease", optionRefs: ["dusk.hero.Explicit.PickA"] },
+    ],
+  };
+  assert.throws(() => validate(doc), /is not declared within/);
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  feature One: {}
+  value Helper: {valueType: integer}
+`,
+      ),
+    /mixed or non-selectable child definitions/,
+  );
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  feature One: {}
+  capability Two: {activation: dusk.invoke}
+`,
+      ),
+    /mixed or non-selectable child definitions/,
+  );
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  value Helper: {valueType: integer}
+`,
+      ),
+    /mixed or non-selectable child definitions/,
+  );
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  selection: {kind: feature, within: dusk.missing}
+`,
+      ),
+    /dusk.missing/,
+  );
+});
+
+test("Flattened choice fields compile identically and reject mixing inline with choice/selection", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
+  const source = `
+sourceRef: dusk.source
+namespace: dusk.hero
+protocol Option:
+  appliesTo: feature
+feature Alpha:
+  conformsTo: [Option]
+feature Beta:
+  conformsTo: [Option]
+choice PickOne:
+  distinctGroup: Option
+  optionFilter: {conformsTo: Option}
+choice PickTwo:
+  minimum: 0
+  maximum: 2
+  distinctGroup: Option
+  optionFilter: {conformsTo: Option}
+choice Stat:
+  distinctGroup: Stat
+  feature Str: {}
+  feature Dex: {}
+choice Stat2:
+  distinctGroup: Stat
+  optionFilter: {kind: feature, within: Stat}
+type dusk.mage:
+  grants: [PickOne, PickTwo, Stat, Stat2]
+`;
+  const doc = compileModule(mage, source);
+  const defs = doc.rules.definitions["dusk.hero.PickOne"]
+    ? doc.rules.definitions
+    : Object.fromEntries(
+        Object.values(doc.rules.definitions).flatMap((d) =>
+          d.definitions ? Object.entries(d.definitions) : [[d.id, d]],
+        ),
+      );
+  assert.deepEqual(defs["dusk.hero.PickOne"].choice, {
+    minimum: 1,
+    maximum: 1,
+    distinctGroup: "dusk.hero.Option",
+    optionFilter: { conformsTo: "dusk.hero.Option" },
+  });
+  assert.deepEqual(defs["dusk.hero.PickTwo"].choice, {
+    minimum: 0,
+    maximum: 2,
+    distinctGroup: "dusk.hero.Option",
+    optionFilter: { conformsTo: "dusk.hero.Option" },
+  });
+  assert.deepEqual(defs["dusk.hero.Stat"].choice, {
+    minimum: 1,
+    maximum: 1,
+    distinctGroup: "dusk.hero.Stat",
+    optionFilter: { kind: "feature", within: "dusk.hero.Stat" },
+  });
+  assert.deepEqual(resolve(doc).decisions["dusk.hero.Stat2"].eligibleRefs, [
+    "dusk.hero.Stat.Str",
+    "dusk.hero.Stat.Dex",
+  ]);
+  for (const format of ["json", "yaml"]) {
+    assert.deepEqual(parseRolemodel(stringifyRolemodel(doc, format), format), doc);
+  }
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  minimum: 1
+  choice: {minimum: 1, maximum: 1, optionFilter: {kind: feature}}
+`,
+      ),
+    /either inline or under choice\/selection/,
+  );
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+choice dusk.bad:
+  distinctGroup: dusk.group
+  selection: {kind: feature}
+`,
+      ),
+    /either inline or under choice\/selection/,
+  );
+});

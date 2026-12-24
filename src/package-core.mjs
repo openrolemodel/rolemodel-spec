@@ -1,3 +1,4 @@
+import { importsOf } from "./namespaces.mjs";
 import { parseDocument } from "yaml";
 import { compileModule } from "./authoring.mjs";
 import { withSource } from "./diagnostics.mjs";
@@ -19,6 +20,7 @@ export const MANIFEST_KEYS = new Set([
   "sources",
   "pins",
   "aliases",
+  "using",
   "sourceRef",
   "activation",
   "imports",
@@ -288,7 +290,8 @@ export function validateManifestData(data, manifestPath) {
   }
   const sources = normalizeSources(data.sources, manifestPath);
   const pins = data.pins !== undefined ? assertMapping(data.pins, `${manifestPath} pins`) : undefined;
-  const aliases = data.aliases !== undefined ? assertMapping(data.aliases, `${manifestPath} aliases`) : undefined;
+  if (data.using !== undefined && data.aliases !== undefined) throw new Error("Cannot combine using and aliases");
+  const aliases = data.using !== undefined ? importsOf(data.using) : data.aliases !== undefined ? assertMapping(data.aliases, `${manifestPath} aliases`) : undefined;
   const site = validateSiteConfig(data.site, manifestPath);
 
   return {
@@ -346,7 +349,7 @@ export function mergeRulesetInto(target, supplement, importLabel) {
   }
   if (supplement.aliases) target.aliases = mergeAliases(target.aliases, supplement.aliases);
   target.rules.sources ??= {};
-  for (const group of ["sources", "pins"]) {
+  for (const group of ["sources", "pins", "publicAliases"]) {
     const srcBucket = supplement.rules[group];
     if (!srcBucket) continue;
     const dstBucket = (target.rules[group] ??= {});
