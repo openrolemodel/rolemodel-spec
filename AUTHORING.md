@@ -617,7 +617,7 @@ sources:
       id: CC-BY-4.0
       attribution: Nimble Pirates by Alice (CC-BY-4.0).
 imports:
-  - github.com/randomeizer/rolemodel-nimble@v1.0-beta1
+  - github.com/openrolemodel/rolemodel-nimble@v1.0-beta1
   - ./shared/nautical.yaml
 sourceRef: alice.pirates.book
 files:
@@ -651,7 +651,7 @@ Fetching, locking, and local overrides:
 
 ```sh
 npm run --silent compile -- --format yaml ./my-homebrew > homebrew.rolemodel.yaml
-npm run --silent compile -- --offline --replace github.com/randomeizer/rolemodel-nimble=../rolemodel-nimble ./my-homebrew > out.json
+npm run --silent compile -- --offline --replace github.com/openrolemodel/rolemodel-nimble=../rolemodel-nimble ./my-homebrew > out.json
 npm run --silent compile -- --update-lock ./my-homebrew > out.json
 ```
 
