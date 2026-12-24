@@ -159,9 +159,11 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     "rolemodel.context.characterLevel": level,
     "rolemodel.context.attached": attachedTo(child, doc.document.id, defs),
   };
-  for (const d of Object.values(defs))
+  for (const d of Object.values(defs)) {
     if (d.relationship)
       variables["rolemodel.context.linked." + d.id] = child?.links?.[d.id] === doc.document.id;
+    if (d.kind === "query") variables[d.id] = [];
+  }
   for (const [key, value] of Object.entries(context)) {
     if (key.startsWith("rolemodel.context.input.")) variables[key] = value;
   }
@@ -265,6 +267,9 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     mechanics = [];
   const seen = new Set();
   const decisions = {};
+  const queryIds = Object.keys(defs).filter((id) => defs[id].kind === "query");
+  const prevDirect = new Set();
+  let queries = Object.fromEntries(queryIds.map((id) => [id, []]));
   let grantedBy;
   let derived = {};
   // Repeat activation against fully modified values. Do not depend on map order.
@@ -369,24 +374,20 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       if (d.choice) {
         const selection = selections.find((x) => x.choiceRef === id);
         const options = selection?.optionRefs ?? [];
-        const { minimum, maximum, optionFilter, distinctGroup } = d.choice;
-        const taken = new Set(
-          distinctGroup
-            ? selections
-                .filter(
-                  (s) =>
-                    s.choiceRef !== id &&
-                    active.has(s.choiceRef) &&
-                    defs[s.choiceRef].choice.distinctGroup === distinctGroup,
-                )
-                .flatMap((s) => s.optionRefs)
-            : [],
-        );
+        const { minimum, maximum, optionFilter } = d.choice;
+        const excludeFilter = optionFilter.exclude ? defs[optionFilter.exclude]?.query : undefined;
+        const isExcluded = (o) => {
+          if (!excludeFilter || !matches(o, excludeFilter, defs)) return false;
+          if (prevDirect.has(o.id)) return true;
+          return selections.some(
+            (s) => s.choiceRef !== id && active.has(s.choiceRef) && s.optionRefs.includes(o.id),
+          );
+        };
         const eligibleRefs = Object.values(defs)
           .filter(
             (o) =>
               matches(o, optionFilter, defs) &&
-              !taken.has(o.id) &&
+              !isExcluded(o) &&
               meetsRequirements(o.id) &&
               enabled(o.requirements, o.id, options.includes(o.id)),
           )
@@ -441,7 +442,21 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     for (const [id, rank] of Object.entries(ranks)) {
       progressionLevels[id] = variables["rolemodel.context.progressionLevel." + id] = rank;
     }
-    const signature = JSON.stringify([[...next].sort(), ranks, effective.conformances, effective.properties]);
+    prevDirect.clear();
+    for (const id of next) if (grantedBy[id]?.length) prevDirect.add(id);
+    queries = {};
+    for (const queryId of queryIds) {
+      const filter = defs[queryId].query;
+      const entries = filter ? [...next].filter((id) => matches(defs[id], filter, defs)).sort() : [];
+      queries[queryId] = variables[queryId] = entries;
+    }
+    const signature = JSON.stringify([
+      [...next].sort(),
+      ranks,
+      queries,
+      effective.conformances,
+      effective.properties,
+    ]);
     if (signature === lastSignature) break;
     lastSignature = signature;
     if (seen.has(signature) || seen.size > 3 * Object.keys(defs).length + 1)
@@ -627,6 +642,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     projected: owner?.projected ?? level !== plan.attainedLevel,
     level,
     progressionLevels,
+    queries,
     gaps,
     selectionStatuses,
     decisions,

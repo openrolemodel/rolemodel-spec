@@ -354,15 +354,24 @@ to direct child definitions of a container using `within` (which accepts
 `self` in authoring files and portable exports). These constraints combine
 with kind, category and tag filters. Candidate discovery precedes activation,
 so runtime conformance grants cannot supply these static contracts.
-In authoring files, `minimum`, `maximum`, `distinctGroup` and `optionFilter`
+In authoring files, `minimum`, `maximum` and `optionFilter`
 may be written directly on the `choice` declaration (defaulting `minimum` and
 `maximum` to `1`), or nested under `choice`, or via `selection` shorthand for
 a single required pick. Do not mix inline fields with `choice` or `selection`.
-When a `choice` declares child definitions and omits `optionFilter` (and
-`selection`), all direct children MUST share one selectable kind; the compiler
+When a `choice` declares child definitions and omits `optionFilter`
+and `selection`, all direct children MUST share one selectable kind; the compiler
 defaults `optionFilter` to `{kind: <kind>, within: self}` (and `minimum`/`maximum`
 to `1`). Mixed or non-selectable children require an explicit `optionFilter` or
-`selection`. See [the authoring example](AUTHORING.md#protocol-defined-progressions).
+`selection`.
+
+A `query` definition is a named filter (`kind`, `conformsTo`, `where`,
+`category`, `within`, `tagsAll`) returning the sorted list of active
+definitions that match it. It knows nothing about `choice`. A choice's
+`optionFilter.exclude` may reference a `query` ID to omit options already
+active from direct grants or other choices (without excluding the choice's own
+current pick). Formulas can read a query directly with existing list operators
+such as `count(SavageArsenal)` and `contains(SavageArsenal, "...")`. See
+[the authoring example](AUTHORING.md#protocol-defined-progressions).
 
 ### Planned selections
 
@@ -794,9 +803,11 @@ filter may constrain kind (`feature`, `progression`, `capability`, `type`, or
 `effect`), category, protocol conformance, and required tags. The selected
 dependency closure only needs to include chosen options.
 
-Eligible options must match the filter and meet their requirements. Choices
-with the same optional `distinctGroup` cannot reuse an option ID across active
-opportunities. If a selection is invalid, none of its options become active
+Eligible options must match the filter and meet their requirements. When
+`optionFilter.exclude` references a `query`, options matching that query that
+are already active from direct grants or other choices are excluded (a choice
+never excludes its own current pick).
+If a selection is invalid, none of its options become active
 through that choice. The reference resolver exposes active `decisions` with
 eligible and selected IDs and cardinality for use by editors.
 

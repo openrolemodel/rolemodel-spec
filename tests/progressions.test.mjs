@@ -181,7 +181,6 @@ choice StatIncrease2:
   choice:
     minimum: 1
     maximum: 1
-    distinctGroup: dusk.hero.StatIncrease
     optionFilter: {kind: feature, within: StatIncrease}
 choice Explicit:
   name: Filtered
@@ -268,7 +267,7 @@ choice dusk.bad:
   );
 });
 
-test("Flattened choice fields compile identically and reject mixing inline with choice/selection", async () => {
+test("Query definitions return active matches, exclude duplicates on choices and expose formula counts", async () => {
   const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
   const source = `
 sourceRef: dusk.source
@@ -279,80 +278,132 @@ feature Alpha:
   conformsTo: [Option]
 feature Beta:
   conformsTo: [Option]
+feature Unlisted: {}
+query ActiveOptions:
+  name: Options
+  conformsTo: Option
 choice PickOne:
-  distinctGroup: Option
-  optionFilter: {conformsTo: Option}
+  optionFilter: {conformsTo: Option, exclude: ActiveOptions}
 choice PickTwo:
   minimum: 0
   maximum: 2
-  distinctGroup: Option
-  optionFilter: {conformsTo: Option}
-choice Stat:
-  distinctGroup: Stat
+  optionFilter: {conformsTo: Option, exclude: ActiveOptions}
+query ActiveStats:
+  kind: feature
+  within: Stat1
+choice Stat1:
+  optionFilter: {kind: feature, within: self, exclude: ActiveStats}
   feature Str: {}
   feature Dex: {}
 choice Stat2:
-  distinctGroup: Stat
-  optionFilter: {kind: feature, within: Stat}
+  optionFilter: {kind: feature, within: Stat1, exclude: ActiveStats}
+value PickCount:
+  valueType: integer
+feature CheckBonus:
+  requirements: =count(ActiveOptions) >= 2 && contains(ActiveOptions, "dusk.hero.Alpha")
 type dusk.mage:
-  grants: [PickOne, PickTwo, Stat, Stat2]
+  grants: [PickOne, PickTwo, Stat1, Stat2, PickCount, CheckBonus]
+  derive:
+    PickCount: =count(ActiveOptions)
 `;
   const doc = compileModule(mage, source);
-  const defs = doc.rules.definitions["dusk.hero.PickOne"]
-    ? doc.rules.definitions
-    : Object.fromEntries(
-        Object.values(doc.rules.definitions).flatMap((d) =>
-          d.definitions ? Object.entries(d.definitions) : [[d.id, d]],
-        ),
-      );
+  const defs = {};
+  const walk = (t) => {
+    for (const d of Object.values(t)) {
+      defs[d.id] = d;
+      if (d.definitions) walk(d.definitions);
+    }
+  };
+  walk(doc.rules.definitions);
+  assert.deepEqual(defs["dusk.hero.ActiveOptions"].query, { conformsTo: "dusk.hero.Option" });
   assert.deepEqual(defs["dusk.hero.PickOne"].choice, {
     minimum: 1,
     maximum: 1,
-    distinctGroup: "dusk.hero.Option",
-    optionFilter: { conformsTo: "dusk.hero.Option" },
+    optionFilter: { conformsTo: "dusk.hero.Option", exclude: "dusk.hero.ActiveOptions" },
   });
   assert.deepEqual(defs["dusk.hero.PickTwo"].choice, {
     minimum: 0,
     maximum: 2,
-    distinctGroup: "dusk.hero.Option",
-    optionFilter: { conformsTo: "dusk.hero.Option" },
+    optionFilter: { conformsTo: "dusk.hero.Option", exclude: "dusk.hero.ActiveOptions" },
   });
-  assert.deepEqual(defs["dusk.hero.Stat"].choice, {
-    minimum: 1,
-    maximum: 1,
-    distinctGroup: "dusk.hero.Stat",
-    optionFilter: { kind: "feature", within: "dusk.hero.Stat" },
+  assert.deepEqual(defs["dusk.hero.ActiveStats"].query, {
+    kind: "feature",
+    within: "dusk.hero.Stat1",
   });
-  assert.deepEqual(resolve(doc).decisions["dusk.hero.Stat2"].eligibleRefs, [
-    "dusk.hero.Stat.Str",
-    "dusk.hero.Stat.Dex",
+  const empty = resolve(doc);
+  assert.deepEqual(empty.queries["dusk.hero.ActiveOptions"], []);
+  assert.equal(empty.values["dusk.hero.PickCount"], 0);
+  assert(!empty.active.includes("dusk.hero.CheckBonus"));
+  assert.deepEqual(empty.decisions["dusk.hero.Stat2"].eligibleRefs, [
+    "dusk.hero.Stat1.Str",
+    "dusk.hero.Stat1.Dex",
   ]);
   for (const format of ["json", "yaml"]) {
     assert.deepEqual(parseRolemodel(stringifyRolemodel(doc, format), format), doc);
   }
+  const picked = structuredClone(doc);
+  picked.character.build.advancement = {
+    attainedLevel: 0,
+    steps: [],
+    selections: [
+      { choiceRef: "dusk.hero.PickOne", optionRefs: ["dusk.hero.Alpha"] },
+      { choiceRef: "dusk.hero.PickTwo", optionRefs: ["dusk.hero.Beta"] },
+      { choiceRef: "dusk.hero.Stat1", optionRefs: ["dusk.hero.Stat1.Str"] },
+      { choiceRef: "dusk.hero.Stat2", optionRefs: ["dusk.hero.Stat1.Dex"] },
+    ],
+  };
+  const resolved = resolve(validate(picked));
+  assert.deepEqual(resolved.queries["dusk.hero.ActiveOptions"], ["dusk.hero.Alpha", "dusk.hero.Beta"]);
+  assert.deepEqual(resolved.queries["dusk.hero.ActiveStats"], ["dusk.hero.Stat1.Dex", "dusk.hero.Stat1.Str"]);
+  assert.equal(resolved.values["dusk.hero.PickCount"], 2);
+  assert(resolved.active.includes("dusk.hero.CheckBonus"));
+
+  // Duplicate pick fails when both choices exclude the same query.
+  const dup = structuredClone(picked);
+  dup.character.build.advancement.selections[1].optionRefs = ["dusk.hero.Alpha"];
+  assert.throws(() => validate(dup), /is excluded because it is already in/);
+
+  // Pick outside choice protocol fails.
+  const badOpt = structuredClone(picked);
+  badOpt.character.build.advancement.selections[0].optionRefs = ["dusk.hero.Unlisted"];
+  assert.throws(() => validate(badOpt), /does not satisfy the protocol/);
+
+  // Direct grant of a matching option appears in query and excludes it from choices.
+  const granted = compileModule(doc, "sourceRef: dusk.source\ntype dusk.mage: { grants: [dusk.hero.Alpha] }");
+  const grantedRes = resolve(granted);
+  assert.deepEqual(grantedRes.queries["dusk.hero.ActiveOptions"], ["dusk.hero.Alpha"]);
+  assert.equal(grantedRes.values["dusk.hero.PickCount"], 1);
+  assert(!grantedRes.decisions["dusk.hero.PickOne"].eligibleRefs.includes("dusk.hero.Alpha"));
+
+  // Duplicate pick in resolver converges without oscillation and marks both choices invalid.
+  const rawDup = structuredClone(picked);
+  rawDup.character.build.advancement.selections[1].optionRefs = ["dusk.hero.Alpha"];
+  const dupRes = resolve(rawDup);
+  assert.equal(dupRes.selectionStatuses["dusk.hero.PickOne"], "invalid");
+  assert.equal(dupRes.selectionStatuses["dusk.hero.PickTwo"], "invalid");
+
+  // Unknown exclude target, wrong-kind exclude target, and mixing inline with nested fail at compile time.
   assert.throws(
     () =>
       compileModule(
         mage,
-        `
-sourceRef: dusk.source
-choice dusk.bad:
-  minimum: 1
-  choice: {minimum: 1, maximum: 1, optionFilter: {kind: feature}}
-`,
+        "sourceRef: dusk.source\nchoice dusk.bad: { optionFilter: { kind: feature, exclude: dusk.missing } }",
       ),
-    /either inline or under choice\/selection/,
+    /missing definition dusk\.missing/,
   );
   assert.throws(
     () =>
       compileModule(
         mage,
-        `
-sourceRef: dusk.source
-choice dusk.bad:
-  distinctGroup: dusk.group
-  selection: {kind: feature}
-`,
+        "sourceRef: dusk.source\nchoice dusk.bad: { optionFilter: { kind: feature, exclude: dusk.will } }",
+      ),
+    /requires query, but dusk\.will is value/,
+  );
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        "sourceRef: dusk.source\nchoice dusk.bad:\n  minimum: 1\n  choice: {minimum: 1, maximum: 1, optionFilter: {kind: feature}}",
       ),
     /either inline or under choice\/selection/,
   );

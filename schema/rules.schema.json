@@ -99,7 +99,7 @@
     "valueType": { "enum": ["boolean", "integer", "number", "string", "enum", "dice", "reference", "list", "set", "quantity"] },
     "appliesToKind": {
       "type": "string",
-      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability"]
+      "enum": ["system", "type", "relationship", "effect", "resource", "event", "value", "progression", "choice", "query", "feature", "capability"]
     },
     "propertyRefs": {
       "type": "object",
@@ -198,30 +198,48 @@
       "additionalProperties": { "$ref": "#/$defs/identifier" },
       "minProperties": 1
     },
+    "query": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
+        "conformsTo": { "$ref": "#/$defs/identifier" },
+        "where": { "$ref": "#/$defs/referenceMap" },
+        "category": { "$ref": "#/$defs/identifier" },
+        "within": { "$ref": "#/$defs/identifier" },
+        "tagsAll": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        }
+      },
+      "minProperties": 1,
+      "unevaluatedProperties": false
+    },
+    "optionFilter": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
+        "conformsTo": { "$ref": "#/$defs/identifier" },
+        "where": { "$ref": "#/$defs/referenceMap" },
+        "category": { "$ref": "#/$defs/identifier" },
+        "within": { "$ref": "#/$defs/identifier" },
+        "exclude": { "$ref": "#/$defs/identifier" },
+        "tagsAll": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        }
+      },
+      "minProperties": 1,
+      "unevaluatedProperties": false
+    },
     "choice": {
       "type": "object",
       "required": ["minimum", "maximum", "optionFilter"],
       "properties": {
         "minimum": { "type": "integer", "minimum": 0 },
         "maximum": { "type": "integer", "minimum": 1 },
-        "distinctGroup": { "$ref": "#/$defs/identifier" },
-        "optionFilter": {
-          "type": "object",
-          "properties": {
-            "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
-            "conformsTo": { "$ref": "#/$defs/identifier" },
-            "where": { "$ref": "#/$defs/referenceMap" },
-            "category": { "$ref": "#/$defs/identifier" },
-            "within": { "$ref": "#/$defs/identifier" },
-            "tagsAll": {
-              "type": "array",
-              "items": { "$ref": "#/$defs/identifier" },
-              "uniqueItems": true
-            }
-          },
-          "minProperties": 1,
-          "unevaluatedProperties": false
-        }
+        "optionFilter": { "$ref": "#/$defs/optionFilter" }
       },
       "unevaluatedProperties": false
     },
@@ -705,7 +723,7 @@
       "properties": {
         "id": { "$ref": "#/$defs/identifier" },
         "aliases": { "$ref": "#/$defs/aliases" },
-        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "choice", "feature", "capability"] },
+        "kind": { "enum": ["system", "type", "protocol", "relationship", "extension", "effect", "resource", "event", "value", "progression", "choice", "query", "feature", "capability"] },
         "name": { "type": "string", "minLength": 1 },
         "category": { "$ref": "#/$defs/identifier" },
         "sourceRef": { "$ref": "#/$defs/identifier" },
@@ -810,6 +828,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/milestone" }
         },
+        "query": { "$ref": "#/$defs/query" },
         "choice": { "$ref": "#/$defs/choice" },
         "onUse": {
           "type": "object",

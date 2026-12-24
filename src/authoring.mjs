@@ -177,8 +177,25 @@ function readSource(source, options) {
         if (typeof name === "string" && name.startsWith("$")) return expandContext(name, ref);
         return canonicalId(lookup(names, name, known) ?? globalRef(name), publicAliases);
       };
+      const queryFilterKeys = ["kind", "conformsTo", "where", "category", "within", "tagsAll"];
+      const rawBody =
+        kind === "query" && queryFilterKeys.some((k) => Object.hasOwn(body, k))
+          ? (() => {
+              if (Object.hasOwn(body, "query"))
+                throw new Error("Specify query fields either inline or under query");
+              const rest = { ...body };
+              const q = {};
+              for (const k of queryFilterKeys) {
+                if (Object.hasOwn(rest, k)) {
+                  q[k] = rest[k];
+                  delete rest[k];
+                }
+              }
+              return { ...rest, query: q };
+            })()
+          : body;
       for (const field of ["id", "kind", "__proto__", "definitions", "capability", "mechanics"])
-        if (Object.hasOwn(body, field)) throw new Error("Reserved declaration field " + field);
+        if (Object.hasOwn(rawBody, field)) throw new Error("Reserved declaration field " + field);
       if (base && base.kind !== kind) throw new Error("Cannot change kind of " + id);
       const {
         grants = [],
@@ -189,7 +206,7 @@ function readSource(source, options) {
         conformsTo,
         sourceRef: origin = base ? base.sourceRef : (sourceRef ?? options.sourceRef),
         ...fields
-      } = body;
+      } = rawBody;
       const formula = (value) => readFormula(value, ref);
       const mechanics = [...(kind === "capability" ? [] : (base?.mechanics ?? []))];
       if (!Array.isArray(grants)) throw new Error("Expected a grants list");

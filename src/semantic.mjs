@@ -177,7 +177,13 @@ export function semanticValidate(document) {
       return;
     }
     if (ref.startsWith(contextPrefix) || recordedValues.has(ref)) return;
-    requireDefinition(ref, location, "value");
+    const def = requireDefinition(ref, location);
+    if (def && def.kind !== "value" && def.kind !== "query") {
+      error("reference.kind", `${location} requires value or query, but ${ref} is ${def.kind}`, {
+        owner: location.split(" ")[0],
+        token: ref,
+      });
+    }
   }
 
   function checkProtocolKind(owner, ref, kind, target) {
@@ -391,14 +397,19 @@ export function semanticValidate(document) {
         }
       }
     }
-    const filter = d.choice?.optionFilter;
-    if (filter?.within) requireDefinition(filter.within, id);
-    if (filter?.conformsTo) {
-      requireDefinition(filter.conformsTo, id, "protocol");
-      checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
-    }
-    for (const [key, ref] of Object.entries(filter?.where ?? {}))
-      checkReference(id, key, ref, definitions[filter.conformsTo], filter.conformsTo);
+    const checkFilter = (filter) => {
+      if (!filter) return;
+      if (filter.within) requireDefinition(filter.within, id);
+      if (filter.exclude) requireDefinition(filter.exclude, id, "query");
+      if (filter.conformsTo) {
+        requireDefinition(filter.conformsTo, id, "protocol");
+        checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
+      }
+      for (const [key, ref] of Object.entries(filter.where ?? {}))
+        checkReference(id, key, ref, definitions[filter.conformsTo], filter.conformsTo);
+    };
+    checkFilter(d.choice?.optionFilter);
+    checkFilter(d.query);
     const sources = rankSources(d, definitions);
     if (!sources.length) continue;
     if (kind !== "protocol" && kind !== "progression")
@@ -635,6 +646,7 @@ export function semanticValidate(document) {
       selections.push(selection);
     }
   }
+  const excludedSelections = new Map();
   for (const selection of selections) {
     if (!conflicted.has(selection) && selectionIds.has(selection.choiceRef)) {
       error("selection.duplicate", `choice ${selection.choiceRef} has more than one selection`);
@@ -657,7 +669,7 @@ export function semanticValidate(document) {
     for (const optionRef of selection.optionRefs) {
       const option = requireDefinition(optionRef, `selection ${selection.choiceRef}`);
       if (!option) continue;
-      if (!matches(option, {conformsTo: optionFilter.conformsTo, where: optionFilter.where}, definitions))
+      if (!matches(option, { conformsTo: optionFilter.conformsTo, where: optionFilter.where }, definitions))
         error("selection.protocol", optionRef + " does not satisfy the protocol or property filter for " + selection.choiceRef);
       if (optionFilter.kind && option.kind !== optionFilter.kind) {
         error("selection.optionKind", `${optionRef} does not match kind ${optionFilter.kind}`);
@@ -671,9 +683,24 @@ export function semanticValidate(document) {
       for (const tag of optionFilter.tagsAll ?? []) {
         if (!(option.tags ?? []).includes(tag)) error("selection.optionTag", `${optionRef} lacks tag ${tag}`);
       }
+      if (!conflicted.has(selection) && optionFilter.exclude) {
+        const queryDef = definitions[optionFilter.exclude];
+        if (queryDef?.kind === "query" && queryDef.query && matches(option, queryDef.query, definitions)) {
+          if (!excludedSelections.has(optionFilter.exclude)) excludedSelections.set(optionFilter.exclude, []);
+          excludedSelections.get(optionFilter.exclude).push({ choiceRef: selection.choiceRef, optionRef });
+        }
+      }
     }
     for (const ref of Object.keys(selection.values ?? {}))
       requireValue(ref, `selection ${selection.choiceRef}.values`);
+  }
+  for (const [queryId, entries] of excludedSelections) {
+    const seen = new Set();
+    for (const { choiceRef, optionRef } of entries) {
+      if (seen.has(optionRef))
+        error("selection.excluded", `${optionRef} is excluded because it is already in ${queryId} (${choiceRef})`);
+      seen.add(optionRef);
+    }
   }
 
   const overrideGraph = new Map();

@@ -231,8 +231,41 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
   let innerSelfId = selfId;
   if (schema === rules.$defs.definition) {
     innerSelfId = typeof value.id === "string" ? (encode ? value.id : bindings.expand(value.id)) : undefined;
+    if (!encode && value.kind === "query") {
+      const filterKeys = ["kind", "conformsTo", "where", "category", "within", "tagsAll"];
+      const hasInline = filterKeys.some((k) => Object.hasOwn(value, k) && k !== "kind");
+      if (hasInline) {
+        if (value.query)
+          throw new Error("Specify query fields either inline or under query at " + path);
+        const rest = { ...value };
+        const queryObj = {};
+        for (const k of filterKeys) {
+          if (k === "kind") continue;
+          if (Object.hasOwn(rest, k)) {
+            queryObj[k] = rest[k];
+            delete rest[k];
+          }
+        }
+        value = { ...rest, query: queryObj };
+      }
+      if (!value.query && value.definitions) {
+        const children = Object.values(value.definitions);
+        if (children.length) {
+          const selectable = new Set(rules.$defs.query.properties.kind.enum);
+          const childKinds = [...new Set(children.map((c) => c?.kind))];
+          if (childKinds.length !== 1 || !selectable.has(childKinds[0]))
+            throw new Error(
+              `Query ${innerSelfId} has mixed or non-selectable child definitions (${childKinds.join(", ")}). Specify filter fields explicitly.`,
+            );
+          value = {
+            ...value,
+            query: { kind: childKinds[0], within: "self" },
+          };
+        }
+      }
+    }
     if (!encode && value.kind === "choice") {
-      const choiceKeys = ["minimum", "maximum", "distinctGroup", "optionFilter"];
+      const choiceKeys = ["minimum", "maximum", "optionFilter"];
       const hasInline = choiceKeys.some((k) => Object.hasOwn(value, k));
       if (hasInline) {
         if (value.choice || value.selection)
@@ -256,7 +289,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
       if (!value.choice?.optionFilter && value.definitions) {
         const children = Object.values(value.definitions);
         if (children.length) {
-          const selectable = new Set(rules.$defs.choice.properties.optionFilter.properties.kind.enum);
+          const selectable = new Set(rules.$defs.optionFilter.properties.kind.enum);
           const childKinds = [...new Set(children.map((c) => c?.kind))];
           if (childKinds.length !== 1 || !selectable.has(childKinds[0]))
             throw new Error(
@@ -359,7 +392,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
     const isSelfRef =
       (schema === rules.$defs.contributions.items && key === "useRef") ||
       (schema === rules.$defs.response && key === "resourceRef") ||
-      (schema === rules.$defs.choice.properties.optionFilter && key === "within");
+      ((schema === rules.$defs.optionFilter || schema === rules.$defs.query) && key === "within");
     const mapped = isSelfRef
       ? encode
         ? item === innerSelfId

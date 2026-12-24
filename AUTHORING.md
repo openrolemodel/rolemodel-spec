@@ -179,23 +179,38 @@ contain only letters, digits or underscores and be distinct from a qualified
 ID or boolean keyword. For example, prefer `MaxHP` to `max_hp`, which already
 matches the qualified ID syntax. No display name or free text is substituted.
 
-A `choice` declaration can write `minimum`, `maximum`, `distinctGroup` and
-`optionFilter` directly at top level (`minimum` and `maximum` default to `1`),
-avoiding the nested `choice:` block:
+A `choice` declaration can write `minimum`, `maximum` and `optionFilter`
+directly at top level (`minimum` and `maximum` default to `1`), avoiding the
+nested `choice:` block. A `query` defines a reusable filter over active
+definitions that `optionFilter.exclude` and formulas (`count`, `contains`) can
+reference:
 
 ```yaml
+protocol SavageArsenalOption:
+  appliesTo: feature
+
+query SavageArsenal:
+  name: Savage Arsenal
+  conformsTo: SavageArsenalOption
+
 choice ChooseSavageArsenal:
   name: Savage Arsenal
-  distinctGroup: SavageArsenal
-  optionFilter: { conformsTo: SavageArsenal }
+  optionFilter:
+    conformsTo: SavageArsenalOption
+    exclude: SavageArsenal
 ```
 
-Do not mix inline choice fields with `choice:` or `selection:` on the same
-declaration. A choice's `optionFilter` also supports `within` to restrict
-options to the direct child definitions of a container (use `self` to scope to
-the choice itself). When all child definitions of a `choice` share one
-selectable kind and `optionFilter:` (and `selection:`) is omitted, it
-defaults to picking one of its own children automatically:
+A `query` knows nothing about `choice`: it returns the sorted IDs of all
+active definitions matching its filter, whether activated by a choice or a
+direct grant. A choice's `exclude` omits matching options already active from
+direct grants or other choices without disqualifying its own current pick.
+
+Do not mix inline choice fields with `choice:` or `selection:` (or inline
+query fields with `query:`) on the same declaration. A choice or query
+filter also supports `within` to restrict matches to the direct child
+definitions of a container (use `self` to scope to itself). When all child
+definitions share one selectable kind and `optionFilter:` (plus `selection:`
+on a choice) is omitted, it defaults to matching its own children:
 
 ```yaml
 choice KeyStatIncrease:
