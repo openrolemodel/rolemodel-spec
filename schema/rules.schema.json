@@ -783,7 +783,17 @@
               "targetRef": { "$ref": "#/$defs/identifier" },
               "targets": { "$ref": "#/$defs/refs" },
               "minimum": { "type": "integer" },
-              "maximum": { "type": "integer" }
+              "maximum": { "type": "integer" },
+              "roll": {
+                "type": "object",
+                "required": ["count", "faces"],
+                "properties": {
+                  "count": { "type": "integer", "minimum": 1 },
+                  "faces": { "type": "integer", "minimum": 2 },
+                  "keep": { "enum": ["highest", "lowest", "all"] }
+                },
+                "additionalProperties": false
+              }
             },
             "additionalProperties": false
           }

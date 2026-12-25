@@ -299,7 +299,9 @@ two bindings. For each accepted step after character level one through the
 projection, read `step.inputs` by that ID.
 
 - With `targetRef`, add the recorded integer to this numeric value. Optional
-  `minimum` and `maximum` bounds are inclusive.
+  `minimum` and `maximum` bounds are inclusive. An optional `roll` object
+  (`count`, `faces`, optional `keep`: `highest`, `lowest`, or `all`) lets
+  editors offer a dice roll button for the input.
 - With `targets`, the recorded value MUST be one of the listed numeric value
   IDs. Add one to the chosen target.
 
