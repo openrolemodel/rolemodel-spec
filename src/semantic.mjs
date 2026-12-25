@@ -9,7 +9,14 @@ import {
   resolveSlot,
   valueBindings,
 } from "./protocols.mjs";
-import { rankSources, matches } from "./progressions.mjs";
+import {
+  excludeRefs,
+  filterKeys,
+  matches,
+  queryDependencies,
+  rankSources,
+  toposortQueries,
+} from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
 import { typed } from "./expressions.mjs";
 
@@ -400,14 +407,45 @@ export function semanticValidate(document) {
     const checkFilter = (filter) => {
       if (!filter) return;
       if (filter.within) requireDefinition(filter.within, id);
+      if (filter.in) requireDefinition(filter.in, id, "query");
       if (filter.exclude) requireDefinition(filter.exclude, id, "query");
-      if (filter.conformsTo) {
-        requireDefinition(filter.conformsTo, id, "protocol");
-        checkProtocolKind(id, filter.conformsTo, filter.kind, id + " candidate");
+      if (filter.sourceRef) {
+        for (const s of Array.isArray(filter.sourceRef) ? filter.sourceRef : [filter.sourceRef]) {
+          if (!document.rules.sources[s])
+            error("source.missing", `${id} references missing source ${s}`, { owner: id, token: s });
+        }
       }
-      for (const [key, ref] of Object.entries(filter.where ?? {}))
-        checkReference(id, key, ref, definitions[filter.conformsTo], filter.conformsTo);
+      const filterKinds = Array.isArray(filter.kind) ? filter.kind : filter.kind ? [filter.kind] : [undefined];
+      const protos = Array.isArray(filter.conformsTo)
+        ? filter.conformsTo
+        : filter.conformsTo
+          ? [filter.conformsTo]
+          : [];
+      for (const p of protos) {
+        requireDefinition(p, id, "protocol");
+        for (const fk of filterKinds) checkProtocolKind(id, p, fk, id + " candidate");
+      }
+      if (filter.where) {
+        for (const [key, ref] of Object.entries(filter.where)) {
+          if (protos.length === 1) checkReference(id, key, ref, definitions[protos[0]], protos[0]);
+          else if (protos.length > 1) {
+            const matchesAny = protos.some(
+              (p) => resolveSlot(definitions[p], key, definitions, p).status === "ok",
+            );
+            if (!matchesAny)
+              error("property.unknown", `${id} has no protocol declaring ${key}`, { owner: id, token: key });
+          } else {
+            checkReference(id, key, ref, undefined, undefined);
+          }
+        }
+      }
+      for (const sub of filter.allOf ?? []) checkFilter(sub);
+      for (const sub of filter.anyOf ?? []) checkFilter(sub);
+      if (filter.not) checkFilter(filter.not);
     };
+    if (d.kind === "query" && d.query && !filterKeys.some((k) => Object.hasOwn(d.query, k))) {
+      error("query.empty", `${id} must specify at least one filter field besides scope`);
+    }
     checkFilter(d.choice?.optionFilter);
     checkFilter(d.query);
     const sources = rankSources(d, definitions);
@@ -646,6 +684,22 @@ export function semanticValidate(document) {
       selections.push(selection);
     }
   }
+  const { order: queryOrder, cycles: queryCycles } = toposortQueries(definitions);
+  for (const qId of queryCycles) {
+    error("query.cycle", `Query cycle involving ${qId}`, { owner: qId, token: qId });
+  }
+  const staticDefinedQueries = {};
+  const definedQuerySet = new Set();
+  for (const qId of queryOrder) {
+    const q = definitions[qId]?.query;
+    if (!q || q.scope !== "defined") continue;
+    if ([...queryDependencies(q)].some((dep) => !definedQuerySet.has(dep))) continue;
+    definedQuerySet.add(qId);
+    staticDefinedQueries[qId] = Object.keys(definitions)
+      .filter((defId) => matches(definitions[defId], q, definitions, { queries: staticDefinedQueries }))
+      .sort();
+  }
+
   const excludedSelections = new Map();
   for (const selection of selections) {
     if (!conflicted.has(selection) && selectionIds.has(selection.choiceRef)) {
@@ -666,28 +720,53 @@ export function semanticValidate(document) {
         { token: selection.choiceRef },
       );
     }
+    const excludedQueryIds = excludeRefs(optionFilter);
     for (const optionRef of selection.optionRefs) {
       const option = requireDefinition(optionRef, `selection ${selection.choiceRef}`);
       if (!option) continue;
-      if (!matches(option, { conformsTo: optionFilter.conformsTo, where: optionFilter.where }, definitions))
-        error("selection.protocol", optionRef + " does not satisfy the protocol or property filter for " + selection.choiceRef);
-      if (optionFilter.kind && option.kind !== optionFilter.kind) {
-        error("selection.optionKind", `${optionRef} does not match kind ${optionFilter.kind}`);
+      const staticMatch = matches(option, optionFilter, definitions, {
+        queries: staticDefinedQueries,
+        skipIn: (qId) => !definedQuerySet.has(qId),
+        isExcluded: () => false,
+      });
+      if (!staticMatch) {
+        if (
+          typeof optionFilter.conformsTo === "string" &&
+          !matches(option, { conformsTo: optionFilter.conformsTo, where: optionFilter.where }, definitions)
+        ) {
+          error(
+            "selection.protocol",
+            optionRef + " does not satisfy the protocol or property filter for " + selection.choiceRef,
+          );
+        } else if (optionFilter.kind && !Array.isArray(optionFilter.kind) && option.kind !== optionFilter.kind) {
+          error("selection.optionKind", `${optionRef} does not match kind ${optionFilter.kind}`);
+        } else if (optionFilter.category && option.category !== optionFilter.category) {
+          error("selection.optionCategory", `${optionRef} does not match category ${optionFilter.category}`);
+        } else if (
+          optionFilter.within &&
+          !Object.hasOwn(definitions[optionFilter.within]?.definitions ?? {}, option.id)
+        ) {
+          error("selection.optionScope", `${optionRef} is not declared within ${optionFilter.within}`);
+        } else {
+          error("selection.filter", `${optionRef} does not match the option filter for ${selection.choiceRef}`);
+        }
       }
-      if (optionFilter.category && option.category !== optionFilter.category) {
-        error("selection.optionCategory", `${optionRef} does not match category ${optionFilter.category}`);
-      }
-      if (optionFilter.within && !Object.hasOwn(definitions[optionFilter.within]?.definitions ?? {}, option.id)) {
-        error("selection.optionScope", `${optionRef} is not declared within ${optionFilter.within}`);
-      }
-      for (const tag of optionFilter.tagsAll ?? []) {
-        if (!(option.tags ?? []).includes(tag)) error("selection.optionTag", `${optionRef} lacks tag ${tag}`);
-      }
-      if (!conflicted.has(selection) && optionFilter.exclude) {
-        const queryDef = definitions[optionFilter.exclude];
-        if (queryDef?.kind === "query" && queryDef.query && matches(option, queryDef.query, definitions)) {
-          if (!excludedSelections.has(optionFilter.exclude)) excludedSelections.set(optionFilter.exclude, []);
-          excludedSelections.get(optionFilter.exclude).push({ choiceRef: selection.choiceRef, optionRef });
+      if (!conflicted.has(selection)) {
+        for (const qId of excludedQueryIds) {
+          const queryDef = definitions[qId];
+          if (queryDef?.kind !== "query" || !queryDef.query) continue;
+          if (queryDef.query.scope === "defined") {
+            if (definedQuerySet.has(qId) && staticDefinedQueries[qId].includes(optionRef))
+              error("selection.excluded", `${optionRef} is excluded because it is in ${qId} (${selection.choiceRef})`);
+          } else if (
+            matches(option, queryDef.query, definitions, {
+              queries: staticDefinedQueries,
+              ignoreComposition: true,
+            })
+          ) {
+            if (!excludedSelections.has(qId)) excludedSelections.set(qId, []);
+            excludedSelections.get(qId).push({ choiceRef: selection.choiceRef, optionRef });
+          }
         }
       }
     }

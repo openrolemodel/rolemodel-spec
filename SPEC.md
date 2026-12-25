@@ -364,13 +364,24 @@ defaults `optionFilter` to `{kind: <kind>, within: self}` (and `minimum`/`maximu
 to `1`). Mixed or non-selectable children require an explicit `optionFilter` or
 `selection`.
 
-A `query` definition is a named filter (`kind`, `conformsTo`, `where`,
-`category`, `within`, `tagsAll`) returning the sorted list of active
-definitions that match it. It knows nothing about `choice`. A choice's
-`optionFilter.exclude` may reference a `query` ID to omit options already
-active from direct grants or other choices (without excluding the choice's own
-current pick). Formulas can read a query directly with existing list operators
-such as `count(SavageArsenal)` and `contains(SavageArsenal, "...")`. See
+A `query` definition is a named filter returning the sorted list of matching
+definitions. It knows nothing about `choice`. Queries default to
+`scope: "active"` (matching active definitions on the subject) and also accept
+`scope: "defined"` (matching all definitions in the ruleset). Both `query` and
+`choice.optionFilter` share the same filter matchers:
+
+- `kind` (single kind or list), `conformsTo` (single protocol or list — all
+  listed protocols must match), `where` (exact `propertyRefs` equality),
+  `category`, `within`, `sourceRef` (single source or list), `activation`
+  (single activation or list)
+- `tagsAll`, `tagsAny`, `tagsNone`
+- `in` and `exclude` (referencing other `query` definitions; cycles are invalid)
+- Boolean combinators `allOf`, `anyOf`, and `not`
+
+A choice's `optionFilter.exclude` omits matching options already active from
+direct grants or other choices (without excluding the choice's own current
+pick). Formulas can read a query directly with existing list operators such as
+`count(SavageArsenal)` and `contains(SavageArsenal, "...")`. See
 [the authoring example](AUTHORING.md#protocol-defined-progressions).
 
 ### Planned selections

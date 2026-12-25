@@ -1,5 +1,5 @@
 import { hasRollContract, resolveBindingRef, resolveRollConfig, valueBindings } from "./protocols.mjs";
-import { matches, rankOf, rankSources } from "./progressions.mjs";
+import { matches, queryDependencies, rankOf, rankSources, toposortQueries } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
 import { rollable } from "./rolls.mjs";
@@ -267,9 +267,37 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     mechanics = [];
   const seen = new Set();
   const decisions = {};
-  const queryIds = Object.keys(defs).filter((id) => defs[id].kind === "query");
+  const queryOrder = toposortQueries(defs).order;
+  const allDefIds = Object.keys(defs);
   const prevDirect = new Set();
-  let queries = Object.fromEntries(queryIds.map((id) => [id, []]));
+  const activeDepQueries = new Set();
+  const queryPools = new Map();
+  let queries = Object.fromEntries(queryOrder.map((id) => [id, []]));
+  // Initialize defined-scope queries once and cache static candidate pools so
+  // fixed-point iterations do not rescan every definition in large rulesets.
+  for (const queryId of queryOrder) {
+    const filter = defs[queryId].query;
+    if (!filter) continue;
+    const isDynamic =
+      filter.scope !== "defined" || [...queryDependencies(filter)].some((dep) => activeDepQueries.has(dep));
+    if (isDynamic) activeDepQueries.add(queryId);
+    if (filter.scope === "defined") {
+      if (!isDynamic) {
+        queries[queryId] = variables[queryId] = allDefIds
+          .filter((id) => matches(defs[id], filter, defs, { queries }))
+          .sort();
+      } else {
+        const pool =
+          !filter.anyOf && !filter.not && !filter.allOf
+            ? allDefIds.filter((id) => matches(defs[id], filter, defs, { queries, ignoreComposition: true }))
+            : allDefIds;
+        queryPools.set(queryId, pool);
+        queries[queryId] = variables[queryId] = pool
+          .filter((id) => matches(defs[id], filter, defs, { queries }))
+          .sort();
+      }
+    }
+  }
   let grantedBy;
   let derived = {};
   // Repeat activation against fully modified values. Do not depend on map order.
@@ -375,19 +403,30 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         const selection = selections.find((x) => x.choiceRef === id);
         const options = selection?.optionRefs ?? [];
         const { minimum, maximum, optionFilter } = d.choice;
-        const excludeFilter = optionFilter.exclude ? defs[optionFilter.exclude]?.query : undefined;
-        const isExcluded = (o) => {
-          if (!excludeFilter || !matches(o, excludeFilter, defs)) return false;
+        const isExcluded = (o, qId) => {
+          const q = defs[qId]?.query;
+          if (!q) return false;
+          if (q.scope === "defined") return queries[qId]?.includes(o.id) ?? false;
+          if (!matches(o, q, defs, { queries })) return false;
           if (prevDirect.has(o.id)) return true;
           return selections.some(
             (s) => s.choiceRef !== id && active.has(s.choiceRef) && s.optionRefs.includes(o.id),
           );
         };
+        const filterCtx = {
+          queries,
+          isExcluded,
+          inQuery: (o, qId) => {
+            const q = defs[qId]?.query;
+            if (q?.scope === "defined") return matches(o, q, defs, filterCtx);
+            const res = queries[qId];
+            return Array.isArray(res) ? res.includes(o.id) : false;
+          },
+        };
         const eligibleRefs = Object.values(defs)
           .filter(
             (o) =>
-              matches(o, optionFilter, defs) &&
-              !isExcluded(o) &&
+              matches(o, optionFilter, defs, filterCtx) &&
               meetsRequirements(o.id) &&
               enabled(o.requirements, o.id, options.includes(o.id)),
           )
@@ -444,12 +483,17 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     }
     prevDirect.clear();
     for (const id of next) if (grantedBy[id]?.length) prevDirect.add(id);
-    queries = {};
-    for (const queryId of queryIds) {
+    const nextQueries = { ...queries };
+    for (const queryId of queryOrder) {
+      if (!activeDepQueries.has(queryId)) continue;
       const filter = defs[queryId].query;
-      const entries = filter ? [...next].filter((id) => matches(defs[id], filter, defs)).sort() : [];
-      queries[queryId] = variables[queryId] = entries;
+      const pool = filter?.scope === "defined" ? queryPools.get(queryId) : [...next];
+      const entries = filter
+        ? pool.filter((id) => matches(defs[id], filter, defs, { queries: nextQueries })).sort()
+        : [];
+      nextQueries[queryId] = variables[queryId] = entries;
     }
+    queries = nextQueries;
     const signature = JSON.stringify([
       [...next].sort(),
       ranks,

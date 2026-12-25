@@ -198,41 +198,115 @@
       "additionalProperties": { "$ref": "#/$defs/identifier" },
       "minProperties": 1
     },
-    "query": {
-      "type": "object",
-      "properties": {
-        "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
-        "conformsTo": { "$ref": "#/$defs/identifier" },
-        "where": { "$ref": "#/$defs/referenceMap" },
-        "category": { "$ref": "#/$defs/identifier" },
-        "within": { "$ref": "#/$defs/identifier" },
-        "tagsAll": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/identifier" },
-          "uniqueItems": true
-        }
+    "identifierOrList": {
+      "if": { "type": "array" },
+      "then": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/identifier" },
+        "minItems": 1,
+        "uniqueItems": true
       },
-      "minProperties": 1,
-      "unevaluatedProperties": false
+      "else": { "$ref": "#/$defs/identifier" }
     },
-    "optionFilter": {
+    "optionKind": {
+      "enum": ["feature", "capability", "type", "effect", "progression"]
+    },
+    "optionKindOrList": {
+      "if": { "type": "array" },
+      "then": {
+        "type": "array",
+        "items": { "$ref": "#/$defs/optionKind" },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "else": { "$ref": "#/$defs/optionKind" }
+    },
+    "filter": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["feature", "capability", "type", "effect", "progression"] },
-        "conformsTo": { "$ref": "#/$defs/identifier" },
+        "kind": { "$ref": "#/$defs/optionKindOrList" },
+        "conformsTo": { "$ref": "#/$defs/identifierOrList" },
         "where": { "$ref": "#/$defs/referenceMap" },
         "category": { "$ref": "#/$defs/identifier" },
         "within": { "$ref": "#/$defs/identifier" },
+        "sourceRef": { "$ref": "#/$defs/identifierOrList" },
+        "activation": { "$ref": "#/$defs/identifierOrList" },
+        "in": { "$ref": "#/$defs/identifier" },
         "exclude": { "$ref": "#/$defs/identifier" },
         "tagsAll": {
           "type": "array",
           "items": { "$ref": "#/$defs/identifier" },
           "uniqueItems": true
-        }
+        },
+        "tagsAny": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "tagsNone": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "allOf": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/filter" },
+          "minItems": 1
+        },
+        "anyOf": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/filter" },
+          "minItems": 1
+        },
+        "not": { "$ref": "#/$defs/filter" }
       },
       "minProperties": 1,
       "unevaluatedProperties": false
     },
+    "query": {
+      "type": "object",
+      "properties": {
+        "scope": { "enum": ["active", "defined"] },
+        "kind": { "$ref": "#/$defs/optionKindOrList" },
+        "conformsTo": { "$ref": "#/$defs/identifierOrList" },
+        "where": { "$ref": "#/$defs/referenceMap" },
+        "category": { "$ref": "#/$defs/identifier" },
+        "within": { "$ref": "#/$defs/identifier" },
+        "sourceRef": { "$ref": "#/$defs/identifierOrList" },
+        "activation": { "$ref": "#/$defs/identifierOrList" },
+        "in": { "$ref": "#/$defs/identifier" },
+        "exclude": { "$ref": "#/$defs/identifier" },
+        "tagsAll": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "tagsAny": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "tagsNone": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/identifier" },
+          "uniqueItems": true
+        },
+        "allOf": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/filter" },
+          "minItems": 1
+        },
+        "anyOf": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/filter" },
+          "minItems": 1
+        },
+        "not": { "$ref": "#/$defs/filter" }
+      },
+      "minProperties": 1,
+      "unevaluatedProperties": false
+    },
+    "optionFilter": { "$ref": "#/$defs/filter" },
     "choice": {
       "type": "object",
       "required": ["minimum", "maximum", "optionFilter"],

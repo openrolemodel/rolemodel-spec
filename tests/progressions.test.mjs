@@ -408,3 +408,149 @@ type dusk.mage:
     /either inline or under choice\/selection/,
   );
 });
+
+test("Queries and optionFilters support boolean combinators, richer matchers, composition and scope", async () => {
+  const { parseRolemodel, stringifyRolemodel } = await import("../src/documents.mjs");
+  const source = `
+sourceRef: dusk.source
+namespace: dusk.q
+protocol Attack:
+  appliesTo: capability
+protocol Melee:
+  appliesTo: capability
+protocol Special: {}
+feature FireTrick:
+  tags: [dusk.tag.fire]
+feature IceTrick:
+  tags: [dusk.tag.ice]
+feature DisabledFire:
+  tags: [dusk.tag.fire, dusk.tag.disabled]
+capability Slash:
+  activation: dusk.invoke
+  conformsTo: [Attack, Melee]
+capability Bolt:
+  activation: dusk.invoke
+  conformsTo: [Attack]
+capability Ward:
+  activation: dusk.invoke
+  conformsTo: [Special]
+query AllTricks:
+  scope: defined
+  kind: [feature, capability]
+  anyOf:
+    - { tagsAny: [dusk.tag.fire, dusk.tag.ice] }
+    - { conformsTo: [Attack, Melee] }
+  not:
+    tagsNone: []
+query EnabledElements:
+  scope: defined
+  kind: feature
+  tagsAny: [dusk.tag.fire, dusk.tag.ice]
+  tagsNone: [dusk.tag.disabled]
+query DefinedAttacks:
+  scope: defined
+  sourceRef: dusk.source
+  activation: dusk.invoke
+  conformsTo: Attack
+query ActiveElements:
+  in: EnabledElements
+query AvailableAttacks:
+  scope: defined
+  in: DefinedAttacks
+  exclude: ActiveAttacks
+query ActiveAttacks:
+  conformsTo: Attack
+choice PickElement:
+  optionFilter:
+    in: EnabledElements
+    exclude: ActiveElements
+choice PickElement2:
+  optionFilter:
+    allOf:
+      - { in: EnabledElements }
+      - { exclude: ActiveElements }
+choice PickAttack:
+  optionFilter:
+    in: AvailableAttacks
+type dusk.mage:
+  grants: [PickElement, PickElement2, PickAttack, Ward]
+`;
+  const doc = compileModule(mage, source);
+  const res = resolve(doc);
+  assert.deepEqual(res.queries["dusk.q.EnabledElements"], ["dusk.q.FireTrick", "dusk.q.IceTrick"]);
+  assert.deepEqual(res.queries["dusk.q.DefinedAttacks"], ["dusk.q.Bolt", "dusk.q.Slash"]);
+  assert.deepEqual(res.queries["dusk.q.AvailableAttacks"], ["dusk.q.Bolt", "dusk.q.Slash"]);
+  assert.deepEqual(res.queries["dusk.q.ActiveElements"], []);
+  assert.deepEqual([...res.decisions["dusk.q.PickAttack"].eligibleRefs].sort(), ["dusk.q.Bolt", "dusk.q.Slash"]);
+  assert.deepEqual([...res.decisions["dusk.q.PickElement"].eligibleRefs].sort(), ["dusk.q.FireTrick", "dusk.q.IceTrick"]);
+
+  for (const format of ["json", "yaml"]) {
+    assert.deepEqual(parseRolemodel(stringifyRolemodel(doc, format), format), doc);
+  }
+
+  const picked = structuredClone(doc);
+  picked.character.build.advancement = {
+    attainedLevel: 0,
+    steps: [],
+    selections: [
+      { choiceRef: "dusk.q.PickElement", optionRefs: ["dusk.q.FireTrick"] },
+      { choiceRef: "dusk.q.PickElement2", optionRefs: ["dusk.q.IceTrick"] },
+      { choiceRef: "dusk.q.PickAttack", optionRefs: ["dusk.q.Slash"] },
+    ],
+  };
+  const resolved = resolve(validate(picked));
+  assert.deepEqual(resolved.queries["dusk.q.ActiveElements"], ["dusk.q.FireTrick", "dusk.q.IceTrick"]);
+  assert.deepEqual(resolved.queries["dusk.q.AvailableAttacks"], ["dusk.q.Bolt"]);
+
+  // Nested exclude catches duplicate picks across choices statically.
+  const nestedDup = structuredClone(picked);
+  nestedDup.character.build.advancement.selections[1].optionRefs = ["dusk.q.FireTrick"];
+  assert.throws(() => validate(nestedDup), /is excluded because it is already in/);
+
+  // Defined `in` filter rejects out-of-set selections statically.
+  const badIn = structuredClone(picked);
+  badIn.character.build.advancement.selections[0].optionRefs = ["dusk.q.DisabledFire"];
+  assert.throws(() => validate(badIn), /does not match the option filter/);
+
+  // Query cycles fail validation.
+  assert.throws(
+    () =>
+      compileModule(
+        mage,
+        `
+sourceRef: dusk.source
+query dusk.a: { in: dusk.b }
+query dusk.b: { allOf: [{ exclude: dusk.a }] }
+`,
+      ),
+    /Query cycle/,
+  );
+
+  // Empty query (scope only) fails validation.
+  assert.throws(
+    () => compileModule(mage, "sourceRef: dusk.source\nquery dusk.empty: { scope: defined }"),
+    /at least one filter field/,
+  );
+
+  // Unknown sourceRef in filter fails validation.
+  assert.throws(
+    () => compileModule(mage, "sourceRef: dusk.source\nquery dusk.bad: { sourceRef: dusk.missing }"),
+    /missing source dusk\.missing/,
+  );
+
+  // Verify tagsAll + conformsTo list (ALL semantics) in AllTricks.
+  const combo = compileModule(
+    mage,
+    `
+sourceRef: dusk.source
+protocol dusk.p1: {}
+protocol dusk.p2: {}
+feature dusk.both: { conformsTo: [dusk.p1, dusk.p2] }
+feature dusk.one: { conformsTo: [dusk.p1] }
+query dusk.bothOnly:
+  scope: defined
+  conformsTo: [dusk.p1, dusk.p2]
+`,
+  );
+  assert.deepEqual(resolve(combo).queries["dusk.bothOnly"], ["dusk.both"]);
+});

@@ -201,9 +201,18 @@ choice ChooseSavageArsenal:
 ```
 
 A `query` knows nothing about `choice`: it returns the sorted IDs of all
-active definitions matching its filter, whether activated by a choice or a
-direct grant. A choice's `exclude` omits matching options already active from
-direct grants or other choices without disqualifying its own current pick.
+matching definitions (`scope: active` by default, or `scope: defined` to match
+the whole ruleset). Both `query` and `choice.optionFilter` support:
+
+- `kind`, `conformsTo` (list requires all listed protocols), `sourceRef`, and
+  `activation` (each accepts a single value or a non-empty list)
+- `where`, `category`, `within` (`self` scopes to the owning declaration)
+- `tagsAll`, `tagsAny`, `tagsNone`
+- `in` and `exclude` referencing other queries (cycles are rejected)
+- Boolean combinators `allOf`, `anyOf`, and `not`
+
+A choice's `exclude` omits matching options already active from direct grants
+or other choices without disqualifying its own current pick.
 
 Do not mix inline choice fields with `choice:` or `selection:` (or inline
 query fields with `query:`) on the same declaration. A choice or query

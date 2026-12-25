@@ -178,11 +178,16 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
     root = rules;
     schema = schema.$ref === rules.$id ? rules : { $ref: schema.$ref.slice(rules.$id.length) };
   }
-  while (schema.$ref?.startsWith("#/"))
-    schema = schema.$ref
-      .slice(2)
-      .split("/")
-      .reduce((target, key) => target[key], root);
+  while (schema.$ref?.startsWith("#/") || (schema.if?.type === "array" && schema.then && schema.else)) {
+    if (schema.$ref?.startsWith("#/")) {
+      schema = schema.$ref
+        .slice(2)
+        .split("/")
+        .reduce((target, key) => target[key], root);
+    } else {
+      schema = Array.isArray(value) ? schema.then : schema.else;
+    }
+  }
   if (schema === rules.$defs.aliases || schema === rules.$defs.bundle.properties.publicAliases) return value;
   const reference = encode ? bindings.shorten : bindings.expand;
   if (schema.$ref === expressions.$id + "#/$defs/identifier") return reference(value);
@@ -232,8 +237,27 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
   if (schema === rules.$defs.definition) {
     innerSelfId = typeof value.id === "string" ? (encode ? value.id : bindings.expand(value.id)) : undefined;
     if (!encode && value.kind === "query") {
-      const filterKeys = ["kind", "conformsTo", "where", "category", "within", "tagsAll"];
-      const hasInline = filterKeys.some((k) => Object.hasOwn(value, k) && k !== "kind");
+      const filterKeys = [
+        "scope",
+        "kind",
+        "conformsTo",
+        "where",
+        "category",
+        "within",
+        "sourceRef",
+        "activation",
+        "in",
+        "exclude",
+        "tagsAll",
+        "tagsAny",
+        "tagsNone",
+        "allOf",
+        "anyOf",
+        "not",
+      ];
+      const hasInline = filterKeys.some(
+        (k) => Object.hasOwn(value, k) && k !== "kind" && !(value.query && k === "sourceRef"),
+      );
       if (hasInline) {
         if (value.query)
           throw new Error("Specify query fields either inline or under query at " + path);
@@ -251,7 +275,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
       if (!value.query && value.definitions) {
         const children = Object.values(value.definitions);
         if (children.length) {
-          const selectable = new Set(rules.$defs.query.properties.kind.enum);
+          const selectable = new Set(rules.$defs.query.properties.kind.then.items.enum);
           const childKinds = [...new Set(children.map((c) => c?.kind))];
           if (childKinds.length !== 1 || !selectable.has(childKinds[0]))
             throw new Error(
@@ -289,7 +313,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
       if (!value.choice?.optionFilter && value.definitions) {
         const children = Object.values(value.definitions);
         if (children.length) {
-          const selectable = new Set(rules.$defs.optionFilter.properties.kind.enum);
+          const selectable = new Set(rules.$defs.optionKind.enum);
           const childKinds = [...new Set(children.map((c) => c?.kind))];
           if (childKinds.length !== 1 || !selectable.has(childKinds[0]))
             throw new Error(
@@ -392,7 +416,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
     const isSelfRef =
       (schema === rules.$defs.contributions.items && key === "useRef") ||
       (schema === rules.$defs.response && key === "resourceRef") ||
-      ((schema === rules.$defs.optionFilter || schema === rules.$defs.query) && key === "within");
+      ((schema === rules.$defs.filter || schema === rules.$defs.query) && key === "within");
     const mapped = isSelfRef
       ? encode
         ? item === innerSelfId

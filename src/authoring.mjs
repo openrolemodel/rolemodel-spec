@@ -7,6 +7,7 @@ import { parseDocument } from "yaml";
 import { checkAliases, expandContext, expandPropertyKey, expandRules } from "./formula-fields.mjs";
 import { readFormula } from "./author-expression.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
+import { filterKeys } from "./progressions.mjs";
 import { mergeAliases, validate } from "./library.mjs";
 
 const kinds = new Set([...schema.$defs.definition.properties.kind.enum, "equipment"]);
@@ -177,15 +178,15 @@ function readSource(source, options) {
         if (typeof name === "string" && name.startsWith("$")) return expandContext(name, ref);
         return canonicalId(lookup(names, name, known) ?? globalRef(name), publicAliases);
       };
-      const queryFilterKeys = ["kind", "conformsTo", "where", "category", "within", "tagsAll"];
+      const queryKeys = ["scope", ...filterKeys];
       const rawBody =
-        kind === "query" && queryFilterKeys.some((k) => Object.hasOwn(body, k))
+        kind === "query" && queryKeys.some((k) => Object.hasOwn(body, k))
           ? (() => {
               if (Object.hasOwn(body, "query"))
                 throw new Error("Specify query fields either inline or under query");
               const rest = { ...body };
               const q = {};
-              for (const k of queryFilterKeys) {
+              for (const k of queryKeys) {
                 if (Object.hasOwn(rest, k)) {
                   q[k] = rest[k];
                   delete rest[k];
