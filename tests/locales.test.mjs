@@ -82,3 +82,28 @@ test("compilePackage applies locales directory when compiling a package", async 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("applyLocaleOverlay honors explicit fallback lists in locale.yaml", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rolemodel-locale-fb-"));
+  try {
+    mkdirSync(join(dir, "en"), { recursive: true });
+    mkdirSync(join(dir, "en-GB"), { recursive: true });
+    mkdirSync(join(dir, "en-AU"), { recursive: true });
+    writeFileSync(
+      join(dir, "en", "voyage.yaml"),
+      `namespace: voyage\nscout: US scout.\npilot: US pilot.\n`,
+    );
+    writeFileSync(
+      join(dir, "en-GB", "voyage.yaml"),
+      `namespace: voyage\nscout: GB scout.\n`,
+    );
+    writeFileSync(join(dir, "en-AU", "locale.yaml"), `name: English (Australia)\nfallback: [en-GB, en]\n`);
+    writeFileSync(join(dir, "en-AU", "voyage.yaml"), `namespace: voyage\n`);
+    const doc = structuredClone(rules);
+    applyLocaleOverlay(doc, dir, { locale: "en-AU" });
+    assert.equal(doc.rules.definitions["voyage.scout"].rulesText, "GB scout.");
+    assert.equal(doc.rules.definitions["voyage.pilot"].rulesText, "US pilot.");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

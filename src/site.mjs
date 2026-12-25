@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { markdown } from "./markdown.mjs";
 import { stringifyRolemodel } from "./documents.mjs";
+import { applyLocaleOverlay, listLocaleTags } from "./locales.mjs";
 import { compilePackage, readPackageManifest } from "./packages.mjs";
 
 const icons = {
@@ -575,6 +576,36 @@ export async function buildSite(options = {}) {
     yaml: sha256(yamlText),
   };
 
+  const targetDir = isAbsolute(options.target) ? options.target : resolve(cwd, options.target);
+  const localesDir = join(targetDir, "locales");
+  const localeTags = listLocaleTags(localesDir);
+  const localizedArtifacts = [];
+  const languages = {};
+  for (const tag of localeTags) {
+    const localized = applyLocaleOverlay(structuredClone(doc), localesDir, { locale: tag });
+    const lJson = stringifyRolemodel(localized, "json");
+    const lYaml = stringifyRolemodel(localized, "yaml");
+    const jsonName = `ruleset.${tag}.rolemodel.json`;
+    const yamlName = `ruleset.${tag}.rolemodel.yaml`;
+    localizedArtifacts.push({ jsonName, yamlName, lJson, lYaml });
+    languages[tag] = {
+      json: `${version}/${jsonName}`,
+      yaml: `${version}/${yamlName}`,
+      integrity: {
+        json: sha256(lJson),
+        yaml: sha256(lYaml),
+      },
+    };
+  }
+  if (doc.document.language && !languages[doc.document.language]) {
+    languages[doc.document.language] = {
+      json: `${version}/ruleset.rolemodel.json`,
+      yaml: `${version}/ruleset.rolemodel.yaml`,
+      integrity,
+    };
+  }
+  const hasLanguages = Object.keys(languages).length > 0;
+
   const sources = Object.values(doc.rules.sources ?? {}).map((s) => ({
     id: s.id,
     title: s.title,
@@ -665,10 +696,12 @@ export async function buildSite(options = {}) {
     ...(pkgManifest?.modulePath && { module: pkgManifest.modulePath }),
     systemRef: doc.document.systemRef,
     documentId: doc.document.id,
+    ...(doc.document.language && { language: doc.document.language }),
     rolemodelVersion: doc.rolemodelVersion,
     json: "ruleset.rolemodel.json",
     yaml: "ruleset.rolemodel.yaml",
     integrity,
+    ...(hasLanguages && { languages }),
     ...(notesMarkdown && { notes: notesMarkdown }),
     sources,
   };
@@ -677,11 +710,13 @@ export async function buildSite(options = {}) {
     version,
     publishedAt,
     ...(commit && { commit }),
+    ...(doc.document.language && { language: doc.document.language }),
     json: `${version}/ruleset.rolemodel.json`,
     yaml: `${version}/ruleset.rolemodel.yaml`,
     manifest: `${version}/manifest.json`,
     page: `${version}/index.html`,
     integrity,
+    ...(hasLanguages && { languages }),
     sources,
   };
 
@@ -712,6 +747,10 @@ export async function buildSite(options = {}) {
   await mkdir(versionDir, { recursive: true });
   await writeFile(join(versionDir, "ruleset.rolemodel.json"), jsonText, "utf8");
   await writeFile(join(versionDir, "ruleset.rolemodel.yaml"), yamlText, "utf8");
+  for (const artifact of localizedArtifacts) {
+    await writeFile(join(versionDir, artifact.jsonName), artifact.lJson, "utf8");
+    await writeFile(join(versionDir, artifact.yamlName), artifact.lYaml, "utf8");
+  }
   await writeFile(join(versionDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
   await writeFile(
     join(versionDir, "index.html"),

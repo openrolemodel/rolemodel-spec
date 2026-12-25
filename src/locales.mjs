@@ -3,16 +3,53 @@ import { join } from "node:path";
 import { parseYaml } from "./documents.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 
+// List available BCP-47 locale directories under `<localesRoot>`.
+export function listLocaleTags(localesRoot) {
+  if (!localesRoot || !existsSync(localesRoot)) return [];
+  return readdirSync(localesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("_"))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function readLocaleMeta(localesRoot, tag) {
+  const metaPath = join(localesRoot, tag, "locale.yaml");
+  if (!existsSync(metaPath)) return null;
+  return parseYaml(readFileSync(metaPath, "utf8")) ?? null;
+}
+
+// Build a deduplicated fallback chain, honoring optional `locales/<tag>/locale.yaml`
+// `fallback:` lists while preventing cycles.
+export function resolveLocaleChain(localesRoot, locale, baseLocale = "en") {
+  const ordered = [];
+  const visiting = new Set();
+  const visited = new Set();
+
+  const visit = (tag) => {
+    if (!tag || visited.has(tag) || visiting.has(tag)) return;
+    visiting.add(tag);
+    const meta = localesRoot ? readLocaleMeta(localesRoot, tag) : null;
+    if (meta && meta.fallback !== undefined) {
+      const fallbacks = Array.isArray(meta.fallback) ? meta.fallback : [meta.fallback];
+      for (const fb of [...fallbacks].reverse()) visit(fb);
+    } else if (tag !== baseLocale) {
+      const baseLang = tag.split("-")[0];
+      if (baseLang && baseLang !== tag) visit(baseLang);
+      else if (baseLocale) visit(baseLocale);
+    }
+    visiting.delete(tag);
+    visited.add(tag);
+    ordered.push(tag);
+  };
+
+  if (locale) visit(locale);
+  else if (baseLocale) visit(baseLocale);
+  return ordered;
+}
+
 // Build a deduplicated BCP-47 fallback chain (e.g. fr-CA -> ["en", "fr", "fr-CA"]).
 export function buildLocaleChain(locale, baseLocale = "en") {
-  const chain = [];
-  if (baseLocale) chain.push(baseLocale);
-  if (locale && locale !== baseLocale) {
-    const baseLang = locale.split("-")[0];
-    if (baseLang && !chain.includes(baseLang)) chain.push(baseLang);
-    if (!chain.includes(locale)) chain.push(locale);
-  }
-  return chain;
+  return resolveLocaleChain(null, locale, baseLocale);
 }
 
 function applyCreationPatch(system, creation) {
@@ -80,7 +117,7 @@ function applySingleLocaleDir(dir, definitions, system) {
         walk(next);
         continue;
       }
-      if (!entry.name.endsWith(".yaml")) continue;
+      if (!entry.name.endsWith(".yaml") || entry.name === "locale.yaml") continue;
       const parsed = parseYaml(readFileSync(next, "utf8")) ?? {};
       const { namespace, creation, ...entries } = parsed;
       applyCreationPatch(system, creation);
@@ -99,7 +136,7 @@ export function applyLocaleOverlay(target, localesRoot, options = {}) {
   const definitions =
     options.definitions ?? flattenDefinitions(target?.rules?.definitions ?? {}).definitions;
   const system = options.system ?? definitions[target?.document?.systemRef];
-  const chain = buildLocaleChain(locale, baseLocale);
+  const chain = resolveLocaleChain(localesRoot, locale, baseLocale);
   let appliedAny = false;
   for (const tag of chain) {
     if (applySingleLocaleDir(join(localesRoot, tag), definitions, system)) {
