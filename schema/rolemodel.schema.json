@@ -46,6 +46,7 @@
         "id": { "$ref": "#/$defs/identifier" },
         "kind": { "enum": ["character", "instance", "template", "ruleset"] },
         "systemRef": { "$ref": "#/$defs/identifier" },
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "extensions": { "$ref": "#/$defs/extensions" }
