@@ -95,7 +95,7 @@ forward references across blocks.
 
 An `alias Name: Target` declaration publishes an alternative qualified name
 for an existing definition in `rules.publicAliases`, such as
-`nimble.stat.STR` targeting `nimble.stat.Strength`. A public alias MUST
+`game.stat.STR` targeting `game.stat.Strength`. A public alias MUST
 target a definition (not a namespace), MUST NOT conflict with a definition
 ID or inherited alias, and MUST NOT form a cycle. Children of an aliased
 definition remain addressable through the alias (for example,

@@ -30,11 +30,10 @@ charge the same allowance while unrelated reactions remain available.
    relationship-relative resource reference when a system needs this.
    Check two independently enchanted weapons and a missing link.
 4. **Medium — changing activation does not change the price.**
-   The [Nimble importer](systems/nimble/scripts/nimble.mjs) assigns protocols
-   at import time. A later feature that changes only an activation label
-   leaves the old costs and timing in place. Publish price and timing as
-   modifiable properties for abilities with variable modes. Test a
-   temporary free use that retains its own limited pool.
+   Importers that assign protocols at import time leave the old costs and
+   timing in place when a later feature changes only an activation label.
+   Publish price and timing as modifiable properties for abilities with
+   variable modes. Test a temporary free use that retains its own limited pool.
 5. **Lower priority — eligibility depends on the target.**
    [Roll operations](src/operations.mjs) resolve system-defined outcomes and
    contributions. Whether the target is marked or distracted still requires
@@ -46,8 +45,7 @@ charge the same allowance while unrelated reactions remain available.
   local and owner resources, inherited protocol deduplication, and counters.
 - [Roll tests](tests/rolls.test.mjs) cover signed adjustments, tie order,
   held results and limits.
-- [Nimble tests](systems/nimble/tests/nimble.test.mjs) switch between attacks,
-  throws and weapons, check target save advantage, and carry reaction
-  spending into the next turn.
-- [Browser tests](systems/nimble/tests/browser.mjs) distinguish preview from
-  commitment and verify the displayed roll, spent actions and reaction lockout.
+- System packs can verify switching between attacks, throws and weapons,
+  checking target save advantage, carrying reaction spending into the next
+  turn, distinguishing preview from commitment, and displaying rolls, spent
+  actions and reaction lockout.

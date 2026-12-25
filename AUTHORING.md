@@ -662,7 +662,7 @@ Only the selected branch is evaluated.
 
 For a dice literal, write `<count>d<faces>` with an optional quoted label,
 such as `=1d20`, `=2d4`, `=0d6`, or `'=1d10["Slashing"]'`. Dice literals
-compose cleanly with operators like `=list(addDiceModifier(1d20, nimble.skill.Stealth))`.
+compose cleanly with operators like `=list(addDiceModifier(1d20, game.skill.Stealth))`.
 Dice literals that carry an explicit `modifier` stay in structured form so
 exports remain lossless.
 
@@ -670,8 +670,8 @@ For a lookup table, use `lookup(input, "key1": expr1, "key2": expr2)` with an
 optional trailing default expression:
 
 ```yaml
-nimble.grapple.dc: '=10 + lookup(nimble.grapple.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
-nimble.rank.label: '=lookup(rank, "1": "Novice", "2": "Adept", "Unknown")'
+game.grapple.dc: '=10 + lookup(game.grapple.stat, "STR": STR, "DEX": DEX, "INT": INT, "WIL": WIL)'
+game.rank.label: '=lookup(rank, "1": "Novice", "2": "Adept", "Unknown")'
 ```
 
 In YAML, single-quote formulas containing `: ` or double quotes (or use a
@@ -722,22 +722,22 @@ compose pure YAML files, prebuilt documents, and local or git-hosted imports
 into a single portable `.rolemodel.json` or `.rolemodel.yaml` output:
 
 ```yaml
-module: github.com/alice/nimble-pirates
+module: github.com/alice/starfarers-pirates
 rolemodelVersion: "0.2.0"
 document:
   id: alice.pirates.ruleset
   kind: ruleset
-  systemRef: org.nimble.system.core.v1
+  systemRef: org.starfarers.system.core.v1
 sources:
   alice.pirates.book:
-    title: Nimble Pirates Homebrew
+    title: Starfarers Pirates Homebrew
     author: Alice
     version: 0.1.0
     license:
       id: CC-BY-4.0
-      attribution: Nimble Pirates by Alice (CC-BY-4.0).
+      attribution: Starfarers Pirates by Alice (CC-BY-4.0).
 imports:
-  - github.com/openrolemodel/rolemodel-nimble@v1.0-beta1
+  - github.com/openrolemodel/rolemodel-starfarers@v1.0-beta1
   - ./shared/nautical.yaml
 sourceRef: alice.pirates.book
 files:
@@ -771,7 +771,7 @@ Fetching, locking, and local overrides:
 
 ```sh
 npm run --silent compile -- --format yaml ./my-homebrew > homebrew.rolemodel.yaml
-npm run --silent compile -- --offline --replace github.com/openrolemodel/rolemodel-nimble=../rolemodel-nimble ./my-homebrew > out.json
+npm run --silent compile -- --offline --replace github.com/openrolemodel/rolemodel-starfarers=../rolemodel-starfarers ./my-homebrew > out.json
 npm run --silent compile -- --update-lock ./my-homebrew > out.json
 ```
 
@@ -786,7 +786,7 @@ block to `rolemodel.yaml`:
 
 ```yaml
 site:
-  title: Nimble (1E)
+  title: Starfarers (1E)
   summary: Fast, tactical fantasy RPG rules pack for Rolemodel (1E).
   home: site.md
   url: https://example.github.io/my-pack/
@@ -806,7 +806,7 @@ without changing `latest`.
 
 In the Rolemodel SPA, installed systems are cached in **IndexedDB** (no
 rulesets are baked into `app.js`). Players can install rules from:
-- Featured catalog entries (e.g. Nimble 1E).
+- Featured catalog entries (e.g. a hosted rules pack).
 - A published site URL (with version picker and SHA-256 integrity check).
 - A direct HTTPS `.rolemodel.json` / `.rolemodel.yaml` URL.
 - A minimal raw GitHub homebrew package (`github.com/owner/repo[/subpath]@<tag-or-sha>` with explicit `files:` — no CI or release site required).
