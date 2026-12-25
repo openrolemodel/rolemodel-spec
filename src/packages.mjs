@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { applyLocaleOverlay } from "./locales.mjs";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -692,6 +693,12 @@ export async function compilePackage(target, options = {}) {
       displayFile: target,
       requester: "<root>",
     });
+    const localesDir = join(rootPkgDir, "locales");
+    if (existsSync(localesDir)) {
+      applyLocaleOverlay(doc, localesDir, { locale: options.locale });
+    } else if (options.locale) {
+      doc.document.language = options.locale;
+    }
     if (updateLock) await writeLockfile(ctx.lockPath, ctx.nextLockPackages);
     return doc;
   }
