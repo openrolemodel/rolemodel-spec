@@ -744,6 +744,7 @@
                     "label": { "type": "string" },
                     "help": { "type": "string" },
                     "refs": { "$ref": "#/$defs/refs" },
+                    "optionFilter": { "$ref": "#/$defs/optionFilter" },
                     "slot": { "$ref": "#/$defs/identifier" },
                     "choiceRef": { "$ref": "#/$defs/identifier" },
                     "points": { "type": "integer", "minimum": 0 },

@@ -537,8 +537,18 @@ export function semanticValidate(document) {
           error("creation.type", "Expected an integer value for " + ref);
       }
       if (field.kind === "choice") requireDefinition(field.choiceRef, id, "choice");
+      let originRefs = refs;
+      if (field.kind === "origin" && !refs.length && field.optionFilter) {
+        const conforms = field.optionFilter.conformsTo;
+        for (const p of Array.isArray(conforms) ? conforms : conforms ? [conforms] : []) {
+          requireDefinition(p, id, "protocol");
+        }
+        originRefs = Object.values(definitions)
+          .filter((def) => !def.presentation?.hidden && matches(def, field.optionFilter, definitions))
+          .map((def) => def.id);
+      }
       if (
-        (field.kind === "origin" && (!field.slot || !refs.length)) ||
+        (field.kind === "origin" && (!field.slot || !originRefs.length)) ||
         (field.kind === "array" &&
           (!field.arrays ||
             !refs.length ||

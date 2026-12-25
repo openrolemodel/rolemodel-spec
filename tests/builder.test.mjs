@@ -78,3 +78,50 @@ test("The loaded system defines supported mechanics, labels and group order", ()
   types.push(types[0]);
   assert.throws(() => validate(file), /Repeated mechanical type/);
 });
+
+test("Origin creation fields can resolve options via optionFilter and protocols", () => {
+  const file = structuredClone(rules);
+  const defs = file.rules.definitions;
+  defs["voyage.protocol.Origin"] = {
+    id: "voyage.protocol.Origin",
+    kind: "protocol",
+    name: "Origin",
+    sourceRef: "voyage.source",
+    automation: { coverage: "complete" },
+    appliesTo: "type",
+  };
+  defs["voyage.origin.Earther"] = {
+    id: "voyage.origin.Earther",
+    kind: "type",
+    name: "Earther",
+    sourceRef: "voyage.source",
+    automation: { coverage: "complete" },
+    conformsTo: ["voyage.protocol.Origin"],
+  };
+  defs["voyage.origin.Martian"] = {
+    id: "voyage.origin.Martian",
+    kind: "type",
+    name: "Martian",
+    sourceRef: "voyage.source",
+    automation: { coverage: "complete" },
+    conformsTo: ["voyage.protocol.Origin"],
+  };
+  defs["voyage.system"].creation.steps[0].fields.push({
+    kind: "origin",
+    slot: "voyage.origin",
+    label: "Homeworld",
+    optionFilter: { kind: "type", conformsTo: "voyage.protocol.Origin" },
+  });
+  const doc = start(validate(file));
+  const originField = describe(doc).fields.find((f) => f.kind === "origin");
+  assert.deepEqual(originField.refs, ["voyage.origin.Earther", "voyage.origin.Martian"]);
+  assert.deepEqual(doc.character.build.origins, [
+    { slot: "voyage.origin", definitionRef: "voyage.origin.Earther" },
+  ]);
+
+  // Empty match set is rejected at validation time
+  const bad = structuredClone(file);
+  bad.rules.definitions["voyage.origin.Earther"].conformsTo = [];
+  bad.rules.definitions["voyage.origin.Martian"].conformsTo = [];
+  assert.throws(() => validate(bad), /Incomplete origin/);
+});

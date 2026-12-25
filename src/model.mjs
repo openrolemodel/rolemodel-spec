@@ -1,4 +1,4 @@
-import { rankSources } from "./progressions.mjs";
+import { matches, rankSources } from "./progressions.mjs";
 import { recordResources } from "./resources.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { resolve } from "./resolver.mjs";
@@ -41,6 +41,11 @@ export function describe(doc) {
   if (!fields.some((f) => f.kind === "identity"))
     steps.push({ title: "Details", fields: [{ kind: "identity" }] });
   for (const field of fields) {
+    if (!field.refs && field.optionFilter) {
+      field.refs = ordered
+        .filter((d) => !d.presentation?.hidden && matches(d, field.optionFilter, defs))
+        .map((d) => d.id);
+    }
     field.refs ??= { progression: defaultTrack, values, types: roots, instances }[field.kind] ?? [];
   }
   const progression = fields.find((f) => f.kind === "progression");
