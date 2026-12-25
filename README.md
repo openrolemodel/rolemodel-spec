@@ -194,3 +194,7 @@ recorded choices.
   `node scripts/pkl-trial.mjs --write`.
 
 The minimal example intentionally includes a stale cache to test invalidation.
+
+## License
+
+Copyright 2026 David Peterson. Licensed under the [Apache License 2.0](LICENSE).
