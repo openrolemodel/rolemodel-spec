@@ -9,6 +9,7 @@ import rules from "./fixtures/starfarers.rolemodel.json" with { type: "json" };
 
 test("buildLocaleChain returns deduplicated BCP-47 fallback chains", () => {
   assert.deepEqual(buildLocaleChain(undefined), ["en"]);
+  assert.deepEqual(buildLocaleChain(undefined, "en-US"), ["en", "en-US"]);
   assert.deepEqual(buildLocaleChain("en"), ["en"]);
   assert.deepEqual(buildLocaleChain("en-AU"), ["en", "en-AU"]);
   assert.deepEqual(buildLocaleChain("fr-CA"), ["en", "fr", "fr-CA"]);

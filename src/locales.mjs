@@ -32,10 +32,10 @@ export function resolveLocaleChain(localesRoot, locale, baseLocale = "en") {
     if (meta && meta.fallback !== undefined) {
       const fallbacks = Array.isArray(meta.fallback) ? meta.fallback : [meta.fallback];
       for (const fb of [...fallbacks].reverse()) visit(fb);
-    } else if (tag !== baseLocale) {
+    } else {
       const baseLang = tag.split("-")[0];
       if (baseLang && baseLang !== tag) visit(baseLang);
-      else if (baseLocale) visit(baseLocale);
+      else if (tag !== baseLocale && baseLocale) visit(baseLocale);
     }
     visiting.delete(tag);
     visited.add(tag);
