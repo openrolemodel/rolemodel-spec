@@ -418,7 +418,14 @@ filters can omit `kind` and write just `conformsTo: Subclass`.
 
 ## Capabilities and resource operations
 
-A capability can set its own `activation` or use the module default.
+A capability sets its own `activation` (or uses the module default) to a
+declared `protocol` whose `appliesTo` allows `capability`. Setting `activation`
+both classifies the capability and implicitly conforms it to that protocol (so
+any `onUse`, `costs`, `roll`, or `mechanics` on the activation protocol apply
+automatically). Sheet category buckets for features, resources, types, and
+activations are declared as `protocol` definitions with
+`presentation: { section: true, order: <int> }`, allowing homebrew packs to add
+new activations or sections without modifying `system`.
 Write descriptive `trigger` text, `availability`, `costs`, `gains`,
 `emits`, `roll` and `relationshipChange` directly on the declaration. The
 compiler collects `inputs`, `changes`, `stages`, `outputs` and `resourceRef`

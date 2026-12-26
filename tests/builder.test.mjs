@@ -1,7 +1,7 @@
 import { proposeUse } from "../src/events.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, describe, initializeState, selectOptions } from "../src/model.mjs";
+import { start, describe, sections, initializeState, selectOptions } from "../src/model.mjs";
 import { validate } from "../src/library.mjs";
 import { resolve, applyProposal } from "../src/resolver.mjs";
 import rules from "./fixtures/starfarers.rolemodel.json" with { type: "json" };
@@ -48,17 +48,57 @@ test("Without presentation or steps, fields are inferred and calculated values s
   assert(!fields.find((f) => f.kind === "values").refs.includes("voyage.air"));
 });
 
-test("The loaded system defines supported mechanics, labels and group order", () => {
+test("Protocols define activations, sheet sections, labels, order, and instance classification", () => {
   const file = structuredClone(rules);
   const defs = file.rules.definitions;
-  const types = (defs["voyage.system"].mechanicTypes = [
-    { id: "voyage.eva", name: "Excursions", kind: "capability" },
-    { id: "voyage.supply", name: "Supplies", kind: "resource" },
-    { id: "voyage.signal", name: "Signals", kind: "capability" },
-  ]);
-  defs["voyage.oxygen"].mechanicTypeRef = "voyage.supply";
+  delete defs["voyage.action"];
+  defs["voyage.eva"] = {
+    id: "voyage.eva",
+    kind: "protocol",
+    name: "Excursions",
+    sourceRef: "voyage.source",
+    appliesTo: "capability",
+    presentation: { section: true, order: 10 },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.supply"] = {
+    id: "voyage.supply",
+    kind: "protocol",
+    name: "Supplies",
+    sourceRef: "voyage.source",
+    appliesTo: "resource",
+    presentation: { section: true, order: 20 },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.signal"] = {
+    id: "voyage.signal",
+    kind: "protocol",
+    name: "Signals",
+    sourceRef: "voyage.source",
+    appliesTo: "capability",
+    presentation: { section: true, order: 30 },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.gear"] = {
+    id: "voyage.gear",
+    kind: "protocol",
+    name: "Gear",
+    sourceRef: "voyage.source",
+    appliesTo: "type",
+    presentation: { section: true, order: 10 },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.tether"] = {
+    id: "voyage.tether",
+    kind: "type",
+    name: "Safety Tether",
+    sourceRef: "voyage.source",
+    conformsTo: ["voyage.gear"],
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.oxygen"].conformsTo = ["voyage.supply"];
   const walk = defs["voyage.walk"];
-  assert.throws(() => validate(file), /requires a declared capability/);
+  assert.throws(() => validate(file), /missing definition voyage\.action/);
   walk.capability.activation = "voyage.eva";
   defs["voyage.ping"] = {
     ...walk,
@@ -68,15 +108,43 @@ test("The loaded system defines supported mechanics, labels and group order", ()
   };
   (defs["voyage.scout"].mechanics ??= []).push({ kind: "grant", definitionRef: "voyage.ping" });
   const doc = start(validate(file));
+  assert.deepEqual(
+    sections(doc, "capability").map((s) => s.id),
+    ["voyage.eva", "voyage.signal"],
+  );
+  assert.deepEqual(
+    sections(doc, "resource").map((s) => s.id),
+    ["voyage.supply"],
+  );
+  // Inferred creation classifies type-section conformers as instances and other types as roots.
+  const inferredFile = structuredClone(file);
+  delete inferredFile.rules.definitions["voyage.system"].creation;
+  const inferred = describe(validate(inferredFile));
+  assert.deepEqual(inferred.fields.find((f) => f.kind === "types").refs, ["voyage.crew"]);
+  assert.deepEqual(inferred.fields.find((f) => f.kind === "instances").refs, ["voyage.tether"]);
+
   doc.character.identity.displayName = "Explorer";
   selectOptions(doc.character.build.advancement.selections, "voyage.job", ["voyage.scout"]);
   const result = resolve(initializeState(doc));
   assert.deepEqual(result.grantedBy["voyage.ping"], ["voyage.scout"]);
-  doc.rules.definitions["voyage.system"].mechanicTypes.reverse();
+  assert(result.conformances["voyage.ping"]["voyage.signal"]);
+
+  // Reordering presentation.order updates section order without changing system.
+  defs["voyage.signal"].presentation.order = 5;
+  assert.deepEqual(
+    sections(file, "capability").map((s) => s.id),
+    ["voyage.signal", "voyage.eva"],
+  );
+  // Activation pointing to a resource-only protocol fails validation.
   walk.capability.activation = "voyage.supply";
-  assert.throws(() => validate(file), /requires a declared capability/);
-  types.push(types[0]);
-  assert.throws(() => validate(file), /Repeated mechanical type/);
+  assert.throws(() => validate(file), /applies only to resource/);
+  // Removed mechanicTypes / mechanicTypeRef fields are rejected by schema.
+  walk.capability.activation = "voyage.eva";
+  defs["voyage.system"].mechanicTypes = [{ id: "voyage.eva", name: "Excursions", kind: "capability" }];
+  assert.throws(() => validate(file), /Unknown field "mechanicTypes"/);
+  delete defs["voyage.system"].mechanicTypes;
+  defs["voyage.oxygen"].mechanicTypeRef = "voyage.supply";
+  assert.throws(() => validate(file), /Unknown field "mechanicTypeRef"/);
 });
 
 test("Origin creation fields can resolve options via optionFilter and protocols", () => {

@@ -310,6 +310,12 @@ export function semanticValidate(document) {
         });
       const target = kind === "extension" ? definitions[d.extendsRef] : d;
       for (const ref of d.conformsTo ?? []) checkProtocolKind(id, ref, target?.kind, target?.id);
+      if (kind === "capability" && d.capability?.activation) {
+        if (!(d.conformsTo ?? []).includes(d.capability.activation)) {
+          requireDefinition(d.capability.activation, id, "protocol");
+        }
+        checkProtocolKind(id, d.capability.activation, "capability", id);
+      }
     }
     if (d.properties && kind !== "protocol")
       error("property.owner", id + " must be a protocol to declare properties");
@@ -415,6 +421,12 @@ export function semanticValidate(document) {
             error("source.missing", `${id} references missing source ${s}`, { owner: id, token: s });
         }
       }
+      if (filter.activation) {
+        for (const a of Array.isArray(filter.activation) ? filter.activation : [filter.activation]) {
+          requireDefinition(a, id, "protocol");
+          checkProtocolKind(id, a, "capability", id + " activation");
+        }
+      }
       const filterKinds = Array.isArray(filter.kind) ? filter.kind : filter.kind ? [filter.kind] : [undefined];
       const protos = Array.isArray(filter.conformsTo)
         ? filter.conformsTo
@@ -488,21 +500,7 @@ export function semanticValidate(document) {
   }
   for (const cycle of findCycles(rankGraph)) error("rank.cycle", "Rank cycle: " + cycle.join(" -> "));
 
-  const system = requireDefinition(document.document.systemRef, "document.systemRef", "system");
-  const types = new Map();
-  for (const type of system?.mechanicTypes ?? []) {
-    if (types.has(type.id)) error("mechanicType.duplicate", "Repeated mechanical type " + type.id);
-    types.set(type.id, type);
-  }
-  for (const d of Object.values(definitions)) {
-    if (d.mechanicTypes && d.kind !== "system")
-      error("mechanicType.owner", "Only a system can declare mechanical types");
-    if (d.mechanicTypeRef && !["feature", "resource", "type"].includes(d.kind))
-      error("mechanicType.kind", "Unexpected mechanical type on " + d.id);
-    const ref = d.mechanicTypeRef ?? d.capability?.activation;
-    if (ref && types.get(ref)?.kind !== d.kind)
-      error("mechanicType.invalid", d.id + " requires a declared " + d.kind + " type for " + ref);
-  }
+  requireDefinition(document.document.systemRef, "document.systemRef", "system");
 
   function checkInputs(map, location) {
     for (const [ref, value] of Object.entries(map ?? {})) {

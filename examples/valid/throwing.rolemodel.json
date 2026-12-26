@@ -25,11 +25,17 @@
       "demo.core": {
         "id": "demo.core", "kind": "system", "name": "Smithy",
         "sourceRef": "demo.source", "automation": { "coverage": "complete" },
-        "mechanicTypes": [
-          { "id": "demo.equipment", "kind": "type", "name": "Equipment" },
-          { "id": "demo.actions", "kind": "capability", "name": "Actions" }
-        ],
         "definitions": {
+          "demo.equipment": {
+            "id": "demo.equipment", "kind": "protocol", "name": "Equipment",
+            "appliesTo": "type", "presentation": { "section": true, "order": 10 },
+            "automation": { "coverage": "complete" }
+          },
+          "demo.actions": {
+            "id": "demo.actions", "kind": "protocol", "name": "Actions",
+            "appliesTo": "capability", "presentation": { "section": true, "order": 10 },
+            "automation": { "coverage": "complete" }
+          },
           "demo.training": {
             "id": "demo.training", "kind": "type", "name": "Throwing training",
             "automation": { "coverage": "complete" },
@@ -48,7 +54,7 @@
           },
           "demo.hammer": {
             "id": "demo.hammer", "kind": "type", "name": "Hammer",
-            "mechanicTypeRef": "demo.equipment", "conformsTo": ["demo.melee"],
+            "conformsTo": ["demo.equipment", "demo.melee"],
             "automation": { "coverage": "complete" }
           },
           "demo.melee": {

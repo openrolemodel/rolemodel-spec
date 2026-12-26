@@ -59,15 +59,22 @@
       "example.system.core": {
         "id": "example.system.core",
         "kind": "system",
-        "mechanicTypes": [
-          {"id": "demo.action", "name": "Actions", "kind": "capability"}
-        ],
         "name": "Example",
         "sourceRef": "example.source.core",
         "automation": {
           "coverage": "complete"
         },
         "definitions": {
+          "demo.action": {
+            "id": "demo.action",
+            "kind": "protocol",
+            "name": "Actions",
+            "appliesTo": "capability",
+            "presentation": { "section": true, "order": 10 },
+            "automation": {
+              "coverage": "complete"
+            }
+          },
           "game.bar": {
             "id": "game.bar",
             "kind": "progression",

@@ -6,6 +6,8 @@ import { semanticValidate } from "../src/semantic.mjs";
 import { compileModule } from "../src/authoring.mjs";
 import { parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
 import { startOperation } from "../src/operations.mjs";
+import { proposeUse } from "../src/events.mjs";
+import { sections } from "../src/model.mjs";
 import example from "../examples/valid/throwing.rolemodel.json" with { type: "json" };
 import mage from "../examples/valid/spellcaster.rolemodel.json" with { type: "json" };
 
@@ -106,7 +108,7 @@ test("Missing or conflicting properties withhold only the affected protocol", ()
   const conflict = actor();
   assert(conflict.diagnostics.some((d) => d.code === "conformance.conflict"));
   assert(!conflict.capabilities["demo.throw"]);
-  assert.deepEqual(conflict.protocols, ["demo.melee"]);
+  assert.deepEqual(conflict.protocols, ["demo.actions", "demo.equipment", "demo.melee"]);
   grant.condition = { kind: "literal", value: false };
   assert.deepEqual(actor().propertyRefs["demo.hammer"], { range: "demo.far" });
 });
@@ -473,4 +475,80 @@ type dusk.mage:
       .replace("grants: [dusk.strike, dusk.grantBlink]", "grants: [dusk.strike]"),
   );
   assert.deepEqual(semanticValidate(direct).errors, []);
+});
+
+test("Activation protocols apply onUse and mechanics implicitly and allow homebrew extensions", () => {
+  const yaml = `
+sourceRef: dusk.source
+namespace: dusk.brew
+protocol Ritual:
+  name: Rituals
+  appliesTo: capability
+  presentation: { section: true, order: 25 }
+  onUse:
+    costs:
+      dusk.slots: 1
+protocol CampTrait:
+  name: Camp Traits
+  appliesTo: feature
+  presentation: { section: true, order: 15 }
+capability Circle:
+  name: Protective Circle
+  activation: Ritual
+capability DuplicateRitual:
+  name: Double Check
+  activation: Ritual
+  conformsTo: [Ritual]
+feature Watchful:
+  name: Watchful
+  conformsTo: [CampTrait]
+query ActiveRituals:
+  conformsTo: Ritual
+query ExactRituals:
+  activation: Ritual
+type dusk.mage:
+  grants: [Circle, DuplicateRitual, Watchful]
+`;
+  const doc = compileModule(mage, yaml);
+  const result = resolve(validate(doc));
+
+  // Activation protocol is applied as an implicit conformance and enforces onUse costs once.
+  assert(result.conformances["dusk.brew.Circle"]["dusk.brew.Ritual"]);
+  assert(result.conformances["dusk.brew.DuplicateRitual"]["dusk.brew.Ritual"]);
+  assert.equal(proposeUse(doc, result, "dusk.brew.Circle").changes["dusk.slots"], 1);
+  assert.equal(proposeUse(doc, result, "dusk.brew.DuplicateRitual").changes["dusk.slots"], 1);
+
+  // Queries match via both activation and conformsTo.
+  assert.deepEqual(result.queries["dusk.brew.ActiveRituals"], [
+    "dusk.brew.Circle",
+    "dusk.brew.DuplicateRitual",
+  ]);
+  assert.deepEqual(result.queries["dusk.brew.ExactRituals"], [
+    "dusk.brew.Circle",
+    "dusk.brew.DuplicateRitual",
+  ]);
+
+  // Ordered sections include base system protocols and homebrew protocols without editing system.
+  assert.deepEqual(
+    sections(doc, "capability").map((s) => s.id),
+    ["dusk.cast", "dusk.invoke", "dusk.brew.Ritual"],
+  );
+  assert.deepEqual(
+    sections(doc, "feature").map((s) => s.id),
+    ["dusk.brew.CampTrait"],
+  );
+
+  // Query activation filter rejects a feature-only protocol.
+  assert.throws(
+    () =>
+      compileModule(
+        doc,
+        `
+sourceRef: dusk.source
+query dusk.brew.Bad:
+  activation: dusk.brew.CampTrait
+`,
+      ),
+    (err) => err.diagnostics?.some((e) => e.code === "protocol.kind"),
+  );
 });

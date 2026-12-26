@@ -61,16 +61,32 @@
       "dusk.system": {
         "id": "dusk.system",
         "kind": "system",
-        "mechanicTypes": [
-          {"id": "dusk.cast", "name": "Casting", "kind": "capability"},
-          {"id": "dusk.invoke", "name": "Invocations", "kind": "capability"}
-        ],
         "name": "Dusk",
         "sourceRef": "dusk.source",
         "automation": {
           "coverage": "complete"
         },
         "definitions": {
+          "dusk.cast": {
+            "id": "dusk.cast",
+            "kind": "protocol",
+            "name": "Casting",
+            "appliesTo": "capability",
+            "presentation": { "section": true, "order": 10 },
+            "automation": {
+              "coverage": "complete"
+            }
+          },
+          "dusk.invoke": {
+            "id": "dusk.invoke",
+            "kind": "protocol",
+            "name": "Invocations",
+            "appliesTo": "capability",
+            "presentation": { "section": true, "order": 20 },
+            "automation": {
+              "coverage": "complete"
+            }
+          },
           "dusk.rest": {
             "id": "dusk.rest",
             "name": "Rest",

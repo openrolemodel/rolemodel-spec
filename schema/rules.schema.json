@@ -646,7 +646,7 @@
       "type": "object",
       "required": ["activation"],
       "properties": {
-        "activation": { "type": "string", "minLength": 1 },
+        "activation": { "$ref": "#/$defs/identifier" },
         "emits": { "$ref": "#/$defs/refs" },
         "relationshipChange": {
           "type": "object", "required": ["operation", "relationshipRef"],
@@ -714,6 +714,7 @@
         "shortName": { "type": "string" },
         "summary": { "type": "string" },
         "order": { "type": "integer" },
+        "section": { "type": "boolean" },
         "hidden": { "type": "boolean" },
         "placement": { "enum": ["source", "group"] },
         "prominent": { "type": "boolean" },
@@ -845,20 +846,6 @@
           },
           "additionalProperties": false
         },
-        "mechanicTypes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["id", "name", "kind"],
-            "properties": {
-              "id": { "$ref": "#/$defs/identifier" },
-              "name": { "type": "string", "minLength": 1 },
-              "kind": { "enum": ["capability", "feature", "resource", "type"] }
-            },
-            "additionalProperties": false
-          }
-        },
-        "mechanicTypeRef": { "$ref": "#/$defs/identifier" },
         "track": { "$ref": "#/$defs/track" },
         "version": { "type": "string", "minLength": 1 },
         "conformsTo": { "$ref": "#/$defs/refs" },

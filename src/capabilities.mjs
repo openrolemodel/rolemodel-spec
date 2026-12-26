@@ -1,11 +1,10 @@
 import { evaluate, boolean, typed } from "./expressions.mjs";
-import { resolveBindingRef } from "./protocols.mjs";
+import { isActivationProtocol, resolveBindingRef } from "./protocols.mjs";
 
 export function availability(
   cap,
   read,
   resources,
-  types,
   defs,
   owner,
   properties,
@@ -38,8 +37,8 @@ export function availability(
   try {
     if (cap.activationRef) {
       activation = read(cap.activationRef);
-      if (!types?.some((t) => t.kind === "capability" && t.id === activation))
-        throw new Error("Invalid activation type");
+      if (typeof activation !== "string" || !isActivationProtocol(defs[activation], defs))
+        throw new Error("Invalid activation protocol");
     }
     for (const rule of [...inherited, cap]) {
       const input = makeInput(rule.protocol);

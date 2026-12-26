@@ -252,7 +252,7 @@ protocol dusk.checkProto:
     outcomes:
       - { id: hit, name: Hit, when: =$roll.primary.result >= $property.dc && property.dc > 0 }
       - { id: miss, name: Miss }
-capability dusk.cast:
+capability dusk.castSpell:
   conformsTo: [dusk.checkProto]
   dc: dusk.dc
   die: dusk.die
@@ -262,7 +262,7 @@ capability dusk.cast:
     $owner.Slots: =$property.dc
   contributions:
     - id: boost
-      actionRef: dusk.cast
+      actionRef: dusk.castSpell
       stage: afterOutcome
       participation: optional
       condition: '=$roll.outcome == "hit" && $owner.Slots > 0'
@@ -307,7 +307,7 @@ capability dusk.ward:
   assert.equal(proto.roll.outcomes[0].when.args[0].args[1].valueRef, "rolemodel.context.property.dc");
   assert.equal(proto.roll.outcomes[0].when.args[1].args[0].valueRef, "property.dc");
 
-  const cast = doc.rules.definitions["dusk.cast"];
+  const cast = doc.rules.definitions["dusk.castSpell"];
   assert.equal(cast.capability.roll, undefined);
   assert.equal(cast.capability.costs["rolemodel.context.owner.dusk.slots"].valueRef, "rolemodel.context.property.dc");
   assert.equal(cast.contributions[0].condition.args[0].args[0].valueRef, "rolemodel.context.roll.outcome");
@@ -339,7 +339,7 @@ capability dusk.ward:
     cProto.roll.outcomes[0].when,
     "=$roll.primary.result >= $property.dc && property.dc > 0",
   );
-  const cCast = compact.rules.definitions["dusk.cast"];
+  const cCast = compact.rules.definitions["dusk.castSpell"];
   assert.equal(cCast.capability.costs["$owner.Slots"], "=$property.dc");
   assert.equal(
     cCast.contributions[0].condition,
@@ -361,10 +361,10 @@ capability dusk.ward:
   // Inherited roll capability round-trips cleanly without capability.roll, and roll: true is rejected.
   const yamlText = stringifyRolemodel(doc, "yaml");
   const roundTripped = parseRolemodel(yamlText, "yaml");
-  assert.equal(roundTripped.rules.definitions["dusk.cast"].capability.roll, undefined);
-  assert.deepEqual(roundTripped.rules.definitions["dusk.cast"].conformsTo, ["dusk.checkProto"]);
+  assert.equal(roundTripped.rules.definitions["dusk.castSpell"].capability.roll, undefined);
+  assert.deepEqual(roundTripped.rules.definitions["dusk.castSpell"].conformsTo, ["dusk.checkProto"]);
   assert.equal(
-    parseRolemodel(stringifyRolemodel(doc, "json"), "json").rules.definitions["dusk.cast"].capability.roll,
+    parseRolemodel(stringifyRolemodel(doc, "json"), "json").rules.definitions["dusk.castSpell"].capability.roll,
     undefined,
   );
   assert.throws(() =>

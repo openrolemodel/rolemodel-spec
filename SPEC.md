@@ -566,7 +566,9 @@ rules when omitted. The prototype uses `constraints.options` for enum labels
 and values and numeric `minimum` and `maximum` for input controls.
 
 Any definition MAY carry `presentation` hints. `group` and `order` arrange
-values, `prominent` highlights scores and `hidden` suppresses inferred display.
+values and sections, `section: true` marks a `protocol` as an ordered sheet
+section bucket for its allowed kinds, `prominent` highlights scores and
+`hidden` suppresses inferred display.
 `shortName`, `summary` and the text pairs in `facts` describe a definition.
 The optional `accent` is a six-digit RGB colour such as `#316488`.
 The optional `icon` is a symbolic name for a local illustration. Consumers
@@ -824,24 +826,51 @@ If a selection is invalid, none of its options become active
 through that choice. The reference resolver exposes active `decisions` with
 eligible and selected IDs and cardinality for use by editors.
 
-### System-defined mechanical types
+### Activations and sheet sections
 
-A system MAY declare an ordered `mechanicTypes` array. Each entry has a unique
-`id` within that system, a display `name`, and a `kind` selecting one of four
-contracts understood by this revision. A `capability` exposes an activation,
-a `feature` contributes ongoing rules, a `resource` describes a tracked
-pool and a `type` can classify owned instances. The system chooses its own
-vocabulary and group order within each sheet section. A label has no effect on resolution.
+Activations and sheet category buckets are ordinary `protocol` definitions in
+`rules.definitions`. Because they are first-class protocols, homebrew packs can
+declare new activations (for example rituals or lair actions) or new sheet
+buckets without modifying `system`, and they participate in `using:`, `alias`,
+`locales/` overlays, `query`, `optionFilter`, and protocol mechanics.
 
-For example, a system can declare these groups.
+Use `appliesTo` to constrain which definition kinds a section protocol accepts
+(`capability`, `feature`, `resource`, `type`, or a list). Set
+`presentation.section: true` and `presentation.order` to mark a protocol as an
+ordered sheet section; consumers sort sections by `presentation.order` (default
+`0`), then `name`, then `id`. Features, resources and types join a sheet
+section through `conformsTo`. A type conforming to a `type` section protocol
+(or referenced in `track.instances` / `character.build.instances`) is inferred
+as an owned instance type rather than a character root type.
+
+For example, a system or homebrew pack can declare these section protocols:
 
 ```json
 {
-  "mechanicTypes": [
-    { "id": "demo.interrupt", "name": "Interrupts", "kind": "capability" },
-    { "id": "demo.trait", "name": "Traits", "kind": "feature" },
-    { "id": "demo.reserve", "name": "Reserves", "kind": "resource" }
-  ]
+  "demo.interrupt": {
+    "id": "demo.interrupt",
+    "kind": "protocol",
+    "name": "Interrupts",
+    "appliesTo": "capability",
+    "presentation": { "section": true, "order": 20 },
+    "automation": { "coverage": "complete" }
+  },
+  "demo.trait": {
+    "id": "demo.trait",
+    "kind": "protocol",
+    "name": "Traits",
+    "appliesTo": "feature",
+    "presentation": { "section": true, "order": 10 },
+    "automation": { "coverage": "complete" }
+  },
+  "demo.reserve": {
+    "id": "demo.reserve",
+    "kind": "protocol",
+    "name": "Reserves",
+    "appliesTo": "resource",
+    "presentation": { "section": true, "order": 10 },
+    "automation": { "coverage": "complete" }
+  }
 }
 ```
 
@@ -872,10 +901,14 @@ feature's mechanics and the corresponding capability definition fields.
 }
 ```
 
-Each capability's `activation` MUST identify a declared capability type.
-Features, types and resources MAY use `mechanicTypeRef` to join
-a declared group of their own kind. Only systems can declare types. These
-constraints also apply to homebrew definitions after composition.
+Each capability's `activation` MUST identify a declared `protocol` whose
+`appliesTo` allows `capability`. Setting `capability.activation` implicitly
+confers conformance to that protocol (and its ancestors), so any `onUse`,
+`roll`, `mechanics`, `properties`, or selectors attached to the activation
+protocol apply automatically without repeating it in `conformsTo`. When
+`activationRef` resolves at runtime to another capability protocol, that
+dynamic protocol replaces the static activation for both classification and
+conformance.
 
 The optional `trigger` is descriptive text for a circumstance the player checks.
 Use `contributions` to hook into an operation and `availability` for a
@@ -888,7 +921,7 @@ A sheet can display grants in a plan preview without applying proposals.
 
 ### Capabilities
 
-A capability has a system-defined `activation` string and optional boolean
+A capability has an `activation` protocol reference and optional boolean
 `availability` expression. `costs` and `gains` map active resource current value IDs to
 nonnegative numeric expressions. An action with insufficient funds cannot
 be proposed. Resolve costs before gains and cap gains at any declared resource
@@ -897,10 +930,10 @@ modified calculation. Consumers MUST NOT execute arbitrary author code.
 
 A protocol MAY declare `onUse` with `availability`, a player-facing
 `reason` for a false condition, `costs` and `gains`. Each effective protocol
-contributes once per capability, including inherited or temporarily supplied
-conformances. All conditions must pass. Evaluate amounts in the pre-use
-projection and sum by target pool before checking costs. A gain in this
-proposal cannot fund a cost. Activation remains a presentation grouping.
+contributes once per capability, including its activation protocol, inherited
+protocols, and temporarily supplied conformances. All conditions must pass.
+Evaluate amounts in the pre-use projection and sum by target pool before
+checking costs. A gain in this proposal cannot fund a cost.
 
 In these expressions and the capability's own availability, costs and gains,
 `rolemodel.context.property.<name>` reads the effective published property.

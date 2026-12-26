@@ -82,12 +82,21 @@ test("A later feature can change the value used by a capability's cost and activ
   const { doc, defs, define, owner } = setup();
   define("spell.price", "value", { valueType: "integer", default: 2 });
   define("spell.timing", "value", { valueType: "string", default: "dusk.cast" });
+  define("dusk.quick", "protocol", {
+    appliesTo: "capability",
+    presentation: { section: true, order: 15 },
+    onUse: { costs: { "dusk.slots": literal(1) } },
+  });
+  defs["dusk.cast"].onUse = { costs: { "dusk.slots": literal(2) } };
   defs["dusk.flare"].propertyRefs = { price: "spell.price", timing: "spell.timing" };
   defs["dusk.flare"].capability.costs["dusk.slots"] = reference("spell.price");
   defs["dusk.flare"].capability.activationRef = "spell.timing";
-  doc.rules.definitions["dusk.system"].mechanicTypes = ["dusk.cast", "dusk.quick", "dusk.invoke"].map(
-    (id) => ({ id, name: id, kind: "capability" }),
-  );
+  // Before modifying timing, dusk.cast's onUse (cost 2) + flare's cost (2) = 4 > 2 slots -> unavailable.
+  const before = resolve(validate(doc));
+  assert.equal(before.capabilities["dusk.flare"].activation, "dusk.cast");
+  assert.equal(before.capabilities["dusk.flare"].available, false);
+  assert(before.conformances["dusk.flare"]["dusk.cast"]);
+
   owner.mechanics.push(modify("dusk.flare", "price", -1), {
     ...modify("dusk.flare", "timing", 0),
     phase: "replace",
@@ -96,7 +105,23 @@ test("A later feature can change the value used by a capability's cost and activ
   });
   const r = resolve(validate(doc));
   assert.equal(r.capabilities["dusk.flare"].activation, "dusk.quick");
-  assert.equal(proposeUse(doc, r, "dusk.flare").changes["dusk.slots"], 1);
+  assert(r.conformances["dusk.flare"]["dusk.quick"]);
+  assert(!r.conformances["dusk.flare"]["dusk.cast"]);
+  // dusk.quick's onUse (cost 1) + modified flare cost (1) = 2 -> spends all 2 slots to 0.
+  assert.equal(proposeUse(doc, r, "dusk.flare").changes["dusk.slots"], 0);
+
+  // Invalid dynamic activationRef (resource-only protocol) makes capability unknown/unavailable.
+  define("dusk.notCap", "protocol", { appliesTo: "resource" });
+  owner.mechanics.push({
+    ...modify("dusk.flare", "timing", 0),
+    phase: "replace",
+    operation: "set",
+    priority: 100,
+    value: literal("dusk.notCap"),
+  });
+  const bad = resolve(validate(doc));
+  assert.equal(bad.capabilities["dusk.flare"].available, null);
+  assert(bad.capabilities["dusk.flare"].reasons.some((m) => /Invalid activation protocol/.test(m)));
 });
 
 test("Nested events activate a timed effect that expires after two boundaries", () => {

@@ -95,9 +95,6 @@
       "org.wizards.srd51.system.core": {
         "id": "org.wizards.srd51.system.core",
         "kind": "system",
-        "mechanicTypes": [
-          {"id": "srd51.action", "name": "Actions", "kind": "capability"}
-        ],
         "name": "SRD 5.1",
         "sourceRef": "org.wizards.source.srd51.cc",
         "automation": {
@@ -561,6 +558,16 @@
                 "definitionRef": "org.wizards.srd51.capability.attackTwice"
               }
             ]
+          },
+          "srd51.action": {
+            "id": "srd51.action",
+            "kind": "protocol",
+            "name": "Actions",
+            "appliesTo": "capability",
+            "presentation": { "section": true, "order": 10 },
+            "automation": {
+              "coverage": "complete"
+            }
           },
           "org.wizards.srd51.capability.attackTwice": {
             "id": "org.wizards.srd51.capability.attackTwice",

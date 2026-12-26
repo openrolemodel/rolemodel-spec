@@ -191,7 +191,6 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       defs[id].capability,
       reader(),
       actor.resources,
-      defs[doc.document.systemRef].mechanicTypes,
       defs,
       owner,
       propertyRefs,

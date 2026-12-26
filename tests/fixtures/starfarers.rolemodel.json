@@ -23,9 +23,6 @@
       "voyage.system": {
         "id": "voyage.system",
         "kind": "system",
-        "mechanicTypes": [
-          {"id": "voyage.action", "name": "Actions", "kind": "capability"}
-        ],
         "name": "Starfarers",
         "sourceRef": "voyage.source",
         "automation": {
@@ -73,6 +70,20 @@
             "definitionRef": "voyage.job"
           }
         ]
+      },
+      "voyage.action": {
+        "id": "voyage.action",
+        "kind": "protocol",
+        "name": "Actions",
+        "sourceRef": "voyage.source",
+        "appliesTo": "capability",
+        "presentation": {
+          "section": true,
+          "order": 10
+        },
+        "automation": {
+          "coverage": "complete"
+        }
       },
       "voyage.crew": {
         "id": "voyage.crew",

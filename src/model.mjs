@@ -1,8 +1,28 @@
 import { matches, rankSources } from "./progressions.mjs";
+import { allowedKinds, protocolsOf } from "./protocols.mjs";
 import { recordResources } from "./resources.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { resolve } from "./resolver.mjs";
 import { inspectPlan } from "./advancement.mjs";
+
+export function sections(doc, kind) {
+  const defs = doc?.rules?.definitions
+    ? flattenDefinitions(doc.rules.definitions).definitions
+    : (doc ?? {});
+  return Object.values(defs)
+    .filter((d) => {
+      if (d.kind !== "protocol" || d.presentation?.hidden || !d.presentation?.section) return false;
+      if (!kind) return true;
+      const allowed = allowedKinds(d, defs);
+      return !allowed || allowed.has(kind);
+    })
+    .sort(
+      (a, b) =>
+        (a.presentation?.order ?? 0) - (b.presentation?.order ?? 0) ||
+        a.name.localeCompare(b.name) ||
+        a.id.localeCompare(b.id),
+    );
+}
 
 export function describe(doc) {
   const defs = flattenDefinitions(doc.rules.definitions).definitions;
@@ -13,8 +33,26 @@ export function describe(doc) {
   );
   const ofKind = (kind) => ordered.filter((d) => d.kind === kind && !d.presentation?.hidden).map((d) => d.id);
   const types = ofKind("type");
-  const instances = types.filter((id) => defs[id].mechanicTypeRef);
-  const roots = types.filter((id) => !defs[id].mechanicTypeRef);
+  const instanceProtocols = new Set(
+    ordered
+      .filter(
+        (d) =>
+          d.kind === "protocol" &&
+          d.presentation?.section &&
+          !d.presentation?.hidden &&
+          allowedKinds(d, defs)?.has("type"),
+      )
+      .map((d) => d.id),
+  );
+  const trackedInstances = new Set([
+    ...Object.values(defs).flatMap((d) => d.track?.instances ?? []),
+    ...Object.values(doc.character?.build?.instances ?? {}).map((i) => i.definitionRef),
+  ]);
+  const isInstance = (id) =>
+    trackedInstances.has(id) ||
+    [...protocolsOf(defs[id], defs)].some((pid) => instanceProtocols.has(pid));
+  const instances = types.filter(isInstance);
+  const roots = types.filter((id) => !isInstance(id));
   const auto = new Set();
   for (const d of ordered) {
     if (d.resource) auto.add(d.resource.currentValueRef);

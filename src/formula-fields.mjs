@@ -331,7 +331,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
         }
       }
     }
-    if (!encode && value.conformsTo?.length) {
+    if (!encode && (value.conformsTo?.length || value.capability?.activation)) {
       value = { ...value };
       for (const key of Object.keys(value)) {
         if (Object.hasOwn(schema.properties, key)) continue;
@@ -450,7 +450,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
     encode &&
     schema === rules.$defs.definition &&
     entries.has("propertyRefs") &&
-    value.conformsTo?.length
+    (value.conformsTo?.length || value.capability?.activation)
   ) {
     const refs = entries.get("propertyRefs");
     for (const [key, list] of propertySlots(value, context.defs).byName) {

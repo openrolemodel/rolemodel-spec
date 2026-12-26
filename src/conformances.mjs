@@ -1,4 +1,12 @@
-import { allowedKinds, protocolsOf, propertySlots, resolveBindingRef, resolveSlot, valueBindings } from "./protocols.mjs";
+import {
+  allowedKinds,
+  isActivationProtocol,
+  protocolsOf,
+  propertySlots,
+  resolveBindingRef,
+  resolveSlot,
+  valueBindings,
+} from "./protocols.mjs";
 
 // One table per subject. Entries are keyed by the definition being extended,
 // so a protocol on one capability never makes its peers match a selector.
@@ -14,12 +22,30 @@ export function resolveConformances({ defs, active, previous, sources, requests,
     if (d.kind === "protocol") continue;
     const target = d.extendsRef ?? id;
     if (!active.has(target)) continue;
-    for (const protocolRef of d.conformsTo ?? [])
+    const seen = new Set();
+    for (const protocolRef of d.conformsTo ?? []) {
+      seen.add(protocolRef);
       add(target, {
         protocolRef,
         owner: id,
         propertyRefs: d.extendsRef ? valueBindings(d, defs) : undefined,
       });
+    }
+    if (d.kind === "capability" && d.capability) {
+      let activationRef = d.capability.activation;
+      if (d.capability.activationRef) {
+        try {
+          const dynamic = read(d.capability.activationRef);
+          activationRef =
+            typeof dynamic === "string" && isActivationProtocol(defs[dynamic], defs) ? dynamic : undefined;
+        } catch {
+          activationRef = undefined;
+        }
+      }
+      if (activationRef && !seen.has(activationRef)) {
+        add(target, { protocolRef: activationRef, owner: id });
+      }
+    }
   }
   for (const row of requests) {
     if (row.sourceProtocolRef && !sources.some((id) => matches(id, row.sourceProtocolRef))) continue;

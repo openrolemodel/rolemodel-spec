@@ -1,8 +1,22 @@
+export function declaredProtocols(definition) {
+  const refs = [...(definition?.conformsTo ?? [])];
+  if (definition?.kind === "capability" && definition.capability?.activation) {
+    if (!refs.includes(definition.capability.activation)) refs.push(definition.capability.activation);
+  }
+  return refs;
+}
+
 // Discovery runs before a choice is active, so only declared conformances count.
 export function protocolsOf(definition, defs) {
-  const refs = new Set(definition?.conformsTo);
+  const refs = new Set(declaredProtocols(definition));
   for (const id of refs) for (const parent of defs[id]?.conformsTo ?? []) refs.add(parent);
   return refs;
+}
+
+export function isActivationProtocol(def, defs) {
+  if (def?.kind !== "protocol") return false;
+  const allowed = allowedKinds(def, defs);
+  return !allowed || allowed.has("capability");
 }
 
 // Omission leaves the kind open. An empty intersection is an invalid contract.
@@ -130,7 +144,7 @@ export function resolveBindingRef(bindings, d, key, defs, protocolScope, extraPr
 
 // Only bound values participate in calculations. Structural links are used for discovery and rank.
 export function valueBindings(d, defs) {
-  if (!d?.propertyRefs || !d?.conformsTo?.length) return d?.propertyRefs;
+  if (!d?.propertyRefs || !declaredProtocols(d).length) return d?.propertyRefs;
   return Object.fromEntries(
     Object.entries(d.propertyRefs).filter(([key]) => {
       const res = resolveSlot(d, key, defs);
