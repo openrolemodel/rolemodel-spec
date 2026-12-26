@@ -6,6 +6,8 @@ import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { markdown } from "./markdown.mjs";
 import { stringifyRolemodel } from "./documents.mjs";
+import { mapDocument } from "./formula-fields.mjs";
+import { validate } from "./library.mjs";
 import { applyLocaleOverlay, listLocaleTags } from "./locales.mjs";
 import { compilePackage, readPackageManifest } from "./packages.mjs";
 
@@ -569,8 +571,9 @@ export async function buildSite(options = {}) {
     throw new Error(`Expected a Rolemodel ruleset (got "${doc.document.kind}").`);
   }
 
-  const jsonText = stringifyRolemodel(doc, "json");
-  const yamlText = stringifyRolemodel(doc, "yaml");
+  const mappedDoc = mapDocument(doc, true);
+  const jsonText = stringifyRolemodel(mappedDoc, "json", { validate: false, mapped: true });
+  const yamlText = stringifyRolemodel(mappedDoc, "yaml", { validate: false, mapped: true });
   const integrity = {
     json: sha256(jsonText),
     yaml: sha256(yamlText),
@@ -583,8 +586,10 @@ export async function buildSite(options = {}) {
   const languages = {};
   for (const tag of localeTags) {
     const localized = applyLocaleOverlay(structuredClone(doc), localesDir, { locale: tag });
-    const lJson = stringifyRolemodel(localized, "json");
-    const lYaml = stringifyRolemodel(localized, "yaml");
+    validate(localized);
+    const mappedLoc = mapDocument(localized, true);
+    const lJson = stringifyRolemodel(mappedLoc, "json", { validate: false, mapped: true });
+    const lYaml = stringifyRolemodel(mappedLoc, "yaml", { validate: false, mapped: true });
     const jsonName = `ruleset.${tag}.rolemodel.json`;
     const yamlName = `ruleset.${tag}.rolemodel.yaml`;
     localizedArtifacts.push({ jsonName, yamlName, lJson, lYaml });

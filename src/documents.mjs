@@ -141,9 +141,9 @@ function readDocument(source,format) {
   return decodeDocument(doc);
 }
 
-export function stringifyRolemodel(doc, format) {
-  validate(doc);
-  doc = mapDocument(doc, true);
+export function stringifyRolemodel(doc, format, { validate: doValidate = true, mapped = false } = {}) {
+  if (doValidate) validate(doc);
+  if (!mapped) doc = mapDocument(doc, true);
   const { $schema, rolemodelVersion, document, using, rules, ...fields } = doc;
   const header = {
     $schema,

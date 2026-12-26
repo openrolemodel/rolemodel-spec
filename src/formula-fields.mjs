@@ -159,6 +159,12 @@ function compact(node, bindings) {
     if (typeof value === "string") return value.startsWith("=") ? "=" + value : value;
     if (typeof value === "boolean" || Number.isFinite(value)) return value;
   }
+  if (node.kind === "reference") {
+    const name = bindings.nameOf(node.ref);
+    if (name && /^[A-Za-z$][A-Za-z0-9_.]*$/.test(name) && bindings.resolve(name) === node.ref) {
+      return "=" + name;
+    }
+  }
   const text = formatExpression(node, 0, bindings.nameOf);
   if (text) {
     try {

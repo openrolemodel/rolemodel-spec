@@ -126,11 +126,12 @@ function calculations(defs, inputs, context, mechanics, blocked, capacities, sub
 // Resolution is pure. Children have independent inputs, resources and effects.
 export function resolve(doc, options = {}) {
   const catalog = flattenDefinitions(doc.rules.definitions);
+  const queryPlan = prepareQueries(catalog.definitions);
   const { subject = doc.document.id, ...projection } = options;
-  const root = resolveSubject(doc, projection, catalog);
+  const root = resolveSubject(doc, projection, catalog, undefined, queryPlan);
   root.instances = {};
   for (const [id, child] of Object.entries(doc.character.build.instances)) {
-    const actor = resolveSubject(doc, { subject: id, context: options.context }, catalog, root);
+    const actor = resolveSubject(doc, { subject: id, context: options.context }, catalog, root, queryPlan);
     root.instances[id] = actor;
     for (const problem of actor.diagnostics)
       if (problem.code.startsWith("conformance."))
@@ -146,7 +147,42 @@ export function resolve(doc, options = {}) {
   return root.instances[subject];
 }
 
-function resolveSubject(doc, { level, subject = doc.document.id, context = {} }, catalog, owner) {
+function prepareQueries(defs) {
+  const queryOrder = toposortQueries(defs).order;
+  const allDefIds = Object.keys(defs);
+  const activeDepQueries = new Set();
+  const queryPools = new Map();
+  const baseQueries = Object.fromEntries(queryOrder.map((id) => [id, []]));
+  const staticVars = {};
+  // Initialize defined-scope queries once and cache static candidate pools so
+  // fixed-point iterations and child instances do not rescan every definition.
+  for (const queryId of queryOrder) {
+    const filter = defs[queryId].query;
+    if (!filter) continue;
+    const isDynamic =
+      filter.scope !== "defined" || [...queryDependencies(filter)].some((dep) => activeDepQueries.has(dep));
+    if (isDynamic) activeDepQueries.add(queryId);
+    if (filter.scope === "defined") {
+      if (!isDynamic) {
+        baseQueries[queryId] = staticVars[queryId] = allDefIds
+          .filter((id) => matches(defs[id], filter, defs, { queries: baseQueries }))
+          .sort();
+      } else {
+        const pool =
+          !filter.anyOf && !filter.not && !filter.allOf
+            ? allDefIds.filter((id) => matches(defs[id], filter, defs, { queries: baseQueries, ignoreComposition: true }))
+            : allDefIds;
+        queryPools.set(queryId, pool);
+        baseQueries[queryId] = staticVars[queryId] = pool
+          .filter((id) => matches(defs[id], filter, defs, { queries: baseQueries }))
+          .sort();
+      }
+    }
+  }
+  return { queryOrder, allDefIds, activeDepQueries, queryPools, baseQueries, staticVars };
+}
+
+function resolveSubject(doc, { level, subject = doc.document.id, context = {} }, catalog, owner, queryPlan) {
   const { definitions: defs, effectiveSources } = catalog;
   const { build, baseValues, state } = doc.character;
 
@@ -273,37 +309,11 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     mechanics = [];
   const seen = new Set();
   const decisions = {};
-  const queryOrder = toposortQueries(defs).order;
-  const allDefIds = Object.keys(defs);
+  const { queryOrder, allDefIds, activeDepQueries, queryPools, baseQueries, staticVars } =
+    queryPlan ?? prepareQueries(defs);
   const prevDirect = new Set();
-  const activeDepQueries = new Set();
-  const queryPools = new Map();
-  let queries = Object.fromEntries(queryOrder.map((id) => [id, []]));
-  // Initialize defined-scope queries once and cache static candidate pools so
-  // fixed-point iterations do not rescan every definition in large rulesets.
-  for (const queryId of queryOrder) {
-    const filter = defs[queryId].query;
-    if (!filter) continue;
-    const isDynamic =
-      filter.scope !== "defined" || [...queryDependencies(filter)].some((dep) => activeDepQueries.has(dep));
-    if (isDynamic) activeDepQueries.add(queryId);
-    if (filter.scope === "defined") {
-      if (!isDynamic) {
-        queries[queryId] = variables[queryId] = allDefIds
-          .filter((id) => matches(defs[id], filter, defs, { queries }))
-          .sort();
-      } else {
-        const pool =
-          !filter.anyOf && !filter.not && !filter.allOf
-            ? allDefIds.filter((id) => matches(defs[id], filter, defs, { queries, ignoreComposition: true }))
-            : allDefIds;
-        queryPools.set(queryId, pool);
-        queries[queryId] = variables[queryId] = pool
-          .filter((id) => matches(defs[id], filter, defs, { queries }))
-          .sort();
-      }
-    }
-  }
+  let queries = { ...baseQueries };
+  Object.assign(variables, staticVars);
   let grantedBy;
   let derived = {};
   // Repeat activation against fully modified values. Do not depend on map order.
@@ -750,7 +760,7 @@ export function applyProposal(doc, result, proposal) {
     doc = applyProposal(doc, resolve(doc, { context: result.context }), proposal.ownerProposal);
     result = resolve(doc, { subject: result.subject, context: result.context });
   }
-  const copy = structuredClone(doc);
+  const copy = { ...doc, character: structuredClone(doc.character) };
   recordResources(copy, result);
   const child = copy.character.build.instances[result.subject];
   if (proposal.relationshipChange) {

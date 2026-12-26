@@ -13,11 +13,35 @@ export function declaredProtocols(definition) {
   return refs;
 }
 
-// Discovery runs before a choice is active, so only declared conformances count.
-export function protocolsOf(definition, defs) {
+const defCaches = new WeakMap();
+function cacheFor(defs) {
+  if (!defs || typeof defs !== "object") return null;
+  let entry = defCaches.get(defs);
+  if (!entry) {
+    entry = { protocols: new WeakMap(), allowed: new WeakMap(), slots: new WeakMap() };
+    defCaches.set(defs, entry);
+  }
+  return entry;
+}
+
+function cachedProtocolsOf(definition, defs) {
+  const c = cacheFor(defs);
+  if (c && definition && typeof definition === "object") {
+    let hit = c.protocols.get(definition);
+    if (hit) return hit;
+    hit = new Set(declaredProtocols(definition));
+    for (const id of hit) for (const parent of defs[id]?.conformsTo ?? []) hit.add(parent);
+    c.protocols.set(definition, hit);
+    return hit;
+  }
   const refs = new Set(declaredProtocols(definition));
   for (const id of refs) for (const parent of defs[id]?.conformsTo ?? []) refs.add(parent);
   return refs;
+}
+
+// Discovery runs before a choice is active, so only declared conformances count.
+export function protocolsOf(definition, defs) {
+  return new Set(cachedProtocolsOf(definition, defs));
 }
 
 export function isActivationProtocol(def, defs, system) {
@@ -51,8 +75,12 @@ export function resolveActivationCandidates(cap, read, defs, system) {
 
 // Omission leaves the kind open. An empty intersection is an invalid contract.
 export function allowedKinds(protocol, defs) {
+  const c = cacheFor(defs);
+  if (c && protocol && typeof protocol === "object" && c.allowed.has(protocol)) {
+    return c.allowed.get(protocol);
+  }
   let allowed;
-  const ancestors = protocolsOf(protocol, defs);
+  const ancestors = new Set(cachedProtocolsOf(protocol, defs));
   if (protocol) ancestors.add(protocol.id);
   for (const id of ancestors) {
     const constraint = defs[id]?.appliesTo;
@@ -60,6 +88,7 @@ export function allowedKinds(protocol, defs) {
     const kinds = Array.isArray(constraint) ? constraint : [constraint];
     allowed = new Set(allowed ? kinds.filter((kind) => allowed.has(kind)) : kinds);
   }
+  if (c && protocol && typeof protocol === "object") c.allowed.set(protocol, allowed);
   return allowed;
 }
 
@@ -95,7 +124,12 @@ function collectSlots(protocolIds, defs) {
 }
 
 export function propertySlots(d, defs, onRedeclare) {
-  const ancestors = protocolsOf(d, defs);
+  const c = !onRedeclare ? cacheFor(defs) : null;
+  if (c && d && typeof d === "object") {
+    const hit = c.slots.get(d);
+    if (hit) return hit;
+  }
+  const ancestors = cachedProtocolsOf(d, defs);
   const protocols = new Set(ancestors);
   if (d?.kind === "protocol") protocols.add(d.id);
   const result = collectSlots(protocols, defs);
@@ -105,6 +139,7 @@ export function propertySlots(d, defs, onRedeclare) {
       if (existing.length) onRedeclare(name, existing);
     }
   }
+  if (c && d && typeof d === "object") c.slots.set(d, result);
   return result;
 }
 
