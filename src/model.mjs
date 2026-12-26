@@ -5,6 +5,11 @@ import { flattenDefinitions } from "./semantic.mjs";
 import { resolve } from "./resolver.mjs";
 import { inspectPlan } from "./advancement.mjs";
 
+const compareSections = (a, b) =>
+  (a.presentation?.order ?? 0) - (b.presentation?.order ?? 0) ||
+  a.name.localeCompare(b.name) ||
+  a.id.localeCompare(b.id);
+
 export function sections(doc, kind) {
   const defs = doc?.rules?.definitions
     ? flattenDefinitions(doc.rules.definitions).definitions
@@ -16,12 +21,45 @@ export function sections(doc, kind) {
       const allowed = allowedKinds(d, defs);
       return !allowed || allowed.has(kind);
     })
-    .sort(
-      (a, b) =>
-        (a.presentation?.order ?? 0) - (b.presentation?.order ?? 0) ||
-        a.name.localeCompare(b.name) ||
-        a.id.localeCompare(b.id),
-    );
+    .sort(compareSections);
+}
+
+export function sectionOf(def, defs) {
+  const map = defs?.rules?.definitions
+    ? flattenDefinitions(defs.rules.definitions).definitions
+    : (defs ?? {});
+  const target = typeof def === "string" ? map[def] : def;
+  if (!target) return null;
+  const candidateIds = protocolsOf(target, map);
+  if (target.kind === "protocol") candidateIds.add(target.id);
+  const matching = [...candidateIds]
+    .map((id) => map[id])
+    .filter((d) => d?.kind === "protocol" && d.presentation?.section && !d.presentation?.hidden)
+    .sort(compareSections);
+  return matching[0] ?? null;
+}
+
+function grantsRelationshipChange(typeDef, defs) {
+  const visited = new Set();
+  const queue = [typeDef.id, ...protocolsOf(typeDef, defs)];
+  while (queue.length) {
+    const id = queue.pop();
+    if (!id || visited.has(id)) continue;
+    visited.add(id);
+    const d = defs[id];
+    if (!d) continue;
+    if (d.capability?.relationshipChange) return true;
+    for (const m of d.mechanics ?? []) {
+      if (m.kind === "grant" && m.definitionRef) queue.push(m.definitionRef);
+    }
+    for (const milestone of d.milestones ?? []) {
+      for (const ref of milestone.grantRefs ?? []) queue.push(ref);
+      for (const m of milestone.mechanics ?? []) {
+        if (m.kind === "grant" && m.definitionRef) queue.push(m.definitionRef);
+      }
+    }
+  }
+  return false;
 }
 
 export function describe(doc) {
@@ -33,24 +71,11 @@ export function describe(doc) {
   );
   const ofKind = (kind) => ordered.filter((d) => d.kind === kind && !d.presentation?.hidden).map((d) => d.id);
   const types = ofKind("type");
-  const instanceProtocols = new Set(
-    ordered
-      .filter(
-        (d) =>
-          d.kind === "protocol" &&
-          d.presentation?.section &&
-          !d.presentation?.hidden &&
-          allowedKinds(d, defs)?.has("type"),
-      )
-      .map((d) => d.id),
-  );
   const trackedInstances = new Set([
     ...Object.values(defs).flatMap((d) => d.track?.instances ?? []),
     ...Object.values(doc.character?.build?.instances ?? {}).map((i) => i.definitionRef),
   ]);
-  const isInstance = (id) =>
-    trackedInstances.has(id) ||
-    [...protocolsOf(defs[id], defs)].some((pid) => instanceProtocols.has(pid));
+  const isInstance = (id) => trackedInstances.has(id) || grantsRelationshipChange(defs[id], defs);
   const instances = types.filter(isInstance);
   const roots = types.filter((id) => !isInstance(id));
   const auto = new Set();

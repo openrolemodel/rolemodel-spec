@@ -1,8 +1,8 @@
 import {
   allowedKinds,
-  isActivationProtocol,
   protocolsOf,
   propertySlots,
+  resolveActivationCandidates,
   resolveBindingRef,
   resolveSlot,
   valueBindings,
@@ -10,7 +10,7 @@ import {
 
 // One table per subject. Entries are keyed by the definition being extended,
 // so a protocol on one capability never makes its peers match a selector.
-export function resolveConformances({ defs, active, previous, sources, requests, eligible, read, issue }) {
+export function resolveConformances({ defs, active, previous, sources, requests, eligible, read, issue, system }) {
   const conformances = {},
     properties = {},
     providers = new Set();
@@ -32,18 +32,29 @@ export function resolveConformances({ defs, active, previous, sources, requests,
       });
     }
     if (d.kind === "capability" && d.capability) {
-      let activationRef = d.capability.activation;
-      if (d.capability.activationRef) {
-        try {
-          const dynamic = read(d.capability.activationRef);
-          activationRef =
-            typeof dynamic === "string" && isActivationProtocol(defs[dynamic], defs) ? dynamic : undefined;
-        } catch {
-          activationRef = undefined;
-        }
+      let actCandidates = [];
+      try {
+        actCandidates = resolveActivationCandidates(d.capability, read, defs, system);
+      } catch {
+        actCandidates = [];
       }
-      if (activationRef && !seen.has(activationRef)) {
-        add(target, { protocolRef: activationRef, owner: id });
+      if (actCandidates.length === 1) {
+        if (!seen.has(actCandidates[0])) {
+          add(target, { protocolRef: actCandidates[0], owner: id });
+        }
+      } else if (actCandidates.length > 1) {
+        // Multi-activation uses OR semantics at execution time: never AND candidate
+        // activations into effective.conformances[id]. Activate eligible providers
+        // so their granted resources/mechanics still run.
+        for (const actId of actCandidates) {
+          const actDef = defs[actId];
+          if (!actDef) continue;
+          const chain = protocolsOf(actDef, defs);
+          chain.add(actId);
+          if ([...chain].every(eligible)) {
+            for (const pid of chain) providers.add(pid);
+          }
+        }
       }
     }
   }

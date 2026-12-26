@@ -1,7 +1,14 @@
+export function activationList(activation) {
+  if (!activation) return [];
+  return Array.isArray(activation) ? activation : [activation];
+}
+
 export function declaredProtocols(definition) {
   const refs = [...(definition?.conformsTo ?? [])];
   if (definition?.kind === "capability" && definition.capability?.activation) {
-    if (!refs.includes(definition.capability.activation)) refs.push(definition.capability.activation);
+    for (const act of activationList(definition.capability.activation)) {
+      if (!refs.includes(act)) refs.push(act);
+    }
   }
   return refs;
 }
@@ -13,10 +20,33 @@ export function protocolsOf(definition, defs) {
   return refs;
 }
 
-export function isActivationProtocol(def, defs) {
+export function isActivationProtocol(def, defs, system) {
   if (def?.kind !== "protocol") return false;
   const allowed = allowedKinds(def, defs);
-  return !allowed || allowed.has("capability");
+  if (allowed && !allowed.has("capability")) return false;
+  const baseRef = system?.activationProtocolRef;
+  if (baseRef && def.id !== baseRef && !protocolsOf(def, defs).has(baseRef)) return false;
+  return true;
+}
+
+export function resolveActivationCandidates(cap, read, defs, system) {
+  if (cap.activationRef) {
+    const raw = read(cap.activationRef);
+    const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : null;
+    if (
+      !list ||
+      !list.length ||
+      !list.every((id) => typeof id === "string" && isActivationProtocol(defs[id], defs, system))
+    ) {
+      throw new Error("Invalid activation protocol");
+    }
+    return [...new Set(list)];
+  }
+  const list = activationList(cap.activation);
+  if (!list.length || !list.every((id) => isActivationProtocol(defs[id], defs, system))) {
+    throw new Error("Invalid activation protocol");
+  }
+  return [...new Set(list)];
 }
 
 // Omission leaves the kind open. An empty intersection is an invalid contract.

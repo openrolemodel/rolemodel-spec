@@ -28,12 +28,28 @@ function usesOutputs(expr) {
 }
 
 // Operation state belongs to one invocation. Previews never draw randomness or write state.
-export function startOperation(doc, actor, id, { situational = 0 } = {}) {
+export function startOperation(doc, actor, id, { situational = 0, activation } = {}) {
   const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
+  const system = defs[doc.document.systemRef];
   const cap = actor.capabilities[id];
-  const protocols = Object.keys(actor.conformances[id] ?? {});
+  if (!cap || actor.projected) throw new Error("Unavailable roll");
+  const selectedActivation = activation ?? cap.activation;
+  if (activation !== undefined && (!cap.activations || !Object.hasOwn(cap.activations, activation)))
+    throw new Error("Invalid activation " + activation + " for " + id);
+  const branch = selectedActivation && cap.activations?.[selectedActivation]
+    ? cap.activations[selectedActivation]
+    : cap;
+  const baseOp = branch.operation;
+  const protocols = [
+    ...new Set([
+      ...Object.keys(actor.conformances[id] ?? {}),
+      ...(selectedActivation && defs[selectedActivation]
+        ? [selectedActivation, ...protocolsOf(defs[selectedActivation], defs)]
+        : []),
+    ]),
+  ];
   const spec = defs[id]?.capability?.roll ?? {};
-  if (!hasRollContract(defs[id], defs, protocols) || !cap?.operation?.roll || actor.projected)
+  if (!hasRollContract(defs[id], defs, protocols) || !baseOp?.roll)
     throw new Error("Unavailable roll");
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
@@ -58,7 +74,7 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
   const contribScope = (c) => c.protocolRef ?? (defs[c.source]?.kind === "protocol" ? c.source : undefined);
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
     throw new Error("Invalid situational adjustment");
-  const original = cap.operation.roll;
+  const original = baseOp.roll;
   const dice = [original.value].flat();
   const stepReader = (adj, extraProps, baseRead) => (key) => {
     if (key === prefix + "adjustment") return adj;
@@ -198,9 +214,11 @@ export function startOperation(doc, actor, id, { situational = 0 } = {}) {
       shared,
       defs[id],
       protocols,
+      system,
+      selectedActivation,
     );
     if (!payment.available) throw new Error(payment.reasons.join(" · "));
-    const merged = { ...cap.operation, ...payment.operation };
+    const merged = { ...baseOp, ...payment.operation };
     if (merged.owner)
       merged.owner = {
         ...merged.owner,

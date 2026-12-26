@@ -1,4 +1,10 @@
-import { hasRollContract, resolveBindingRef, resolveRollConfig, valueBindings } from "./protocols.mjs";
+import {
+  hasRollContract,
+  protocolsOf,
+  resolveBindingRef,
+  resolveRollConfig,
+  valueBindings,
+} from "./protocols.mjs";
 import { matches, queryDependencies, rankOf, rankSources, toposortQueries } from "./progressions.mjs";
 export { matches };
 import { availability } from "./capabilities.mjs";
@@ -465,6 +471,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       requests,
       issue,
       read: calc.read,
+      system: defs[doc.document.systemRef],
       eligible(ref) {
         if (!meetsRequirements(ref)) {
           issue("contract.unsatisfied", ref, "Required definition inactive");
@@ -575,6 +582,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     const d = defs[id];
     if (d.kind === "protocol") protocols.push(id);
     if (d.capability) {
+      const system = defs[doc.document.systemRef];
       const activeProtocols = Object.keys(effective.conformances[id] ?? {});
       const propertyRefs = effective.properties[id] ?? valueBindings(d, defs);
       const capability = (capabilities[id] = availability(
@@ -588,6 +596,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         sharedValues,
         d,
         activeProtocols,
+        system,
       ));
       if (propertyRefs) {
         capability.properties = {};
@@ -597,17 +606,30 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
           } catch (e) {
             capability.available = null;
             capability.operation = null;
+            capability.availableActivations = [];
+            for (const branch of Object.values(capability.activations ?? {})) {
+              branch.available = null;
+              branch.operation = null;
+            }
             capability.reasons.push(e.message);
           }
         }
       }
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
-      if (hasRollContract(d, defs, activeProtocols) && capability.operation) {
+      const rollProtocols = [
+        ...new Set([
+          ...activeProtocols,
+          ...(capability.activation && defs[capability.activation]
+            ? [capability.activation, ...protocolsOf(defs[capability.activation], defs)]
+            : []),
+        ]),
+      ];
+      if (hasRollContract(d, defs, rollProtocols) && capability.operation) {
         const rollSources = {};
         const rollConfig = resolveRollConfig(
           d.capability.roll ?? {},
           defs,
-          activeProtocols,
+          rollProtocols,
           undefined,
           rollSources,
         );
@@ -618,7 +640,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
               rollConfig.property,
               defs,
               rollSources.property,
-              activeProtocols,
+              rollProtocols,
             )?.value
           : undefined;
         const adjustment = rollConfig.adjustmentProperty
@@ -628,14 +650,24 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
               rollConfig.adjustmentProperty,
               defs,
               rollSources.adjustmentProperty,
-              activeProtocols,
+              rollProtocols,
             )?.value
           : 0;
         if (adjustment === undefined || !rollable(value, adjustment)) {
           capability.operation = null;
           capability.available = null;
+          capability.availableActivations = [];
+          for (const branch of Object.values(capability.activations ?? {})) {
+            branch.available = null;
+            branch.operation = null;
+          }
           capability.reasons.push("Unsupported roll");
-        } else capability.operation.roll = { value, adjustment };
+        } else {
+          capability.operation.roll = { value, adjustment };
+          for (const branch of Object.values(capability.activations ?? {})) {
+            if (branch.operation) branch.operation.roll = { value, adjustment };
+          }
+        }
       }
     }
     if (d.automation.coverage !== "complete")

@@ -1,7 +1,9 @@
 import {
+  activationList,
   allowedKinds,
   declares,
   hasRollContract,
+  isActivationProtocol,
   propertySlots,
   protocolsOf,
   resolveBindingRef,
@@ -266,8 +268,41 @@ export function semanticValidate(document) {
         { owner: id, token: ref },
       );
   }
+  const system = requireDefinition(document.document.systemRef, "document.systemRef", "system");
+  if (system?.activationProtocolRef) {
+    const baseActivation = requireDefinition(system.activationProtocolRef, system.id, "protocol");
+    if (baseActivation)
+      checkProtocolKind(system.id, system.activationProtocolRef, "capability", system.id + " activationProtocolRef");
+  }
+
+  function checkActivationRef(owner, ref, label, skipRequire = false) {
+    const target = skipRequire ? definitions[ref] : requireDefinition(ref, owner, "protocol");
+    checkProtocolKind(owner, ref, "capability", label);
+    if (
+      target?.kind === "protocol" &&
+      system?.activationProtocolRef &&
+      !isActivationProtocol(target, definitions, system)
+    ) {
+      error(
+        "activation.protocol",
+        `${label} requires an activation protocol conforming to ${system.activationProtocolRef}, but ${ref} does not`,
+        { owner, token: ref },
+      );
+    }
+  }
+
   for (const d of Object.values(definitions)) {
     const { id, kind } = d;
+    if (d.activationProtocolRef && kind !== "system")
+      error("activationProtocol.owner", id + " must be a system to declare activationProtocolRef", {
+        owner: id,
+        token: "activationProtocolRef",
+      });
+    if (d.presentation?.section !== undefined && kind !== "protocol")
+      error("presentation.section", id + " must be a protocol to set presentation.section", {
+        owner: id,
+        token: "section",
+      });
     if (kind === "protocol") {
       const allowed = allowedKinds(d, definitions);
       if (allowed?.size === 0)
@@ -311,10 +346,9 @@ export function semanticValidate(document) {
       const target = kind === "extension" ? definitions[d.extendsRef] : d;
       for (const ref of d.conformsTo ?? []) checkProtocolKind(id, ref, target?.kind, target?.id);
       if (kind === "capability" && d.capability?.activation) {
-        if (!(d.conformsTo ?? []).includes(d.capability.activation)) {
-          requireDefinition(d.capability.activation, id, "protocol");
+        for (const ref of activationList(d.capability.activation)) {
+          checkActivationRef(id, ref, id, (d.conformsTo ?? []).includes(ref));
         }
-        checkProtocolKind(id, d.capability.activation, "capability", id);
       }
     }
     if (d.properties && kind !== "protocol")
@@ -422,9 +456,8 @@ export function semanticValidate(document) {
         }
       }
       if (filter.activation) {
-        for (const a of Array.isArray(filter.activation) ? filter.activation : [filter.activation]) {
-          requireDefinition(a, id, "protocol");
-          checkProtocolKind(id, a, "capability", id + " activation");
+        for (const a of activationList(filter.activation)) {
+          checkActivationRef(id, a, id + " activation");
         }
       }
       const filterKinds = Array.isArray(filter.kind) ? filter.kind : filter.kind ? [filter.kind] : [undefined];
@@ -499,8 +532,6 @@ export function semanticValidate(document) {
     rankGraph.set(id, edges);
   }
   for (const cycle of findCycles(rankGraph)) error("rank.cycle", "Rank cycle: " + cycle.join(" -> "));
-
-  requireDefinition(document.document.systemRef, "document.systemRef", "system");
 
   function checkInputs(map, location) {
     for (const [ref, value] of Object.entries(map ?? {})) {

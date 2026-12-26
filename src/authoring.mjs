@@ -488,8 +488,8 @@ function compileCapability(fields, ref, scope, defaultMode) {
     relationshipChange,
     ...metadata
   } = fields;
-  if (!mode) throw new Error("Specify activation");
-  const cap = { activation: ref(mode) };
+  if (!mode || (Array.isArray(mode) && !mode.length)) throw new Error("Specify activation");
+  const cap = { activation: Array.isArray(mode) ? mode.map(ref) : ref(mode) };
   if (availability !== undefined) cap.availability = formula(availability);
   for (const [field, map] of Object.entries({ costs, gains })) {
     if (map === undefined) continue;

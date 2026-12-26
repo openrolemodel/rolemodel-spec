@@ -566,9 +566,9 @@ rules when omitted. The prototype uses `constraints.options` for enum labels
 and values and numeric `minimum` and `maximum` for input controls.
 
 Any definition MAY carry `presentation` hints. `group` and `order` arrange
-values and sections, `section: true` marks a `protocol` as an ordered sheet
-section bucket for its allowed kinds, `prominent` highlights scores and
-`hidden` suppresses inferred display.
+values and sections, `section: true` (valid only on `protocol` definitions)
+marks a `protocol` as an ordered sheet section bucket for its allowed kinds,
+`prominent` highlights scores and `hidden` suppresses inferred display.
 `shortName`, `summary` and the text pairs in `facts` describe a definition.
 The optional `accent` is a six-digit RGB colour such as `#316488`.
 The optional `icon` is a symbolic name for a local illustration. Consumers
@@ -836,12 +836,27 @@ buckets without modifying `system`, and they participate in `using:`, `alias`,
 
 Use `appliesTo` to constrain which definition kinds a section protocol accepts
 (`capability`, `feature`, `resource`, `type`, or a list). Set
-`presentation.section: true` and `presentation.order` to mark a protocol as an
-ordered sheet section; consumers sort sections by `presentation.order` (default
-`0`), then `name`, then `id`. Features, resources and types join a sheet
-section through `conformsTo`. A type conforming to a `type` section protocol
-(or referenced in `track.instances` / `character.build.instances`) is inferred
-as an owned instance type rather than a character root type.
+`presentation.section: true` (allowed only on `protocol` definitions) and
+`presentation.order` to mark a protocol as an ordered sheet section; consumers
+sort sections by `presentation.order` (default `0`), then `name`, then `id`.
+The helper `sectionOf(def, defs)` returns the single deterministic primary
+section protocol for a definition by checking its declared protocols and
+transitive ancestors in `(presentation.order ?? 0, name, id)` order (so a
+child activation protocol such as `OneAction -> Action` maps to `Action`'s
+section). Features, resources and types join a sheet section through
+`conformsTo`. A type referenced in `track.instances` or
+`character.build.instances`, or one that (directly or via a protocol) grants a
+`relationshipChange` capability, is inferred as an owned instance type; other
+visible types (including types conforming to non-attachable `type` section
+protocols such as ancestries or backgrounds) remain character root types.
+
+A system MAY set `activationProtocolRef` to a `protocol` whose `appliesTo`
+allows `capability`. When `activationProtocolRef` is set, every
+`capability.activation`, dynamic `activationRef`, and `query`/`optionFilter`
+`activation` target MUST transitively conform to (or equal)
+`system.activationProtocolRef`, rejecting non-activation capability protocols
+(such as attack or turn-timing markers). When omitted, any capability-compatible
+protocol is accepted.
 
 For example, a system or homebrew pack can declare these section protocols:
 
@@ -901,14 +916,30 @@ feature's mechanics and the corresponding capability definition fields.
 }
 ```
 
-Each capability's `activation` MUST identify a declared `protocol` whose
-`appliesTo` allows `capability`. Setting `capability.activation` implicitly
-confers conformance to that protocol (and its ancestors), so any `onUse`,
-`roll`, `mechanics`, `properties`, or selectors attached to the activation
-protocol apply automatically without repeating it in `conformsTo`. When
-`activationRef` resolves at runtime to another capability protocol, that
-dynamic protocol replaces the static activation for both classification and
-conformance.
+Each capability's `activation` is either a single protocol identifier or a
+non-empty list of unique protocol identifiers (`identifier | identifier[]`),
+each identifying a declared activation protocol (conforming to
+`system.activationProtocolRef` when declared, and allowing `capability`).
+
+Discovery and execution treat multi-activation capabilities with **OR
+semantics**:
+
+- **Discovery** (`query`, `optionFilter`, `sectionOf`, and `protocolsOf`): a
+  capability matches `filter.activation` if any of its candidate activations
+  (or any of their protocol ancestors) matches any ID in `filter.activation`.
+- **Execution** (`availability`, `proposeUse`, `startOperation`): each
+  candidate activation branch is evaluated independently (the capability plus
+  its explicit `conformsTo` plus that single candidate activation and its
+  ancestors — candidate activations are never AND-ed together). A capability is
+  available if at least one branch is available. Resolved capabilities expose
+  `availableActivations`, per-branch `activations[id]`, and the effective
+  single `activation` (first available branch, or first declared if none).
+  Callers can pass `{ activation }` to `proposeUse` or `startOperation` to
+  execute a specific available branch and apply only that branch's `onUse`
+  costs, gains, and availability.
+- **Dynamic `activationRef`**: overrides static `activation` at runtime with
+  either a single protocol ID string or a list of protocol IDs, each validated
+  against `system.activationProtocolRef` and capability compatibility.
 
 The optional `trigger` is descriptive text for a circumstance the player checks.
 Use `contributions` to hook into an operation and `availability` for a

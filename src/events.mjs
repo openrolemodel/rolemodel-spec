@@ -10,10 +10,22 @@ export function proposeEvent(doc, result, eventRef, decide) {
   return plan(doc, result, { changes: {}, events: [eventRef] }, decide);
 }
 
-export function proposeUse(doc, result, id, decide) {
-  const base = result.capabilities[id]?.operation;
+export function proposeUse(doc, result, id, decide, options) {
+  if (decide && typeof decide === "object") {
+    options = decide;
+    decide = options.decide;
+  }
+  const cap = result.capabilities[id];
+  if (!cap) throw new Error("Unavailable capability " + id);
+  let base = cap.operation;
+  if (options?.activation !== undefined) {
+    if (!cap.activations || !Object.hasOwn(cap.activations, options.activation)) {
+      throw new Error("Invalid activation " + options.activation + " for " + id);
+    }
+    base = cap.activations[options.activation].operation;
+  }
   if (!base) throw new Error("Unavailable capability " + id);
-  if (result.capabilities[id].resourceAction) throw new Error("Resource operation requires inputs");
+  if (cap.resourceAction) throw new Error("Resource operation requires inputs");
   return proposeOperation(doc, result, base, decide);
 }
 

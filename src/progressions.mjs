@@ -1,6 +1,6 @@
 import { evaluate } from "./expressions.mjs";
 
-import { declares, resolveBindingRef } from "./protocols.mjs";
+import { activationList, declares, protocolsOf, resolveBindingRef } from "./protocols.mjs";
 
 export const filterKeys = [
   "kind",
@@ -77,7 +77,12 @@ export function matches(option, filter, defs = {}, ctx = {}) {
   }
   if (filter.activation) {
     const modes = Array.isArray(filter.activation) ? filter.activation : [filter.activation];
-    if (!option.capability?.activation || !modes.includes(option.capability.activation)) return false;
+    const capActs = activationList(option.capability?.activation);
+    if (!capActs.length) return false;
+    const matched = capActs.some(
+      (act) => modes.includes(act) || modes.some((m) => protocolsOf(defs[act], defs).has(m)),
+    );
+    if (!matched) return false;
   }
   if (filter.tagsAll && !filter.tagsAll.every((t) => option.tags?.includes(t))) return false;
   if (filter.tagsAny && !filter.tagsAny.some((t) => option.tags?.includes(t))) return false;

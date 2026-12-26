@@ -431,7 +431,9 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
       : isPropertyField
         ? mapPropertyKey(item)
         : schema === rules.$defs.capability && key === "activation"
-          ? reference(item)
+          ? Array.isArray(item)
+            ? item.map(reference)
+            : reference(item)
           : transform(
               declaration ? { ...item, id: key } : item,
               child,

@@ -646,7 +646,7 @@
       "type": "object",
       "required": ["activation"],
       "properties": {
-        "activation": { "$ref": "#/$defs/identifier" },
+        "activation": { "$ref": "#/$defs/identifierOrList" },
         "emits": { "$ref": "#/$defs/refs" },
         "relationshipChange": {
           "type": "object", "required": ["operation", "relationshipRef"],
@@ -815,6 +815,7 @@
         "sourceRef": { "$ref": "#/$defs/identifier" },
         "presentation": { "$ref": "#/$defs/presentation" },
         "creation": { "$ref": "#/$defs/creation" },
+        "activationProtocolRef": { "$ref": "#/$defs/identifier" },
         "roll": { "$ref": "#/$defs/rollConfig" },
         "resource": { "$ref": "#/$defs/resource" },
         "relationship": {

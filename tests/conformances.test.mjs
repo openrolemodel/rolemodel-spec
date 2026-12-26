@@ -552,3 +552,278 @@ query dusk.brew.Bad:
     (err) => err.diagnostics?.some((e) => e.code === "protocol.kind"),
   );
 });
+
+test("system.activationProtocolRef validates transitive activations and rejects non-activation protocols", () => {
+  const base = structuredClone(mage);
+  const sys = base.rules.definitions["dusk.system"];
+  sys.activationProtocolRef = "dusk.activation";
+  sys.definitions["dusk.activation"] = {
+    id: "dusk.activation",
+    kind: "protocol",
+    name: "Activation",
+    appliesTo: "capability",
+    automation: { coverage: "complete" },
+  };
+  sys.definitions["dusk.cast"].conformsTo = ["dusk.activation"];
+  sys.definitions["dusk.invoke"].conformsTo = ["dusk.activation"];
+
+  const yaml = `
+sourceRef: dusk.source
+namespace: dusk.act
+protocol Action:
+  appliesTo: capability
+  conformsTo: [dusk.activation]
+  presentation: { section: true, order: 10 }
+protocol OneAction:
+  appliesTo: capability
+  conformsTo: [Action]
+protocol Attack:
+  appliesTo: capability
+protocol OnTurn:
+  appliesTo: capability
+capability Strike:
+  activation: OneAction
+  conformsTo: [Attack]
+query ActionCaps:
+  scope: defined
+  activation: Action
+`;
+  const doc = compileModule(base, yaml);
+  const result = resolve(validate(doc));
+  // Transitive child activation (OneAction -> Action -> dusk.activation) is valid and matches query activation: Action.
+  assert.deepEqual(result.queries["dusk.act.ActionCaps"], ["dusk.act.Strike"]);
+
+  // Non-activation capability protocol (Attack / OnTurn) is rejected as capability.activation.
+  for (const bad of ["dusk.act.Attack", "dusk.act.OnTurn"]) {
+    assert.throws(
+      () =>
+        compileModule(
+          doc,
+          `
+sourceRef: dusk.source
+capability dusk.act.BadCap:
+  activation: ${bad}
+`,
+        ),
+      (err) => err.diagnostics?.some((e) => e.code === "activation.protocol"),
+    );
+  }
+
+  // Non-activation capability protocol is also rejected in query.activation.
+  assert.throws(
+    () =>
+      compileModule(
+        doc,
+        `
+sourceRef: dusk.source
+query dusk.act.BadQuery:
+  activation: dusk.act.Attack
+`,
+      ),
+    (err) => err.diagnostics?.some((e) => e.code === "activation.protocol"),
+  );
+
+  // activationProtocolRef is rejected on non-system definitions.
+  const badOwner = structuredClone(doc);
+  badOwner.rules.definitions["dusk.act.Attack"].activationProtocolRef = "dusk.activation";
+  assert.throws(
+    () => validate(badOwner),
+    (err) => err.diagnostics?.some((e) => e.code === "activationProtocol.owner"),
+  );
+});
+
+test("Multi-activation uses OR semantics for execution, supports explicit activation selection, and matches ancestry in discovery", () => {
+  const base = structuredClone(mage);
+  const sys = base.rules.definitions["dusk.system"];
+  sys.activationProtocolRef = "dusk.activation";
+  sys.definitions["dusk.activation"] = {
+    id: "dusk.activation",
+    kind: "protocol",
+    name: "Activation",
+    appliesTo: "capability",
+    automation: { coverage: "complete" },
+  };
+  sys.definitions["dusk.cast"].conformsTo = ["dusk.activation"];
+  sys.definitions["dusk.invoke"].conformsTo = ["dusk.activation"];
+
+  const yaml = `
+sourceRef: dusk.source
+namespace: dusk.multi
+value OnTurn:
+  valueType: boolean
+  default: true
+value Die:
+  valueType: dice
+  default: { kind: dice, count: 1, faces: 6 }
+resource AP:
+  initial: maximum
+  maximum: 3
+resource RX:
+  initial: maximum
+  maximum: 1
+resource Mana:
+  initial: maximum
+  maximum: 4
+protocol Action:
+  name: Actions
+  appliesTo: capability
+  conformsTo: [dusk.activation]
+  presentation: { section: true, order: 10 }
+protocol OneAction:
+  name: One Action
+  appliesTo: capability
+  conformsTo: [Action]
+  onUse:
+    availability: =OnTurn
+    reason: Must be on your turn
+    costs:
+      AP.Current: 1
+protocol Reaction:
+  name: Reactions
+  appliesTo: capability
+  conformsTo: [dusk.activation]
+  presentation: { section: true, order: 20 }
+  onUse:
+    availability: =!OnTurn
+    reason: Must be off your turn
+    costs:
+      RX.Current: 1
+protocol Ritual:
+  name: Rituals
+  appliesTo: capability
+  conformsTo: [dusk.activation]
+  presentation: { section: true, order: 30 }
+  onUse:
+    costs:
+      Mana.Current: 2
+protocol RollProto:
+  appliesTo: capability
+  properties:
+    die: { type: value, valueType: dice }
+  roll:
+    property: die
+    groups: [base]
+    bindings:
+      - { id: primary, where: { group: base, kept: true }, orderBy: position, count: 1 }
+capability Counterstrike:
+  name: Counterstrike
+  activation: [OneAction, Reaction]
+capability FlexibleSpell:
+  name: Flexible Spell
+  activation: [OneAction, Ritual]
+  conformsTo: [RollProto]
+  die: Die
+query ActionMatch:
+  activation: Action
+query ReactionMatch:
+  activation: Reaction
+type dusk.mage:
+  grants: [AP, RX, Mana, Counterstrike, FlexibleSpell]
+`;
+  const doc = compileModule(base, yaml);
+  doc.character.state.values["dusk.multi.AP.Current"] = 3;
+  doc.character.state.values["dusk.multi.RX.Current"] = 1;
+  doc.character.state.values["dusk.multi.Mana.Current"] = 4;
+
+  // On turn: Counterstrike is available ONLY via OneAction (does NOT AND OnTurn && !OnTurn or double-charge).
+  const onTurn = resolve(validate(doc));
+  assert.deepEqual(onTurn.queries["dusk.multi.ActionMatch"], [
+    "dusk.multi.Counterstrike",
+    "dusk.multi.FlexibleSpell",
+  ]);
+  assert.deepEqual(onTurn.queries["dusk.multi.ReactionMatch"], ["dusk.multi.Counterstrike"]);
+  const csOn = onTurn.capabilities["dusk.multi.Counterstrike"];
+  assert.equal(csOn.available, true);
+  assert.equal(csOn.activation, "dusk.multi.OneAction");
+  assert.deepEqual(csOn.availableActivations, ["dusk.multi.OneAction"]);
+  assert.equal(csOn.activations["dusk.multi.Reaction"].available, false);
+  assert(!onTurn.conformances["dusk.multi.Counterstrike"]?.["dusk.multi.OneAction"]);
+  assert(!onTurn.conformances["dusk.multi.Counterstrike"]?.["dusk.multi.Reaction"]);
+  const useOn = proposeUse(doc, onTurn, "dusk.multi.Counterstrike");
+  assert.equal(useOn.changes["dusk.multi.AP.Current"], 2);
+  assert.equal(useOn.changes["dusk.multi.RX.Current"], undefined);
+
+  // Off turn: Counterstrike switches seamlessly to Reaction and spends ONLY RX.
+  const offDoc = structuredClone(doc);
+  offDoc.character.baseValues["dusk.multi.OnTurn"] = false;
+  const offTurn = resolve(validate(offDoc));
+  const csOff = offTurn.capabilities["dusk.multi.Counterstrike"];
+  assert.equal(csOff.available, true);
+  assert.equal(csOff.activation, "dusk.multi.Reaction");
+  assert.deepEqual(csOff.availableActivations, ["dusk.multi.Reaction"]);
+  const useOff = proposeUse(offDoc, offTurn, "dusk.multi.Counterstrike");
+  assert.equal(useOff.changes["dusk.multi.RX.Current"], 0);
+  assert.equal(useOff.changes["dusk.multi.AP.Current"], undefined);
+
+  // Neither available: reports per-branch unavailability reasons.
+  offDoc.character.state.values["dusk.multi.RX.Current"] = 0;
+  const noneAvail = resolve(validate(offDoc));
+  const csNone = noneAvail.capabilities["dusk.multi.Counterstrike"];
+  assert.equal(csNone.available, false);
+  assert.deepEqual(csNone.availableActivations, []);
+  assert.equal(csNone.activation, "dusk.multi.OneAction");
+  assert(csNone.reasons.some((r) => r.includes("One Action: Must be on your turn")));
+  assert(csNone.reasons.some((r) => r.includes("Reactions: Insufficient")));
+
+  // Simultaneous dual-available activations ([OneAction, Ritual]):
+  // default picks first available (OneAction), explicit { activation } picks Ritual.
+  const flex = onTurn.capabilities["dusk.multi.FlexibleSpell"];
+  assert.equal(flex.available, true);
+  assert.deepEqual(flex.availableActivations, ["dusk.multi.OneAction", "dusk.multi.Ritual"]);
+  assert.equal(flex.activation, "dusk.multi.OneAction");
+
+  const defaultUse = proposeUse(doc, onTurn, "dusk.multi.FlexibleSpell");
+  assert.equal(defaultUse.changes["dusk.multi.AP.Current"], 2);
+  assert.equal(defaultUse.changes["dusk.multi.Mana.Current"], undefined);
+
+  const ritualUse = proposeUse(doc, onTurn, "dusk.multi.FlexibleSpell", {
+    activation: "dusk.multi.Ritual",
+  });
+  assert.equal(ritualUse.changes["dusk.multi.Mana.Current"], 2);
+  assert.equal(ritualUse.changes["dusk.multi.AP.Current"], undefined);
+
+  // startOperation respects { activation } and commits only that branch's costs.
+  const op = startOperation(doc, onTurn, "dusk.multi.FlexibleSpell", {
+    activation: "dusk.multi.Ritual",
+  })
+    .advance({}, () => 0)
+    .advance()
+    .advance();
+  const opProposal = op.preview().propose();
+  assert.equal(opProposal.changes["dusk.multi.Mana.Current"], 2);
+  assert.equal(opProposal.changes["dusk.multi.AP.Current"], undefined);
+
+  // Invalid activation option is rejected in both proposeUse and startOperation.
+  assert.throws(
+    () => proposeUse(doc, onTurn, "dusk.multi.FlexibleSpell", { activation: "dusk.multi.Reaction" }),
+    /Invalid activation/,
+  );
+  assert.throws(
+    () => startOperation(doc, onTurn, "dusk.multi.FlexibleSpell", { activation: "dusk.multi.Reaction" }),
+    /Invalid activation/,
+  );
+
+  // Dynamic activationRef supports a list of protocol IDs and validates against activationProtocolRef.
+  const dynDoc = structuredClone(doc);
+  dynDoc.rules.definitions["dusk.multi.DynAct"] = {
+    id: "dusk.multi.DynAct",
+    kind: "value",
+    name: "Dynamic Activations",
+    sourceRef: "dusk.source",
+    valueType: "list",
+    default: ["dusk.multi.OneAction", "dusk.multi.Ritual"],
+    automation: { coverage: "complete" },
+  };
+  dynDoc.rules.definitions["dusk.multi.Counterstrike"].capability.activationRef = "dusk.multi.DynAct";
+  const dynRes = resolve(validate(dynDoc));
+  assert.deepEqual(dynRes.capabilities["dusk.multi.Counterstrike"].availableActivations, [
+    "dusk.multi.OneAction",
+    "dusk.multi.Ritual",
+  ]);
+  dynDoc.character.baseValues["dusk.multi.DynAct"] = ["dusk.multi.RollProto"];
+  const badDyn = resolve(validate(dynDoc));
+  assert.equal(badDyn.capabilities["dusk.multi.Counterstrike"].available, null);
+  assert(
+    badDyn.capabilities["dusk.multi.Counterstrike"].reasons.some((r) => /Invalid activation protocol/.test(r)),
+  );
+});

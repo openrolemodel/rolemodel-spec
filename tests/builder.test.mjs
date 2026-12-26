@@ -1,7 +1,7 @@
 import { proposeUse } from "../src/events.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { start, describe, sections, initializeState, selectOptions } from "../src/model.mjs";
+import { start, describe, sections, sectionOf, initializeState, selectOptions } from "../src/model.mjs";
 import { validate } from "../src/library.mjs";
 import { resolve, applyProposal } from "../src/resolver.mjs";
 import rules from "./fixtures/starfarers.rolemodel.json" with { type: "json" };
@@ -79,6 +79,51 @@ test("Protocols define activations, sheet sections, labels, order, and instance 
     presentation: { section: true, order: 30 },
     automation: { coverage: "complete" },
   };
+  defs["voyage.evaDeep"] = {
+    id: "voyage.evaDeep",
+    kind: "protocol",
+    name: "Deep Excursions",
+    sourceRef: "voyage.source",
+    appliesTo: "capability",
+    conformsTo: ["voyage.eva"],
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.ancestry"] = {
+    id: "voyage.ancestry",
+    kind: "protocol",
+    name: "Ancestry",
+    sourceRef: "voyage.source",
+    appliesTo: "type",
+    presentation: { section: true, order: 5 },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.spacer"] = {
+    id: "voyage.spacer",
+    kind: "type",
+    name: "Spacer",
+    sourceRef: "voyage.source",
+    conformsTo: ["voyage.ancestry"],
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.attachedTo"] = {
+    id: "voyage.attachedTo",
+    kind: "relationship",
+    name: "Attached to",
+    sourceRef: "voyage.source",
+    relationship: { attachment: true },
+    automation: { coverage: "complete" },
+  };
+  defs["voyage.attachGear"] = {
+    id: "voyage.attachGear",
+    kind: "capability",
+    name: "Attach",
+    sourceRef: "voyage.source",
+    capability: {
+      activation: "voyage.eva",
+      relationshipChange: { operation: "link", relationshipRef: "voyage.attachedTo" },
+    },
+    automation: { coverage: "complete" },
+  };
   defs["voyage.gear"] = {
     id: "voyage.gear",
     kind: "protocol",
@@ -86,6 +131,7 @@ test("Protocols define activations, sheet sections, labels, order, and instance 
     sourceRef: "voyage.source",
     appliesTo: "type",
     presentation: { section: true, order: 10 },
+    mechanics: [{ kind: "grant", definitionRef: "voyage.attachGear" }],
     automation: { coverage: "complete" },
   };
   defs["voyage.tether"] = {
@@ -99,7 +145,7 @@ test("Protocols define activations, sheet sections, labels, order, and instance 
   defs["voyage.oxygen"].conformsTo = ["voyage.supply"];
   const walk = defs["voyage.walk"];
   assert.throws(() => validate(file), /missing definition voyage\.action/);
-  walk.capability.activation = "voyage.eva";
+  walk.capability.activation = "voyage.evaDeep";
   defs["voyage.ping"] = {
     ...walk,
     id: "voyage.ping",
@@ -116,12 +162,24 @@ test("Protocols define activations, sheet sections, labels, order, and instance 
     sections(doc, "resource").map((s) => s.id),
     ["voyage.supply"],
   );
-  // Inferred creation classifies type-section conformers as instances and other types as roots.
+  // sectionOf resolves transitive ancestor sections deterministically.
+  assert.equal(sectionOf(defs["voyage.evaDeep"], doc)?.id, "voyage.eva");
+  assert.equal(sectionOf(defs["voyage.walk"], doc)?.id, "voyage.eva");
+  assert.equal(sectionOf(defs["voyage.oxygen"], doc)?.id, "voyage.supply");
+  assert.equal(sectionOf(defs["voyage.crew"], doc), null);
+
+  // Non-attachable type section conformers (voyage.spacer) stay in roots;
+  // attachable types granting relationshipChange (voyage.tether) go to instances.
   const inferredFile = structuredClone(file);
   delete inferredFile.rules.definitions["voyage.system"].creation;
   const inferred = describe(validate(inferredFile));
-  assert.deepEqual(inferred.fields.find((f) => f.kind === "types").refs, ["voyage.crew"]);
+  assert.deepEqual(inferred.fields.find((f) => f.kind === "types").refs, ["voyage.crew", "voyage.spacer"]);
   assert.deepEqual(inferred.fields.find((f) => f.kind === "instances").refs, ["voyage.tether"]);
+
+  // presentation.section is rejected on non-protocols.
+  const badSection = structuredClone(file);
+  badSection.rules.definitions["voyage.oxygen"].presentation = { section: true };
+  assert.throws(() => validate(badSection), /must be a protocol to set presentation\.section/);
 
   doc.character.identity.displayName = "Explorer";
   selectOptions(doc.character.build.advancement.selections, "voyage.job", ["voyage.scout"]);
