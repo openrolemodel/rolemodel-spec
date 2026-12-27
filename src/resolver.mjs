@@ -34,7 +34,7 @@ export function instantiate(template, id) {
   return doc;
 }
 
-function calculations(defs, inputs, context, mechanics, blocked, capacities, subject) {
+function calculations(defs, inputs, context, mechanics, blocked, capacities, subject, activeSet, ownerActiveSet) {
   const selections = {};
   const values = {},
     traces = {},
@@ -53,6 +53,10 @@ function calculations(defs, inputs, context, mechanics, blocked, capacities, sub
   }
   function read(id) {
     if (blocked.has(id)) throw new Error("Ambiguous replacement for " + id);
+    if (id.startsWith("rolemodel.context.active."))
+      return Boolean(activeSet?.has(id.slice("rolemodel.context.active.".length)));
+    if (id.startsWith("rolemodel.context.owner.active."))
+      return Boolean(ownerActiveSet?.has(id.slice("rolemodel.context.owner.active.".length)));
     if (Object.hasOwn(context, id)) return context[id];
     if (Object.hasOwn(values, id)) return values[id];
     if (visiting.has(id)) throw new Error("Calculation cycle at " + id);
@@ -304,9 +308,10 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
   let childGrants = [],
     lastSignature;
   let attachedModifiers = [];
-  let calc = calculations(defs, inputs, variables, [], blocked, capacities, subject);
+  const ownerActive = owner ? new Set(owner.active) : undefined;
   let active = new Set(),
     mechanics = [];
+  let calc = calculations(defs, inputs, variables, [], blocked, capacities, subject, active, ownerActive);
   const seen = new Set();
   const decisions = {};
   const { queryOrder, allDefIds, activeDepQueries, queryPools, baseQueries, staticVars } =
@@ -526,7 +531,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     active = next;
     attachedModifiers = contributions.filter((m) => m.kind === "modify" && m.attached);
     mechanics = expandProperties([...contributions, ...inherited], active, defs, sources, effective);
-    calc = calculations(defs, inputs, variables, mechanics, blocked, capacities, subject);
+    calc = calculations(defs, inputs, variables, mechanics, blocked, capacities, subject, active, ownerActive);
   }
   for (const { choiceRef: id } of selections) {
     if (!active.has(id))

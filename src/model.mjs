@@ -158,7 +158,9 @@ export function assignArray(doc, field, array, preferred) {
   order.forEach((id, i) => (doc.character.baseValues[id] = array[i]));
 }
 export function addInstance(doc, definitionRef) {
-  doc.character.build.instances["instance." + crypto.randomUUID()] = { definitionRef };
+  const id = "instance." + crypto.randomUUID();
+  doc.character.build.instances[id] = { definitionRef };
+  return id;
 }
 export function chooseTrack(doc, model, id) {
   const { build, baseValues } = doc.character;
@@ -169,7 +171,7 @@ export function chooseTrack(doc, model, id) {
   for (const key of Object.keys(prior?.startingValues ?? {})) delete baseValues[key];
   for (const ref of prior?.instances ?? []) {
     const entry = Object.entries(build.instances).find(
-      ([, x]) => x.definitionRef === ref && Object.keys(x).length === 1,
+      ([, x]) => x.definitionRef === ref && Object.keys(x).every((k) => k === "definitionRef" || k === "links"),
     );
     if (entry) delete build.instances[entry[0]];
   }
@@ -177,9 +179,29 @@ export function chooseTrack(doc, model, id) {
   plan.steps = [{ level: 1, progressionRef: id, progressionLevel: 1 }];
   plan.attainedLevel = 1;
   Object.assign(baseValues, track.startingValues);
-  for (const ref of track.instances ?? []) addInstance(doc, ref);
   for (const f of model.fields)
     if (f.kind === "array") assignArray(doc, f, Object.values(f.arrays)[0], track.preferred ?? []);
+  const added = (track.instances ?? []).map((ref) => addInstance(doc, ref));
+  if (added.length) {
+    const { defs } = model;
+    const linkPass = (wantAttachment) => {
+      for (const instId of added) {
+        const actor = resolve(doc).instances[instId];
+        if (!actor) continue;
+        const capId = Object.entries(actor.capabilities).find(([cid, cap]) => {
+          if (!cap.available) return false;
+          const rc = defs[cid]?.capability?.relationshipChange;
+          if (rc?.operation !== "link") return false;
+          return Boolean(defs[rc.relationshipRef]?.relationship?.attachment) === wantAttachment;
+        })?.[0];
+        if (!capId) continue;
+        const relRef = defs[capId].capability.relationshipChange.relationshipRef;
+        (build.instances[instId].links ??= {})[relRef] = doc.document.id;
+      }
+    };
+    linkPass(false);
+    linkPass(true);
+  }
 }
 
 export function initializeState(doc) {
