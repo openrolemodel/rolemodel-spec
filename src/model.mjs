@@ -122,7 +122,16 @@ export function describe(doc) {
 }
 
 export const primary = (doc) => doc.character.build.advancement?.steps[0]?.progressionRef;
-export const newId = () => "hero." + crypto.randomUUID();
+// HTTP LAN clients can use getRandomValues even when randomUUID is unavailable.
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 0x40;
+  bytes[8] = (bytes[8] & 63) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+export const newId = () => "hero." + uuid();
 export function start(system, id = newId()) {
   const model = describe(system);
   const { fields, creation, tracks, progression } = model;
@@ -157,8 +166,9 @@ export function assignArray(doc, field, array, preferred) {
   const order = [...new Set([...preferred.filter((id) => field.refs.includes(id)), ...field.refs])];
   order.forEach((id, i) => (doc.character.baseValues[id] = array[i]));
 }
-export function addInstance(doc, definitionRef) {
-  const id = "instance." + crypto.randomUUID();
+const starterPrefix = "instance.starting.";
+export function addInstance(doc, definitionRef, { starting = false } = {}) {
+  const id = (starting ? starterPrefix : "instance.") + uuid();
   doc.character.build.instances[id] = { definitionRef };
   return id;
 }
@@ -169,9 +179,14 @@ export function chooseTrack(doc, model, id) {
     throw new Error("The starting progression is fixed after planning another level.");
   const prior = model.defs[primary(doc)]?.track;
   for (const key of Object.keys(prior?.startingValues ?? {})) delete baseValues[key];
+  // Only generated starters can be removed with links. Older builders added
+  // unlinked starters, without a marker; retain their previous cleanup rule.
+  const legacy = !Object.keys(build.instances).some((key) => key.startsWith(starterPrefix));
   for (const ref of prior?.instances ?? []) {
-    const entry = Object.entries(build.instances).find(
-      ([, x]) => x.definitionRef === ref && Object.keys(x).every((k) => k === "definitionRef" || k === "links"),
+    const entry = Object.entries(build.instances).find(([key, item]) =>
+      item.definitionRef === ref && (legacy
+        ? Object.keys(item).length === 1
+        : key.startsWith(starterPrefix) && Object.keys(item).every((k) => k === "definitionRef" || k === "links")),
     );
     if (entry) delete build.instances[entry[0]];
   }
@@ -181,7 +196,7 @@ export function chooseTrack(doc, model, id) {
   Object.assign(baseValues, track.startingValues);
   for (const f of model.fields)
     if (f.kind === "array") assignArray(doc, f, Object.values(f.arrays)[0], track.preferred ?? []);
-  const added = (track.instances ?? []).map((ref) => addInstance(doc, ref));
+  const added = (track.instances ?? []).map((ref) => addInstance(doc, ref, { starting: true }));
   if (added.length) {
     const { defs } = model;
     const linkPass = (wantAttachment) => {
@@ -189,13 +204,16 @@ export function chooseTrack(doc, model, id) {
         const actor = resolve(doc).instances[instId];
         if (!actor) continue;
         const capId = Object.entries(actor.capabilities).find(([cid, cap]) => {
-          if (!cap.available) return false;
-          const rc = defs[cid]?.capability?.relationshipChange;
+          // Never bypass an action's costs, events or other required effects.
+          const op = cap.operation;
+          if (!op || defs[cid]?.presentation?.placement !== "source" ||
+              op.owner || op.diceChanges || op.events?.length || Object.keys(op.changes).length) return false;
+          const rc = op.relationshipChange;
           if (rc?.operation !== "link") return false;
           return Boolean(defs[rc.relationshipRef]?.relationship?.attachment) === wantAttachment;
         })?.[0];
         if (!capId) continue;
-        const relRef = defs[capId].capability.relationshipChange.relationshipRef;
+        const relRef = actor.capabilities[capId].operation.relationshipChange.relationshipRef;
         (build.instances[instId].links ??= {})[relRef] = doc.document.id;
       }
     };

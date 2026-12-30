@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resolve, applyProposal } from "../src/resolver.mjs";
 import { proposeUse } from "../src/events.mjs";
 import { validate } from "../src/library.mjs";
+import { addInstance, chooseTrack, describe, newId } from "../src/model.mjs";
 import example from "../examples/valid/throwing.rolemodel.json" with { type: "json" };
 
 const key = "ada.hammer";
@@ -46,6 +47,34 @@ function setup() {
   ];
   return { doc, defs, define };
 }
+
+test("Track changes preserve personal gear and only auto-link simple starting gear", () => {
+  const { doc, defs, define } = setup();
+  define("demo.smith", "progression", { track: { instances: ["demo.hammer"] } });
+  define("demo.other", "progression", { track: {} });
+  defs["demo.attune"].presentation = { placement: "source" };
+  doc.character.build.advancement = { steps: [], selections: [], attainedLevel: 0 };
+  const model = describe(doc);
+  const personal = structuredClone(doc.character.build.instances[key]);
+  chooseTrack(doc, model, "demo.smith");
+  const instances = doc.character.build.instances;
+  const starter = Object.keys(instances).find((id) => id !== key);
+  assert.deepEqual(instances[starter].links, { "demo.wieldedBy": doc.document.id });
+  chooseTrack(doc, model, "demo.other");
+  assert.deepEqual(instances, { [key]: personal });
+});
+
+test("Character and equipment IDs work when only getRandomValues is available", (t) => {
+  const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
+  t.after(() => {
+    if (original) Object.defineProperty(crypto, "randomUUID", original);
+    else delete crypto.randomUUID;
+  });
+  Object.defineProperty(crypto, "randomUUID", { configurable: true, value: undefined });
+  const { doc } = setup();
+  assert.match(newId(), /^hero\.[\da-f-]{36}$/);
+  assert.match(addInstance(doc, "demo.hammer"), /^instance\.[\da-f-]{36}$/);
+});
 
 test("An independent link, its cost and event form one proposal and only the selected link is removed", () => {
   const { doc } = setup();
