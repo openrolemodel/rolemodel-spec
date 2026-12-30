@@ -181,6 +181,14 @@ export function semanticValidate(document) {
       requireDefinition(ref.slice("rolemodel.context.linked.".length), location, "relationship");
       return;
     }
+    if (ref.startsWith("rolemodel.context.active.")) {
+      requireDefinition(ref.slice("rolemodel.context.active.".length), location);
+      return;
+    }
+    if (ref.startsWith("rolemodel.context.owner.active.")) {
+      requireDefinition(ref.slice("rolemodel.context.owner.active.".length), location);
+      return;
+    }
     if (ref.startsWith("rolemodel.context.owner.")) {
       requireDefinition(ref.slice("rolemodel.context.owner.".length), location, "value");
       return;
