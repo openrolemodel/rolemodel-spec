@@ -1,7 +1,7 @@
 import { changeDice } from "./dice.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
-import { resolve, applyProposal } from "./resolver.mjs";
+import { activeInput, resolve, applyProposal } from "./resolver.mjs";
 
 export function proposeEvent(doc, result, eventRef, decide) {
   if (!result.events.includes(eventRef)) throw new Error("Inactive event " + eventRef);
@@ -117,9 +117,15 @@ function plan(doc, initial, base, decide) {
   while (queue.length) {
     const { ref, path } = queue.shift();
     events.push(ref);
+    let owner;
     const read = (id) => {
+      if (id.startsWith("rolemodel.context.owner.active.") && subject !== work.document.id)
+        owner ??= resolve(work, { context });
+      const activity = activeInput(id, result.active, owner?.active);
+      if (activity !== undefined) return activity;
       if (base.inputs && Object.hasOwn(base.inputs, id)) return base.inputs[id];
       if (base.rollContext && Object.hasOwn(base.rollContext, id)) return base.rollContext[id];
+      if (id.startsWith("rolemodel.context.roll.extra.")) return 0;
       if (Object.hasOwn(result.context, id)) return result.context[id];
       if (!Object.hasOwn(result.values, id)) throw new Error("Unresolved event input " + id);
       return result.values[id];

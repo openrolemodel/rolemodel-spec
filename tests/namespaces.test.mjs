@@ -272,3 +272,11 @@ test("Alias-only modules cannot create cycles, replace definitions or alias name
     ['alias demo.Stats: game.stat', /must target a definition/],
   ]) assert.throws(()=>compileModule(doc,source),issue);
 });
+
+test("Activity references expand aliases on both the current subject and the owner", () => {
+  for (const prefix of ["active", "owner.active"]) {
+    const defs = compileDefinitions(moduleSource.replace("$owner.STR > 0", "$" + prefix + ".Mage"));
+    assert.equal(defs["addon.school.Bonus"].mechanics[0].condition.valueRef,
+      "rolemodel.context." + prefix + ".dusk.mage");
+  }
+});

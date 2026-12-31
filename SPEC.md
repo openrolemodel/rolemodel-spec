@@ -126,7 +126,8 @@ Implicit runtime context uses a `$` prefix in formulas and context-keyed
 maps, compiling 1:1 to `rolemodel.context.*`: `$roll.<field>`,
 `$property.<name>`, `$use.outputs.<name>`, `$item.<field>`,
 `$operation.<field>`, `$input.<id>`, `$characterLevel`, `$attached`, and
-alias-aware reference roots `$owner.<id>`, `$linked.<id>`,
+alias-aware reference roots `$active.<id>`, `$owner.active.<id>`,
+`$owner.<id>`, `$linked.<id>`,
 `$progressionLevel.<id>`, `$before.<id>` and `$after.<id>`. In operation
 changes and outputs, declared input names and selection `.results` stay bare,
 and `$total` refers to `rolemodel.context.operation.total`. In contribution
@@ -679,6 +680,10 @@ context. Operand and result types MUST agree with the operator.
 
 Resolvers expose these read-only context values without embedded definitions:
 
+- `rolemodel.context.active.<id>`, true when the definition is active on the current subject.
+- `rolemodel.context.owner.active.<id>`, true when the subject is an owned instance
+  and the definition is active on its root. Both checks are boolean in calculations,
+  contributions, operations and event responses.
 - `rolemodel.context.linked.<relationship-id>`, true when the named link points to the root.
 - `rolemodel.context.attached`, true for a direct attachment to the root.
 - `rolemodel.context.owner.<value-id>`, the root's projected value visible
@@ -1424,6 +1429,12 @@ reads a value selecting a declared capability type. A system may publish
 other properties such as target count and use them in its own expressions.
 
 ### Events, effects and proposals
+
+Event responses can read `$roll.extra.<contribution-id>` for the sum of
+extra dice rolled at `afterOutcome` by contributions with that ID. The
+value is zero when none were rolled. An outcome that zeroes the attack
+total leaves these dice available for separate effects such as recoil.
+Use a namespaced contribution ID when unrelated effects must stay separate.
 
 An `event` is a system-defined occurrence. An active definition MAY supply
 an ordered `on` array. Each entry identifies an `eventRef`, an optional

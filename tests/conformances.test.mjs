@@ -827,3 +827,21 @@ type dusk.mage:
     badDyn.capabilities["dusk.multi.Counterstrike"].reasons.some((r) => /Invalid activation protocol/.test(r)),
   );
 });
+
+test("Roll contributions read activity on the item and its owner", () => {
+  const { doc, defs, actor, define } = setup();
+  define("demo.die", "value", { valueType: "dice", default: { kind: "dice", count: 1, faces: 6 } });
+  defs["demo.throw"].propertyRefs.die = "demo.die";
+  defs["demo.throw"].capability.roll = { property: "die" };
+  defs["demo.hammer"].contributions = [
+    ["self", "active.demo.hammer"],
+    ["training", "owner.active.demo.improvise"],
+    ["inactive", "owner.active.demo.hammer"],
+  ].map(([id, path]) => ({
+    id, stage: "beforeRoll", participation: "optional", actionRef: "demo.throw",
+    condition: { kind: "reference", valueRef: "rolemodel.context." + path },
+    bonus: { kind: "literal", value: 1 },
+  }));
+  const stage = startOperation(doc, actor(), "demo.throw");
+  assert.deepEqual(stage.choices.map((c) => c.id).sort(), ["self", "training"]);
+});

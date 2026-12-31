@@ -42,10 +42,15 @@ creation:
 scout:
   summary: AU summary
   rulesText: AU scout text.
+  contributions:
+    push: { description: Roll again, stage: afterRoll }
 `,
     );
     const doc = structuredClone(rules);
+    const push = { id: "push", stage: "beforeRoll" };
+    doc.rules.definitions["voyage.scout"].contributions = [push];
     applyLocaleOverlay(doc, dir, { locale: "en-AU" });
+    assert.deepEqual(push, { id: "push", description: "Roll again", stage: "beforeRoll" });
     assert.equal(doc.document.language, "en-AU");
     assert.equal(doc.rules.definitions["voyage.scout"].rulesText, "AU scout text.");
     assert.equal(doc.rules.definitions["voyage.scout"].presentation.summary, "AU summary");

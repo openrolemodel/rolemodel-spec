@@ -1,7 +1,7 @@
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { proposeOperation } from "./events.mjs";
-import { applyProposal, resolve } from "./resolver.mjs";
+import { activeInput, applyProposal, resolve } from "./resolver.mjs";
 
 const ctx = "rolemodel.context.";
 const operation = ctx + "operation.";
@@ -83,16 +83,18 @@ function inputValue(f, value, actor, defs) {
   throw new Error("Choose " + f.name);
 }
 
-function makeReader(actor) {
+export function makeReader(actor, owner) {
   return (id) => {
+    const activity = activeInput(id, actor.active, owner?.active);
+    if (activity !== undefined) return activity;
     if (Object.hasOwn(actor.values, id)) return actor.values[id];
     if (Object.hasOwn(actor.context, id)) return actor.context[id];
     throw new Error("Missing value " + id);
   };
 }
 
-export function prepareFields(inputs, actor, defs) {
-  const read = makeReader(actor);
+export function prepareFields(inputs, actor, defs, owner) {
+  const read = makeReader(actor, owner);
   return (inputs ?? []).map((f) => {
     if (f.facesRef) {
       const faces = amount(read(f.facesRef));
@@ -210,8 +212,8 @@ export function resourceForm(doc, actor, id) {
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
   const ownerPrefix = ctx + "owner.";
-  const read = makeReader(actor);
-  const inputs = prepareFields(spec.inputs, actor, defs);
+  const read = makeReader(actor, owner);
+  const inputs = prepareFields(spec.inputs, actor, defs, owner);
   const protocols = Object.keys(actor.conformances[id] ?? {});
   const stageIds = new Set((spec.stages ?? []).map((s) => s.id));
   const contributions = actor.active
@@ -234,10 +236,10 @@ export function resourceForm(doc, actor, id) {
         (c.useRef !== c.source || !!actor.capabilities[c.source]?.available),
     )
     .map((c) => {
-      const input = c.input && prepareFields([c.input], actor, defs)[0];
+      const input = c.input && prepareFields([c.input], actor, defs, owner)[0];
       const use = c.useRef && actor.capabilities[c.useRef];
       const useInputs = use?.available
-        ? prepareFields(use.resourceAction?.inputs ?? [], actor, defs)
+        ? prepareFields(use.resourceAction?.inputs ?? [], actor, defs, owner)
         : [];
       const costs = Object.fromEntries(
         Object.entries(c.costs ?? {}).map(([k, expr]) => {
