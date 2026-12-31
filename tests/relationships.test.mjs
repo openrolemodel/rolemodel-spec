@@ -149,3 +149,26 @@ test("Unknown relationship definitions, dangling targets and cross-instance prop
   defs["demo.attune"].capability.relationshipChange.relationshipRef = "demo.limit";
   assert.throws(() => validate(doc), /requires relationship/);
 });
+
+test("Changing track preserves replacement and legacy equipment regardless of its identifier", () => {
+  const { doc, defs, define } = setup();
+  define("demo.smith", "progression", { track: { instances: ["demo.hammer"] } });
+  define("demo.other", "progression", { track: {} });
+  delete defs["demo.equip"].presentation;
+  doc.character.build.advancement = { steps: [], selections: [], attainedLevel: 0 };
+  const model = describe(doc);
+  const items = doc.character.build.instances;
+  delete items[key];
+  chooseTrack(doc, model, "demo.smith");
+  const [starter] = Object.keys(items);
+  assert.equal(items[starter].links["demo.wieldedBy"], doc.document.id);
+  assert.equal(items[starter].extensions["org.openrolemodel.starting-track"], "demo.smith");
+  delete items[starter];
+  const personal = addInstance(doc, "demo.hammer");
+  const swapped = structuredClone(doc);
+  chooseTrack(swapped, model, "demo.other");
+  assert(swapped.character.build.instances[personal]);
+  items["instance.starting.personal"] = { definitionRef: "demo.hammer", links: { "demo.wieldedBy": doc.document.id } };
+  chooseTrack(doc, model, "demo.other");
+  assert.deepEqual(Object.keys(items), [personal, "instance.starting.personal"]);
+});

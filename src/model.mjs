@@ -166,29 +166,46 @@ export function assignArray(doc, field, array, preferred) {
   const order = [...new Set([...preferred.filter((id) => field.refs.includes(id)), ...field.refs])];
   order.forEach((id, i) => (doc.character.baseValues[id] = array[i]));
 }
-const starterPrefix = "instance.starting.";
+const starterKey = "org.openrolemodel.starting-track";
+
 export function addInstance(doc, definitionRef, { starting = false } = {}) {
-  const id = (starting ? starterPrefix : "instance.") + uuid();
-  doc.character.build.instances[id] = { definitionRef };
+  const id = "instance." + uuid();
+  const item = { definitionRef };
+  const track = starting && primary(doc);
+  if (track) item.extensions = { [starterKey]: track };
+  doc.character.build.instances[id] = item;
   return id;
 }
+
+function startingLink(actor, defs, attachment) {
+  const links = new Set();
+  for (const cap of Object.values(actor.capabilities)) {
+    const op = cap.operation;
+    const change = op?.relationshipChange;
+    if (!cap.available || change?.operation !== "link" || cap.resourceAction ||
+        op.owner || op.roll || op.diceChanges || op.events?.length || Object.keys(op.changes).length) continue;
+    const ref = change.relationshipRef;
+    if (Boolean(defs[ref]?.relationship?.attachment) === attachment) links.add(ref);
+  }
+  // Never pick between distinct relationships on the player's behalf.
+  if (links.size === 1) return links.values().next().value;
+}
+
 export function chooseTrack(doc, model, id) {
   const { build, baseValues } = doc.character;
   const plan = build.advancement;
   if (plan.steps.length > 1)
     throw new Error("The starting progression is fixed after planning another level.");
-  const prior = model.defs[primary(doc)]?.track;
+  const priorId = primary(doc);
+  const prior = model.defs[priorId]?.track;
   for (const key of Object.keys(prior?.startingValues ?? {})) delete baseValues[key];
-  // Only generated starters can be removed with links. Older builders added
-  // unlinked starters, without a marker; retain their previous cleanup rule.
-  const legacy = !Object.keys(build.instances).some((key) => key.startsWith(starterPrefix));
-  for (const ref of prior?.instances ?? []) {
-    const entry = Object.entries(build.instances).find(([key, item]) =>
-      item.definitionRef === ref && (legacy
-        ? Object.keys(item).length === 1
-        : key.startsWith(starterPrefix) && Object.keys(item).every((k) => k === "definitionRef" || k === "links")),
-    );
-    if (entry) delete build.instances[entry[0]];
+  // Unmarked items (including legacy saves) have no reliable provenance.
+  for (const [key, item] of Object.entries(build.instances)) {
+    if (prior?.instances?.includes(item.definitionRef) &&
+        item.extensions?.[starterKey] === priorId &&
+        Object.keys(item.extensions).length === 1 &&
+        Object.keys(item).every((k) => ["definitionRef", "links", "extensions"].includes(k)))
+      delete build.instances[key];
   }
   const track = model.defs[id].track ?? {};
   plan.steps = [{ level: 1, progressionRef: id, progressionLevel: 1 }];
@@ -197,28 +214,18 @@ export function chooseTrack(doc, model, id) {
   for (const f of model.fields)
     if (f.kind === "array") assignArray(doc, f, Object.values(f.arrays)[0], track.preferred ?? []);
   const added = (track.instances ?? []).map((ref) => addInstance(doc, ref, { starting: true }));
-  if (added.length) {
-    const { defs } = model;
-    const linkPass = (wantAttachment) => {
-      for (const instId of added) {
-        const actor = resolve(doc).instances[instId];
-        if (!actor) continue;
-        const capId = Object.entries(actor.capabilities).find(([cid, cap]) => {
-          // Never bypass an action's availability, costs, events or other required effects.
-          const op = cap.operation;
-          if (!cap.available || !op || defs[cid]?.presentation?.placement !== "source" ||
-              op.owner || op.diceChanges || op.events?.length || Object.keys(op.changes).length) return false;
-          const rc = op.relationshipChange;
-          if (rc?.operation !== "link") return false;
-          return Boolean(defs[rc.relationshipRef]?.relationship?.attachment) === wantAttachment;
-        })?.[0];
-        if (!capId) continue;
-        const relRef = actor.capabilities[capId].operation.relationshipChange.relationshipRef;
-        (build.instances[instId].links ??= {})[relRef] = doc.document.id;
+  // Carry first, then equip. Re-resolve after each link to respect capacity.
+  let actors;
+  for (const attachment of [false, true]) {
+    for (const instId of added) {
+      actors ??= resolve(doc).instances;
+      const actor = actors[instId];
+      const ref = actor && startingLink(actor, model.defs, attachment);
+      if (ref) {
+        (build.instances[instId].links ??= {})[ref] = doc.document.id;
+        actors = undefined;
       }
-    };
-    linkPass(false);
-    linkPass(true);
+    }
   }
 }
 

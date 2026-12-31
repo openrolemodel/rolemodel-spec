@@ -3,9 +3,9 @@ import { hasRollContract, protocolsOf, resolveBindingRef, resolveRollConfig } fr
 import { availability } from "./capabilities.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { roll, planDice, rollable, requestDice, selectedDice, filterAndBind, updatePart } from "./rolls.mjs";
-import { resolve } from "./resolver.mjs";
+import { activeInput, resolve } from "./resolver.mjs";
 import { proposeOperation } from "./events.mjs";
-import { prepareFields, bindInputs, settleAction } from "./resource-actions.mjs";
+import { makeReader, prepareFields, bindInputs, settleAction } from "./resource-actions.mjs";
 
 const prefix = "rolemodel.context.roll.";
 const ownerPrefix = "rolemodel.context.owner.";
@@ -187,6 +187,8 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       if (key.startsWith(prefix) && inputs[key] !== undefined) return inputs[key];
       if (key === "rolemodel.context.characterLevel" || key.startsWith("rolemodel.context.progressionLevel."))
         return root.context[key];
+      const activity = activeInput(key, actor.active, owner?.active);
+      if (activity !== undefined) return activity;
       if (key.startsWith(ownerPrefix)) return root.values[key.slice(ownerPrefix.length)];
       if (key.startsWith("rolemodel.context.property."))
         return resolveBindingRef(
@@ -227,11 +229,6 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       };
     return merged;
   }
-  const useReader = (subj) => (key) => {
-    if (Object.hasOwn(subj.values, key)) return subj.values[key];
-    if (Object.hasOwn(subj.context, key)) return subj.context[key];
-    throw new Error("Missing value " + key);
-  };
   function applyUseRef(e, targetBase, seenUseRefs, { simulate = false } = {}) {
     if (!e.useRef) return undefined;
     if (seenUseRefs.has(e.useRef)) throw new Error("Already used " + e.name);
@@ -282,7 +279,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     }
     const bound = bindInputs(e.useInputs, e.useValues, useSubject, defs);
     const useChanges = { ...target.changes };
-    const useOutputs = settleAction(action, bound, useSubject, defs, useChanges, useReader(useSubject));
+    const useOutputs = settleAction(action, bound, useSubject, defs, useChanges, makeReader(useSubject, useSubject === actor ? owner : undefined));
     for (const [k, val] of Object.entries(useChanges)) {
       if (Array.isArray(val) && target.diceChanges?.[k])
         throw new Error(
@@ -309,7 +306,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
         const useCap = c.useRef ? useSubject.capabilities[c.useRef] : undefined;
         const useInputs =
           useCap?.available && useCap?.resourceAction?.inputs?.length
-            ? prepareFields(useCap.resourceAction.inputs, useSubject, defs)
+            ? prepareFields(useCap.resourceAction.inputs, useSubject, defs, useSubject === actor ? owner : undefined)
             : [];
         const costs = Object.fromEntries(
           Object.entries(c.costs ?? {}).map(([k, expr]) => {
@@ -464,6 +461,12 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       }
       base.roll = { value, adjustment };
       const rollContext = context(parts, outcome, bonus);
+      // Post-outcome dice can drive event responses even on a zeroed miss.
+      for (const entry of entries) {
+        if (entry.extraTotal === undefined) continue;
+        const key = prefix + "extra." + entry.id;
+        rollContext[key] = (rollContext[key] ?? 0) + entry.extraTotal;
+      }
       base.rollContext = rollContext;
       const checkEmits = entries.flatMap((e) => e.test?.emits ?? []);
       const outcomeEmits = outcome
@@ -615,10 +618,13 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
           if (op.reselect) filterAndBind(next, rule.bindings ?? [], rollRead);
         }
       }
-      for (const c of entries.slice(prior.length)) {
+      for (let i = prior.length; i < entries.length; i++) {
+        const c = entries[i];
         if (!c.extra.length) continue;
         random.progress?.(next);
-        next.push(...roll(c.extra, random, 0, { offset: offset() }));
+        const extra = roll(c.extra, random, 0, { offset: offset() });
+        if (stageName === "afterOutcome") entries[i] = { ...c, extraTotal: sum(extra) };
+        next.push(...extra);
       }
       if (stageName === "afterRoll") {
         const { outcome: match } = resolveOutcome(

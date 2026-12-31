@@ -38,6 +38,8 @@ export function expandContext(name, resolveTarget) {
   if (contextScalarRoots.has(root) && dot === -1) return contextPrefix + root;
   if (root === "property" && rest)
     return contextPrefix + "property." + (rest.includes(".") ? expandPropertyKey(rest, resolveTarget) : rest);
+  if (root === "owner" && rest.startsWith("active."))
+    return contextPrefix + "owner.active." + resolveTarget(rest.slice("active.".length));
   if (contextRefRoots.has(root) && rest) return contextPrefix + root + "." + resolveTarget(rest);
   if (contextFieldRoots.has(root) && rest) return contextPrefix + root + "." + rest;
   throw Object.assign(new Error("Unknown context reference " + name), {
@@ -60,6 +62,8 @@ export function compactContext(id, shortenTarget) {
   if (contextScalarRoots.has(root) && dot === -1) return "$" + root;
   if (root === "property" && rest)
     return "$property." + (rest.includes(".") ? shortenPropertyKey(rest, shortenTarget) : rest);
+  if (root === "owner" && rest.startsWith("active."))
+    return "$" + "owner.active." + shortenTarget(rest.slice("active.".length));
   if (contextRefRoots.has(root) && rest) return "$" + root + "." + shortenTarget(rest);
   if (contextFieldRoots.has(root) && rest) return "$" + root + "." + rest;
   return undefined;

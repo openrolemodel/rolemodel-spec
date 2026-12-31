@@ -92,6 +92,12 @@ function applyDefinitionEntries(definitions, namespace, entries) {
       if (typeof value.rulesText === "string" && value.rulesText.trim()) {
         def.rulesText = value.rulesText;
       }
+      for (const entry of def.contributions ?? []) {
+        const patch = value.contributions?.[entry.id];
+        for (const key of ["name", "description"]) {
+          if (typeof patch?.[key] === "string" && patch[key].trim()) entry[key] = patch[key];
+        }
+      }
       if (value.inputs && typeof value.inputs === "object" && Array.isArray(def.track?.inputs)) {
         for (const [inputId, inputPatch] of Object.entries(value.inputs)) {
           const input = def.track.inputs.find((i) => i.id === inputId);

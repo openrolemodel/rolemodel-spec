@@ -2267,3 +2267,20 @@ test("Semantic validation enforces inherited roll conflicts and declared protoco
     }).includes("protocol.property"),
   );
 });
+
+test("After-outcome dice can drive event responses even when a miss zeroes the attack", () => {
+  const { owner, row, rule, start } = operationFixture();
+  rule.roll.outcomes[0].zero = true;
+  owner.contributions = [{
+    ...row, id: "demo.recoil", stage: "afterOutcome",
+    extraDice: literal({ kind: "dice", count: 1, faces: 12 }),
+  }];
+  owner.on[0].condition.args = [reference("rolemodel.context.roll.extra.demo.recoil"), literal(6)];
+  const stage = start().advance({}, () => 0.99).advance();
+  const unselected = stage.advance();
+  assert.equal(unselected.preview().propose().changes["dusk.flare.uses.current"], 0);
+  const rolled = stage.advance({ [stage.choices[0].key]: true }, () => 0.49);
+  assert.equal(rolled.total, 0);
+  assert.equal(rolled.preview().propose().changes["dusk.flare.uses.current"], 1);
+  assert.equal(unselected.preview().base.rollContext["rolemodel.context.roll.extra.demo.recoil"], undefined);
+});

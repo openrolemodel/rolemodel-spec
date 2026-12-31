@@ -31,7 +31,8 @@ export function availability(
           : properties?.[key];
         return read(ref ?? id);
       }
-      return read(!owner && id.startsWith(prefix) ? id.slice(prefix.length) : id);
+      const local = !owner && id.startsWith(prefix) && !id.startsWith(prefix + "active.");
+      return read(local ? id.slice(prefix.length) : id);
     };
   }
 

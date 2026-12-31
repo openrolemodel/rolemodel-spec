@@ -34,6 +34,15 @@ export function instantiate(template, id) {
   return doc;
 }
 
+// Calculations use live sets. Later operation and event stages read projections.
+export function activeInput(id, active, ownerActive) {
+  const has = (ids, ref) => ids instanceof Set ? ids.has(ref) : ids?.includes(ref) ?? false;
+  if (id.startsWith("rolemodel.context.active."))
+    return has(active, id.slice("rolemodel.context.active.".length));
+  if (id.startsWith("rolemodel.context.owner.active."))
+    return has(ownerActive, id.slice("rolemodel.context.owner.active.".length));
+}
+
 function calculations(defs, inputs, context, mechanics, blocked, capacities, subject, activeSet, ownerActiveSet) {
   const selections = {};
   const values = {},
@@ -53,10 +62,8 @@ function calculations(defs, inputs, context, mechanics, blocked, capacities, sub
   }
   function read(id) {
     if (blocked.has(id)) throw new Error("Ambiguous replacement for " + id);
-    if (id.startsWith("rolemodel.context.active."))
-      return Boolean(activeSet?.has(id.slice("rolemodel.context.active.".length)));
-    if (id.startsWith("rolemodel.context.owner.active."))
-      return Boolean(ownerActiveSet?.has(id.slice("rolemodel.context.owner.active.".length)));
+    const activity = activeInput(id, activeSet, ownerActiveSet);
+    if (activity !== undefined) return activity;
     if (Object.hasOwn(context, id)) return context[id];
     if (Object.hasOwn(values, id)) return values[id];
     if (visiting.has(id)) throw new Error("Calculation cycle at " + id);

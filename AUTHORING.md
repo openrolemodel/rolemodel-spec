@@ -159,11 +159,21 @@ Implicit Rolemodel runtime context uses a `$` prefix everywhere and compiles
 1:1 to `rolemodel.context.*`: `$roll.<field>`, `$property.<name>`,
 `$use.outputs.<name>`, `$item.<field>`, `$operation.<field>`, `$total` (the
 sum of a `components` input in operation changes/outputs), `$characterLevel`,
-`$attached`, and alias-aware roots `$owner.<id>`, `$linked.<id>`,
+`$attached`, and alias-aware roots `$active.<id>`, `$owner.active.<id>`,
+`$owner.<id>`, `$linked.<id>`,
 `$progressionLevel.<id>`, `$before.<id>` and `$after.<id>`. Because IDs and
 aliases start with a letter, `$` references never collide with definitions.
 `$owner.`, `$linked.`, `$progressionLevel.`, `$before.` and `$after.` also
 work in identifier-keyed maps such as `costs:` and `gains:`.
+
+Use `=$active.Training` to check the current subject and `=$owner.active.Training`
+to check the owner of an item. Both accept aliases. The owner check is false on the root.
+
+The reference builder marks generated equipment with the progression ID in
+`extensions["org.openrolemodel.starting-track"]`. Changing the first track preserves
+unmarked items, including older saves. The builder applies a unique available
+cost-free link and then a unique attachment, skipping rolls, events and other
+effects. Display placement does not control eligibility.
 
 Protocol properties are identified by `(declaringProtocol, name)`. When two
 unrelated protocols declare the same property name (even with identical
@@ -823,3 +833,9 @@ rulesets are baked into `app.js`). Players can install rules from:
 - A direct HTTPS `.rolemodel.json` / `.rolemodel.yaml` URL.
 - A minimal raw GitHub homebrew package (`github.com/owner/repo[/subpath]@<tag-or-sha>` with explicit `files:` — no CI or release site required).
 - A local `.rolemodel.json` / `.rolemodel.yaml` file (or local path when running the standalone [Guidepost](https://guidepost.app/) app's local server).
+
+### Localised contribution text
+
+Under a definition's locale entry, use `contributions` keyed by contribution ID.
+Each entry can override `name` and `description`. Costs, conditions and roll
+stages stay in the rules module.
