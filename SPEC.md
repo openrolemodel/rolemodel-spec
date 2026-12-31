@@ -954,13 +954,128 @@ for milestone grants and `grant`. Multiple grants of the same ID still
 activate one definition per subject.
 A sheet can display grants in a plan preview without applying proposals.
 
+### Activation costs and activities
+
+An activation protocol can set a default price and a policy for paying it over
+several uses. The following example uses compact authoring syntax.
+
+```yaml
+protocol demo.Action:
+  name: Action
+  appliesTo: capability
+  onUse:
+    activationCost: { resourceRef: demo.Actions, amount: 1 }
+    continuation:
+      minimumCost: 2
+      payment: maximum
+      sequential: true
+      allowFreeActivations: true
+      pricing: fixed
+      interruption: cancel
+      effectRef: demo.Concentration
+      interruptedBy: [demo.Incapacitated]
+
+capability demo.Channel:
+  name: Channel
+  activation: demo.Action
+  activationCost: 5
+  costs: { demo.Mana.Current: 2 }
+```
+
+Look up each of `activationCost` and `continuation` independently on the
+selected activation, then its ancestors in breadth-first declaration order.
+Use the first declaration of each. A capability's `activationCost` expression
+overrides the amount on that branch. The price is a nonnegative integer paid
+from the character's numeric resource, including for actions on owned items.
+Ordinary `costs` remain additive. An activation without a price keeps its
+existing behaviour. Without a continuation policy the full price is due at once.
+
+With three actions left, Channel spends three, records 3 of 5 and starts
+Concentration. The next use spends the remaining two actions and two mana,
+resolves the capability and clears progress. Resource resets alone never
+advance an activity. Each use rechecks the selected branch, requirements and
+available resources.
+
+- `minimumCost` defaults to 2. An optional boolean `condition` gates splitting
+  a payment. `payment` defaults to `maximum`, which spends as much as possible
+  up to the outstanding balance. With `playerChoice`, callers may pass
+  `amount` to `proposeUse` from 1 through the quoted `payment.maximum`.
+- `sequential` defaults to false. When true, an active installment blocks other
+  priced activations, including reactions. Set `allowFreeActivations` to false
+  to block free activations too. Events and explicit abandonment remain available.
+- `pricing` defaults to `fixed`, preserving the initial total. `dynamic`
+  recalculates the total each use and credits all payments. If the new price
+  is already covered, the next use completes with zero further activation cost.
+- Ordinary costs must be affordable when starting. `costTiming` defaults to
+  `completion`. With `upfront`, pay the capability and protocol costs once
+  on the first installment. Prepayment supports numeric character pools.
+  Gains, rolls, input-dependent operations, emitted events, relationship
+  changes and sub-actions resolve only on completion.
+- `effectRef` holds one indefinite effect during progress. Losing that effect
+  or receiving an event in `interruptedBy` interrupts the activity.
+  `interruption` defaults to `cancel`, discarding progress and retaining
+  expenditure. `pause` releases the lock and preserves credit. `refund` ends
+  the activity and restores payments up to each pool's maximum. Explicit
+  `proposeAbandon(doc, root, activity)` ends even a paused activity and only
+  returns payments under `refund`.
+- A capability's `sustainRef` starts an indefinite effect upon completion.
+  It can retain the same effect as `effectRef` without retaining the activity
+  or its sequential lock. An occupied effect must be released before reuse.
+
+Store unfinished work in `character.state.activities`, keyed by `subject`,
+`capabilityRef` and `activation`. Each entry records `resourceRef`, `required`,
+`paid`, optional `paused` and any `upfront` payments by current value ID.
+A branch's resolved `payment.partial` indicates that the next use only
+advances progress. Use `proposeUse` for that step, even for a spell whose
+final step requires a roll or resource form.
+
+### Sub-actions
+
+A capability can declare an ordered `subActions` list. For example, this
+parent includes two separate attacks in its own activation price.
+
+```yaml
+subActions:
+  - actionRef: demo.Attack
+    count: 2
+    activationCost: included
+    counterRef: demo.Attacks
+    accounting: individual
+```
+
+Specify exactly one of `actionRef` or `filter`. Recompute eligible subject,
+capability and activation combinations after each step. The parent and its
+children form a single proposal. Missing required choices or unaffordable
+expenses prevent the whole proposal. Children cannot themselves have
+sub-actions or start an installment. Limit the proposal to 100 children.
+
+- `count` defaults to one. With `chooseCount` it instead sets the upper bound
+  for a player choice from one through that bound (default 100). `optional`
+  allows skipping the group before its first use. `ifGranted` skips a named
+  action only if no subject has the grant.
+- `activationCost` defaults to `normal`. `included` waives only the activation
+  price of the child. Equipment, ammunition, charges, ordinary costs and
+  availability conditions still apply. `outcome` can select a declared roll
+  outcome while retaining the roll, for example a guaranteed hit.
+- `accounting` defaults to `individual`. For a resource identified by
+  `counterRef`, `collective` applies its gain on the last use only and
+  `exempt` suppresses the gain on every use. `ignorePenalty` defaults to
+  true for `exempt` and false otherwise. It offsets a one-for-one negative
+  roll adjustment by the current counter. Set it explicitly to control
+  counting and the penalty independently.
+
+The decision callback receives `count`, `subAction` (choose an option index,
+or −1 to skip an optional group) and `invoke` for a roll or resource operation.
+Use the supplied working document, actor, ID and activation for that operation.
+Return its completed proposal. Plain child uses are handled by the engine.
+Apply the parent proposal once with `applyProposal`, including its `steps`.
 
 ### Capabilities
 
 A capability has an `activation` protocol reference and optional boolean
 `availability` expression. `costs` and `gains` map active resource current value IDs to
-nonnegative numeric expressions. An action with insufficient funds cannot
-be proposed. Resolve costs before gains and cap gains at any declared resource
+nonnegative numeric expressions. A use requires sufficient funds for its
+current payment and any applicable ordinary costs. Resolve costs before gains and cap gains at any declared resource
 maximum. A value used for a cost, limit or maximum can itself depend on a
 modified calculation. Consumers MUST NOT execute arbitrary author code.
 

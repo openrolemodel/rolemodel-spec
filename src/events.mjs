@@ -1,3 +1,5 @@
+import { activityTransition, interruptActivities, invocation, sameActivity } from "./activities.mjs";
+import { composeActions } from "./sub-actions.mjs";
 import { changeDice } from "./dice.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
@@ -15,6 +17,10 @@ export function proposeUse(doc, result, id, decide, options) {
     options = decide;
     decide = options.decide;
   }
+  if (options?.amount !== undefined) {
+    result = resolve(doc, { subject: result.subject, context: result.context,
+      [invocation]: { subject: result.subject, id, amount: options.amount } });
+  }
   const cap = result.capabilities[id];
   if (!cap) throw new Error("Unavailable capability " + id);
   let base = cap.operation;
@@ -25,14 +31,34 @@ export function proposeUse(doc, result, id, decide, options) {
     base = cap.activations[options.activation].operation;
   }
   if (!base) throw new Error("Unavailable capability " + id);
-  if (cap.resourceAction) throw new Error("Resource operation requires inputs");
+  if (cap.resourceAction && !base.payment?.partial) throw new Error("Resource operation requires inputs");
   return proposeOperation(doc, result, base, decide);
 }
 
 export function proposeOperation(doc, result, base, decide) {
-  if (!base.owner) return plan(doc, result, base, decide);
+  const proposal = planUse(doc, result, base, decide);
+  return base.subActions ? composeActions(doc, result, proposal, base.subActions, decide) : proposal;
+}
+
+export function proposeAbandon(doc, result, activity) {
+  if (result.subject !== doc.document.id || !doc.character.state.activities?.some((a) => sameActivity(a, activity)))
+    throw new Error("Unknown activity");
+  const { definitions } = flattenDefinitions(doc.rules.definitions);
+  const effects = { ...result.effects };
+  const changes = {};
+  const activities = interruptActivities(definitions, doc.character.state, result.resources,
+    changes, effects, undefined, activity);
+  return plan(doc, result, { changes, transition: { effects, activities } });
+}
+
+function planUse(doc, result, base, decide) {
+  const { definitions } = flattenDefinitions(doc.rules.definitions);
+  const transition = activityTransition(definitions, doc.character.state, base.payment, base.sustainRef);
+  const moving = Object.keys(transition).length > 0;
+  if (result.subject === doc.document.id || (!base.owner && !moving))
+    return plan(doc, result, moving ? { ...base, transition } : base, decide);
   const root = resolve(doc, { context: result.context });
-  const ownerProposal = plan(doc, root, base.owner, decide);
+  const ownerProposal = plan(doc, root, moving ? { changes: {}, ...base.owner, transition } : base.owner, decide);
   const work = applyProposal(doc, root, ownerProposal);
   const child = resolve(work, { subject: result.subject, context: result.context });
   return { ...plan(work, child, base, decide), ownerProposal };
@@ -70,15 +96,17 @@ function plan(doc, initial, base, decide) {
     changes = {},
     capacities = {};
   let work = doc,
+    activityChange,
     result = initial;
   function enqueue(ref, path) {
     if (path.includes(ref)) throw new Error("Circular event chain: " + [...path, ref].join(" → "));
     if (events.length + queue.length >= 128) throw new Error("Event chain limit exceeded");
     queue.push({ ref, path: [...path, ref] });
   }
-  function transition(writes, effects, path, relationshipChange) {
+  function transition(writes, effects, path, relationshipChange, activities) {
     const previous = result;
-    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange });
+    if (activities) activityChange = activities;
+    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange, activities });
     result = resolve(work, { subject, context });
     Object.assign(changes, writes);
     for (const [key, r] of Object.entries(result.resources)) {
@@ -112,8 +140,8 @@ function plan(doc, initial, base, decide) {
     const pool = result.resources[key];
     direct[key] = deltas.reduce((dice, delta) => changeDice(pool, dice, delta, decide), pool.dice);
   }
-  if (Object.keys(direct).length || base.relationshipChange)
-    transition(direct, undefined, [], base.relationshipChange);
+  if (Object.keys(direct).length || base.relationshipChange || base.transition)
+    transition(direct, base.transition?.effects, [], base.relationshipChange, base.transition?.activities);
   while (queue.length) {
     const { ref, path } = queue.shift();
     events.push(ref);
@@ -187,7 +215,10 @@ function plan(doc, initial, base, decide) {
         log.push({ eventRef, owner, effectRef: startRef ?? endRef, remaining: effects[startRef ?? endRef] });
       }
     }
-    transition(writes, effects, path);
+    const activities = subject === doc.document.id
+      ? interruptActivities(defs, work.character.state, result.resources, writes, effects, ref)
+      : undefined;
+    transition(writes, effects, path, undefined, activities);
   }
   return {
     changes,
@@ -195,7 +226,8 @@ function plan(doc, initial, base, decide) {
     log,
     ...(base.roll && { roll: base.roll }),
     ...(base.relationshipChange && { relationshipChange: base.relationshipChange }),
-    ...(events.length && { effects: result.effects }),
+    ...((events.length || base.transition?.effects) && { effects: result.effects }),
+    ...(activityChange && { activities: activityChange }),
     capacities,
   };
 }

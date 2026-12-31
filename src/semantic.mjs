@@ -20,6 +20,7 @@ import {
   toposortQueries,
 } from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
+import { activationTerms } from "./activities.mjs";
 import { typed } from "./expressions.mjs";
 
 function expressionReferences(expression, refs = new Set()) {
@@ -501,6 +502,22 @@ export function semanticValidate(document) {
     }
     checkFilter(d.choice?.optionFilter);
     checkFilter(d.query);
+    for (const sub of d.capability?.subActions ?? []) {
+      checkFilter(sub.filter);
+      if (sub.actionRef) {
+        const target = requireDefinition(sub.actionRef, id, "capability");
+        if (target?.capability?.subActions)
+          error("capability.nesting", id + " cannot invoke a composite capability");
+      }
+      if (sub.ifGranted && !sub.actionRef)
+        error("capability.grant", id + " needs an actionRef for ifGranted");
+      if (sub.counterRef) {
+        const counter = requireDefinition(sub.counterRef, id, "resource")?.resource;
+        if (counter && definitions[counter.currentValueRef]?.valueType !== "integer")
+          error("capability.accounting", id + " needs an integer counter");
+      } else if (sub.ignorePenalty || (sub.accounting && sub.accounting !== "individual"))
+        error("capability.accounting", id + " requires a counterRef");
+    }
     const sources = rankSources(d, definitions);
     if (!sources.length) continue;
     if (kind !== "protocol" && kind !== "progression")
@@ -1470,6 +1487,29 @@ export function semanticValidate(document) {
       check(condition);
     }
   }
+  const activityKeys = new Set(), activityEffects = new Set();
+  for (const activity of character.state.activities ?? []) {
+    const { subject, capabilityRef, activation, resourceRef, paid, required, upfront } = activity;
+    const key = JSON.stringify([subject, capabilityRef, activation]);
+    const cap = requireDefinition(capabilityRef, "activities", "capability")?.capability;
+    const terms = activationTerms(definitions, activation);
+    const policy = terms.continuation;
+    if (policy?.effectRef && !activity.paused) {
+      if (activityEffects.has(policy.effectRef) || !Object.hasOwn(character.state.effects ?? {}, policy.effectRef))
+        error("activity.effect", "Missing or shared activity effect for " + capabilityRef);
+      activityEffects.add(policy.effectRef);
+    }
+    if (activityKeys.has(key) || paid >= required || !policy ||
+        (activity.paused && policy.interruption !== "pause") ||
+        terms.activationCost?.resourceRef !== resourceRef ||
+        (!cap?.activationRef && !activationList(cap?.activation).includes(activation)) ||
+        (subject !== document.document.id && !Object.hasOwn(character.build.instances, subject)) ||
+        (Boolean(upfront) !== (cap?.costTiming === "upfront")))
+      error("activity.invalid", "Invalid progress for " + capabilityRef);
+    for (const ref of Object.keys(upfront ?? {}))
+      if (!currentValues.has(ref)) error("activity.cost", "Invalid prepaid resource " + ref);
+    activityKeys.add(key);
+  }
   for (const holder of [character.state, ...Object.values(character.build.instances)]) {
     for (const [ref, n] of Object.entries(holder.effects ?? {})) {
       const d = requireDefinition(ref, "effects", "effect");
@@ -1651,6 +1691,33 @@ export function semanticValidate(document) {
     const capScope = definition.kind === "protocol" ? id : undefined;
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
     checkPropertyRefs(cap?.availability, definition, capScope, id);
+    const activation = definition.onUse?.activationCost;
+    if (definition.capability?.activationCost && !definition.capability.activationRef) {
+      for (const mode of activationList(definition.capability.activation))
+        if (!activationTerms(definitions, mode).activationCost)
+          error("activation.pool", id + " needs a priced activation");
+    }
+    if (activation) {
+      const pool = requireDefinition(activation.resourceRef, id, "resource")?.resource;
+      if (pool && definitions[pool.currentValueRef]?.valueType !== "integer")
+        error("activation.pool", id + " needs an integer activation resource");
+    }
+    const policy = definition.onUse?.continuation;
+    if (policy && !activationTerms(definitions, id).activationCost)
+      error("activation.pool", id + " needs a priced activation for continuation");
+    for (const expr of [activation?.amount, definition.capability?.activationCost, policy?.condition]) {
+      if (!expr) continue;
+      for (const ref of expressionReferences(expr)) requireValue(ref, id);
+      checkPropertyRefs(expr, definition, capScope, id);
+      if (expr !== policy?.condition && expr.kind === "literal" &&
+          (!Number.isSafeInteger(expr.value) || expr.value < 0))
+        error("activation.amount", id + " requires a nonnegative integer activation cost");
+    }
+    for (const ref of policy?.interruptedBy ?? []) requireDefinition(ref, id, "event");
+    for (const ref of [policy?.effectRef, cap?.sustainRef]) {
+      if (ref && requireDefinition(ref, id, "effect")?.duration)
+        error("activation.duration", ref + " must be an indefinite effect");
+    }
     for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {
         if (!currentValues.has(ref.replace(/^rolemodel\.context\.owner\./, "")))

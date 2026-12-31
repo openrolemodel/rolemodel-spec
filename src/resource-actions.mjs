@@ -227,11 +227,14 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
   );
 }
 
-export function resourceForm(doc, actor, id) {
+export function resourceForm(doc, actor, id, { activation } = {}) {
   const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
   const cap = actor.capabilities[id],
     spec = cap?.resourceAction;
-  if (actor.projected || !spec || !cap.available) throw new Error("Unavailable resource operation");
+  const selected = activation === undefined ? cap : cap?.activations[activation];
+  if (actor.projected || !spec || !selected?.available || selected.payment?.partial)
+    throw new Error("Unavailable resource operation");
+  const base = selected.operation;
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
   const ownerPrefix = ctx + "owner.";
@@ -305,19 +308,19 @@ export function resourceForm(doc, actor, id) {
         prices,
         available:
           affordable &&
-          (!c.useRef || !!use?.available) &&
+          (!c.useRef || (use?.available && !use.payment?.partial && !use.operation?.subActions)) &&
           (input?.type !== "selection" || input.dice?.length >= (input.minimum ?? 1)),
       };
     });
   function preview(values = {}, selected = {}, decide) {
-    const changes = { ...cap.operation.changes },
-      ownerChanges = {},
-      events = [...cap.operation.events],
+    const changes = { ...base.changes },
+      ownerChanges = { ...base.owner?.changes },
+      events = [...base.events],
       bindings = bindInputs(inputs, values, actor, defs),
       trace = [],
       spent = new Set();
-    if (cap.operation.owner || cap.operation.diceChanges)
-      throw new Error("Use local resources and explicit dice selections");
+    if (base.diceChanges || base.owner?.diceChanges)
+      throw new Error("Use explicit dice selections");
     for (const key of Object.keys(selected))
       if (!contributions.some((c) => c.key === key && c.participation !== "automatic"))
         throw new Error("Unknown contribution");
@@ -431,6 +434,7 @@ export function resourceForm(doc, actor, id) {
       doc,
       actor,
       {
+        ...base,
         changes,
         events,
         inputs: bindings,

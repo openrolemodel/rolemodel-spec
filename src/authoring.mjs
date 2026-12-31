@@ -474,6 +474,7 @@ function compileCapability(fields, ref, scope, defaultMode) {
   const formula = (value) => readFormula(value, ref);
   const {
     activation: mode = defaultMode,
+    activationCost, costTiming, sustainRef, subActions,
     trigger,
     inputs,
     changes,
@@ -490,6 +491,10 @@ function compileCapability(fields, ref, scope, defaultMode) {
   } = fields;
   if (!mode || (Array.isArray(mode) && !mode.length)) throw new Error("Specify activation");
   const cap = { activation: Array.isArray(mode) ? mode.map(ref) : ref(mode) };
+  if (activationCost !== undefined) cap.activationCost = formula(activationCost);
+  if (costTiming !== undefined) cap.costTiming = costTiming;
+  if (sustainRef !== undefined) cap.sustainRef = ref(sustainRef);
+  if (subActions !== undefined) cap.subActions = subActions;
   if (availability !== undefined) cap.availability = formula(availability);
   for (const [field, map] of Object.entries({ costs, gains })) {
     if (map === undefined) continue;

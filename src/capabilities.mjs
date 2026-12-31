@@ -1,3 +1,4 @@
+import { quote } from "./activities.mjs";
 import { evaluate, boolean, typed } from "./expressions.mjs";
 import {
   activationList,
@@ -19,6 +20,7 @@ export function availability(
   protocols,
   system,
   selectedActivation,
+  runtime,
 ) {
   const prefix = "rolemodel.context.owner.";
   const property = "rolemodel.context.property.";
@@ -58,8 +60,12 @@ export function availability(
       gains = {},
       local = { changes: {} },
       remote = { changes: {} };
-    let unknown = false;
+    let unknown = false, payment;
+    const call = runtime?.call;
     try {
+      payment = runtime?.replay ? runtime.payment : runtime && quote(
+        defs, def, actId, makeInput(undefined, branchProtocols), owner?.resources ?? resources, runtime, reasons,
+      );
       for (const rule of branchRules) {
         const input = makeInput(rule.protocol, branchProtocols);
         if (rule.availability && !boolean(evaluate(rule.availability, input)))
@@ -70,6 +76,8 @@ export function availability(
         ]) {
           for (const [path, expr] of Object.entries(rule[field] ?? {})) {
             const key = path.startsWith(prefix) ? path.slice(prefix.length) : path;
+            if (field === "gains" && call?.skipGain === key) continue;
+            if (field === "costs" && payment?.prior?.upfront && (rule === cap || rule.protocol)) continue;
             const external = owner && (path.startsWith(prefix) || (shared.has(key) && owner.resources[key]));
             const pool = (external ? owner.resources : resources)[key];
             if (!pool) throw new Error("Inactive resource: " + (defs[key]?.name ?? key));
@@ -93,6 +101,31 @@ export function availability(
         const pool = defs[field.resourceRef];
         if ((resources[pool.resource.currentValueRef]?.dice?.length ?? 0) < (field.minimum ?? 1))
           reasons.push("Insufficient " + pool.name);
+      }
+      if (payment) {
+        if (payment.partial) {
+          // Check affordability now, but only settle ordinary costs at the agreed stage.
+          if (cap.costTiming === "upfront") {
+            payment.upfront = { ...payment.prior?.upfront };
+            for (const [path, amount] of Object.entries(costs)) {
+              const key = path.replace(/^rolemodel\.context\.owner\./, "");
+              const pool = (owner?.resources ?? resources)[key];
+              if ((owner && !path.startsWith(prefix)) || !pool || pool.items || pool.dice)
+                throw new Error("Upfront payments require numeric owner resources");
+              payment.upfront[key] = amount;
+            }
+          } else {
+            for (const [path, amount] of Object.entries(costs)) {
+              const pool = path.startsWith(prefix) ? owner.resources[path.slice(prefix.length)] : resources[path];
+              if (pool.items ? amount.some((item) => !pool.items.includes(item)) : pool.current < amount)
+                reasons.push("Insufficient " + path);
+              delete costs[path];
+            }
+          }
+          for (const key of Object.keys(gains)) delete gains[key];
+        }
+        const key = (owner ? prefix : "") + payment.poolRef;
+        if (payment.amount) costs[key] = (costs[key] ?? 0) + payment.amount;
       }
       for (const path of new Set([...Object.keys(costs), ...Object.keys(gains)])) {
         const external = path.startsWith(prefix),
@@ -125,7 +158,14 @@ export function availability(
       available,
       reasons,
       costs,
-      operation: available ? { ...local, events: cap.emits ?? [] } : null,
+      ...(payment && { payment }),
+      operation: available ? {
+        ...local, events: payment?.partial ? [] : cap.emits ?? [],
+        ...(payment && { payment }),
+        ...(call && { call }),
+        ...(cap.sustainRef && { sustainRef: cap.sustainRef }),
+        ...(cap.subActions && !payment?.partial && { subActions: cap.subActions }),
+      } : null,
     };
   }
 
@@ -185,6 +225,7 @@ export function availability(
     availableActivations,
     activations,
     costs: chosen.costs,
+    ...(chosen.payment && { payment: chosen.payment }),
     operation: available === true ? chosen.operation : null,
   };
 }

@@ -74,6 +74,11 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
   const contribScope = (c) => c.protocolRef ?? (defs[c.source]?.kind === "protocol" ? c.source : undefined);
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
     throw new Error("Invalid situational adjustment");
+  if (baseOp.call?.outcome) {
+    const outcome = rule.outcomes?.find((o) => o.id === baseOp.call.outcome);
+    if (!outcome) throw new Error("Unknown included outcome");
+    rule.outcomes = [{ ...outcome, when: undefined }];
+  }
   const original = baseOp.roll;
   const dice = [original.value].flat();
   const stepReader = (adj, extraProps, baseRead) => (key) => {
@@ -218,6 +223,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       protocols,
       system,
       selectedActivation,
+      { replay: true, payment: branch.payment, call: baseOp.call },
     );
     if (!payment.available) throw new Error(payment.reasons.join(" · "));
     const merged = { ...baseOp, ...payment.operation };
@@ -236,7 +242,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     const useSubject = actor.capabilities[e.useRef] ? actor : root;
     const useCap = useSubject.capabilities[e.useRef];
     const useOp = useCap?.operation;
-    if (!useCap?.available || !useOp) throw new Error(e.name + " unavailable");
+    if (!useCap?.available || !useOp || useOp.payment?.partial || useOp.subActions) throw new Error(e.name + " unavailable");
     if (useOp.owner || useOp.diceChanges || useOp.relationshipChange || useOp.roll)
       throw new Error("Expected a local numeric cost");
     const isOwner = Boolean(owner && useSubject === root);
