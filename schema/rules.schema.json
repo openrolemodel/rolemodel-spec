@@ -53,7 +53,7 @@
       "type": "object",
       "required": ["coverage"],
       "properties": {
-        "coverage": { "enum": ["none", "partial", "complete"] },
+        "coverage": { "enum": ["none", "partial", "manual", "complete"] },
         "unsupported": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
