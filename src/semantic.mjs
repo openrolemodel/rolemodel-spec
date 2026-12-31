@@ -926,11 +926,14 @@ export function semanticValidate(document) {
       }
       for (const row of action.changes) {
         checkResource(row.resourceRef);
-        if (row.operation === "remove") {
+        if (row.operation === "remove" || (row.operation === "set" && row.inputId)) {
           const input = action.inputs?.find((f) => f.id === row.inputId);
           if (input?.type !== "selection" || input.resourceRef !== row.resourceRef)
-            error("action.remove", id + " must remove a selection from its own pool");
-        } else if (row.inputId) error("action.input", id + " only remove accepts inputId");
+            error(
+              row.operation === "remove" ? "action.remove" : "action.input",
+              id + " must target a selection from its own pool",
+            );
+        } else if (row.inputId) error("action.input", id + " only remove or dice set accepts inputId");
         const currentType = definitions[definitions[row.resourceRef]?.resource?.currentValueRef]?.valueType;
         if (row.operation === "restore" && currentType === "set")
           error("action.amount", id + " has an invalid change amount");
@@ -940,6 +943,10 @@ export function semanticValidate(document) {
         check(row.value);
       }
       for (const expr of Object.values(action.outputs ?? {})) check(expr);
+      for (const row of action.emits ?? []) {
+        checkEmission(row.eventRef, id);
+        check(row.condition);
+      }
     }
     const rollPrefix = "rolemodel.context.roll.";
     const itemPrefix = "rolemodel.context.item.";

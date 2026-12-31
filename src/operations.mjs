@@ -279,7 +279,17 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     }
     const bound = bindInputs(e.useInputs, e.useValues, useSubject, defs);
     const useChanges = { ...target.changes };
-    const useOutputs = settleAction(action, bound, useSubject, defs, useChanges, makeReader(useSubject, useSubject === actor ? owner : undefined));
+    const useEvents = [];
+    const useOutputs = settleAction(
+      action,
+      bound,
+      useSubject,
+      defs,
+      useChanges,
+      makeReader(useSubject, useSubject === actor ? owner : undefined),
+      useEvents,
+    );
+    if (useEvents.length) target.events = [...(target.events ?? []), ...useEvents];
     for (const [k, val] of Object.entries(useChanges)) {
       if (Array.isArray(val) && target.diceChanges?.[k])
         throw new Error(

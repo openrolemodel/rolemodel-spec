@@ -500,7 +500,15 @@ function compileCapability(fields, ref, scope, defaultMode) {
       cap[field][target] = formula(value);
     }
   }
-  if (emits) cap.emits = emits.map(ref);
+  const conditionalEmits = [];
+  if (emits) {
+    const plainEmits = [];
+    for (const item of emits) {
+      if (typeof item === "string") plainEmits.push(ref(item));
+      else conditionalEmits.push(mapping(item, "emit"));
+    }
+    if (plainEmits.length) cap.emits = plainEmits;
+  }
   if (roll !== undefined) cap.roll = mapping(roll, "roll");
   if (relationshipChange)
     cap.relationshipChange = {
@@ -511,12 +519,18 @@ function compileCapability(fields, ref, scope, defaultMode) {
   else if (trigger !== undefined)
     throw new Error("Trigger must be descriptive text. Use contributions to hook into an operation.");
   if ([inputs, changes, outputs, stages, resourceRef].some((x) => x !== undefined)) {
-    cap.resourceAction = resourceAction({ inputs, changes, outputs, stages, resourceRef }, ref, scope);
+    cap.resourceAction = resourceAction(
+      { inputs, changes, outputs, stages, resourceRef, emits: conditionalEmits },
+      ref,
+      scope,
+    );
+  } else if (conditionalEmits.length) {
+    throw new Error("Conditional emits require a resource action");
   }
   return { cap, metadata };
 }
 
-function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRef }, ref, defs) {
+function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRef, emits = [] }, ref, defs) {
   const fields = Object.entries(mapping(inputs, "inputs")).map(([id, field]) => {
     mapping(field, id);
     if (!local.test(id)) throw new Error("Invalid input ID " + id);
@@ -541,6 +555,11 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     for (const key of ["value", "condition"]) if (row[key] !== undefined) change[key] = formula(row[key]);
     return change;
   });
+  const emitRows = emits.map((row) => {
+    const entry = { eventRef: ref(row.eventRef) };
+    if (row.condition !== undefined) entry.condition = formula(row.condition);
+    return entry;
+  });
   const pools = new Set([...fields, ...rows].map((r) => r.resourceRef).filter(Boolean));
   if (!resourceRef && pools.size !== 1) throw new Error("Specify resourceRef when the resource is ambiguous");
   return {
@@ -549,6 +568,7 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     ...(stages && { stages }),
     changes: rows,
     ...(outputs && { outputs: mapValues(outputs, formula) }),
+    ...(emitRows.length && { emits: emitRows }),
   };
 }
 

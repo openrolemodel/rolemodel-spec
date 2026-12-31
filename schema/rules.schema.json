@@ -403,6 +403,18 @@
             "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
           },
           "additionalProperties": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["eventRef"],
+            "properties": {
+              "eventRef": { "$ref": "#/$defs/identifier" },
+              "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

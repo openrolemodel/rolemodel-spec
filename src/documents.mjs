@@ -49,6 +49,8 @@ function compactCapability({ capability, ...fields }) {
   if (!capability) return fields;
   const { resourceAction, ...cap } = capability;
   const result = { ...fields, ...cap, ...resourceAction };
+  if (cap.emits?.length || resourceAction?.emits?.length)
+    result.emits = [...(cap.emits ?? []), ...(resourceAction?.emits ?? [])];
   const inputs = result.inputs;
   if (
     inputs?.every((input) => /^[A-Za-z][A-Za-z0-9_]*$/.test(input.id)) &&
@@ -67,7 +69,20 @@ function expandCapability(fields) {
       return { id, ...input };
     });
   }
+  let plainEmits;
+  if (Array.isArray(fields.emits)) {
+    const cond = [];
+    const plain = [];
+    for (const item of fields.emits) {
+      if (typeof item === "string") plain.push(item);
+      else cond.push(item);
+    }
+    if (cond.length) fields.emits = cond;
+    else delete fields.emits;
+    if (plain.length) plainEmits = plain;
+  }
   nest(fields, "resourceAction");
+  if (plainEmits) fields.emits = plainEmits;
   nest(fields, "capability");
 }
 

@@ -403,7 +403,7 @@ function transform(value, schema, encode, path, bindings, root, issues, context,
       }
       nested = scope(inner.aliases, locals, inner.index, inner.explicit);
     }
-    if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes"))
+    if (schema === rules.$defs.resourceAction && (key === "outputs" || key === "changes" || key === "emits"))
       nested = operationScope(inner, value);
     if (schema === rules.$defs.contributions.items && (key === "value" || key === "when"))
       nested = contributionInputScope(inner, value.input);

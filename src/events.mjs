@@ -148,7 +148,7 @@ function plan(doc, initial, base, decide) {
         if (!pool) throw new Error("Inactive or unresolved event target " + resourceRef);
         if (pool.dice) {
           const before = writes[key] ?? pool.dice;
-          const after = amount ? changeDice(pool, before, evaluate(amount, read), decide) : [];
+          const after = amount ? changeDice(pool, before, evaluate(amount, read), decide, owner) : [];
           writes[key] = after;
           log.push({ eventRef, owner, resourceRef, before: before.length, after: after.length });
           continue;

@@ -146,7 +146,7 @@ function makeScopedRead(scope, changes, read) {
 }
 
 // Both entry points stage writes in one transaction. Inputs remain local.
-export function settleAction(action, scope, actor, defs, changes, read = makeReader(actor)) {
+export function settleAction(action, scope, actor, defs, changes, read = makeReader(actor), emitted) {
   const lookup = makeScopedRead(scope, changes, read);
   for (const change of action.changes) {
     if (change.condition && !boolean(evaluate(change.condition, lookup))) continue;
@@ -160,6 +160,22 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
       const kept = dice.filter((d) => !ids.includes(d.id));
       if (kept.length + ids.length !== dice.length) throw new Error("Selection already spent");
       changes[key] = kept;
+      continue;
+    }
+    if (change.operation === "set" && change.inputId) {
+      const ids = scope[operation + change.inputId];
+      const dice = changes[key] ?? pool.dice;
+      const target = amount(evaluate(change.value, lookup));
+      if (target < pool.minimum || target > pool.faces)
+        throw new Error("Die value outside the allowed range");
+      const idSet = new Set(ids);
+      let matched = 0;
+      changes[key] = dice.map((d) => {
+        if (!idSet.has(d.id)) return d;
+        matched++;
+        return { ...d, result: target };
+      });
+      if (matched !== ids.length) throw new Error("Selection already spent");
       continue;
     }
     if (change.operation === "clear") {
@@ -198,6 +214,13 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
     const next =
       change.operation === "add" ? before + n : change.operation === "subtract" ? before - n : n;
     changes[key] = clamp(typed(defs[key].valueType, next), pool);
+  }
+  if (emitted) {
+    for (const row of action.emits ?? []) {
+      if (!row.condition || boolean(evaluate(row.condition, lookup))) {
+        emitted.push(row.eventRef);
+      }
+    }
   }
   return Object.fromEntries(
     Object.entries(action.outputs ?? {}).map(([k, expr]) => [k, evaluate(expr, lookup)]),
@@ -286,7 +309,7 @@ export function resourceForm(doc, actor, id) {
           (input?.type !== "selection" || input.dice?.length >= (input.minimum ?? 1)),
       };
     });
-  function preview(values = {}, selected = {}) {
+  function preview(values = {}, selected = {}, decide) {
     const changes = { ...cap.operation.changes },
       ownerChanges = {},
       events = [...cap.operation.events],
@@ -379,6 +402,7 @@ export function resourceForm(doc, actor, id) {
               defs,
               changes,
               read,
+              events,
             );
           }
         }
@@ -402,13 +426,18 @@ export function resourceForm(doc, actor, id) {
         delete bindings[operation + "selection"];
       }
     }
-    const outputs = settleAction(spec, bindings, actor, defs, changes, read);
-    const proposal = proposeOperation(doc, actor, {
-      changes,
-      events,
-      inputs: bindings,
-      ...(Object.keys(ownerChanges).length && { owner: { changes: ownerChanges } }),
-    });
+    const outputs = settleAction(spec, bindings, actor, defs, changes, read, events);
+    const proposal = proposeOperation(
+      doc,
+      actor,
+      {
+        changes,
+        events,
+        inputs: bindings,
+        ...(Object.keys(ownerChanges).length && { owner: { changes: ownerChanges } }),
+      },
+      decide,
+    );
     const after = resolve(applyProposal(doc, actor, proposal), { subject: actor.subject });
     return { rows, trace, outputs, total: bindings[operation + "total"], proposal, after };
   }

@@ -4,6 +4,8 @@ import { resolve, applyProposal } from "../src/resolver.mjs";
 import { proposeEvent, proposeUse, proposeChange } from "../src/events.mjs";
 import { validate } from "../src/library.mjs";
 import { recordResources } from "../src/resources.mjs";
+import { compileModule } from "../src/authoring.mjs";
+import { parseRolemodel, stringifyRolemodel } from "../src/documents.mjs";
 import mage from "../examples/valid/spellcaster.rolemodel.json" with { type: "json" };
 
 const literal = (value) => ({ kind: "literal", value });
@@ -2283,4 +2285,132 @@ test("After-outcome dice can drive event responses even when a miss zeroes the a
   assert.equal(rolled.total, 0);
   assert.equal(rolled.preview().propose().changes["dusk.flare.uses.current"], 1);
   assert.equal(unselected.preview().base.rollContext["rolemodel.context.roll.extra.demo.recoil"], undefined);
+});
+
+test("Dice-pool set updates selected dice in range and rejects invalid targets", () => {
+  const base = structuredClone(mage);
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+namespace: dusk
+
+type dusk.mage:
+  grants: [Fury, Maximize, Surge]
+
+resource Fury:
+  name: Fury
+  initial: empty
+  maximum: 3
+  dice:
+    facesRef: Faces
+    minimumRef: Minimum
+  value Faces: { valueType: integer, default: 6 }
+  value Minimum: { valueType: integer, default: 2 }
+
+capability Maximize:
+  name: Maximize
+  inputs:
+    pick: { type: selection, resourceRef: Fury, minimum: 1, maximum: 1 }
+  changes:
+    - { resourceRef: Fury, operation: set, inputId: pick, value: =Fury.Faces }
+
+capability Surge:
+  name: Surge
+  inputs:
+    pick: { type: selection, resourceRef: Fury, minimum: 1, maximum: 1 }
+    face: { type: integer, minimum: 1, maximum: 10 }
+  changes:
+    - { resourceRef: Fury, operation: set, inputId: pick, value: =face }
+`;
+  const doc = compileModule(base, yaml);
+  const roundTripped = parseRolemodel(stringifyRolemodel(doc, "yaml"), "yaml");
+  assert.deepEqual(roundTripped, doc);
+
+  doc.character.state.values["dusk.Fury.Current"] = [
+    { id: "die.a", kind: "rolledDie", faces: 6, result: 2 },
+    { id: "die.b", kind: "rolledDie", faces: 6, result: 4 },
+  ];
+  const actor = resolve(doc);
+  const maxForm = resourceForm(doc, actor, "dusk.Maximize");
+  const maxRes = maxForm.preview({ pick: ["die.a"] });
+  assert.deepEqual(maxRes.after.values["dusk.Fury.Current"], [
+    { id: "die.a", kind: "rolledDie", faces: 6, result: 6 },
+    { id: "die.b", kind: "rolledDie", faces: 6, result: 4 },
+  ]);
+
+  const surgeForm = resourceForm(doc, actor, "dusk.Surge");
+  assert.throws(() => surgeForm.preview({ pick: ["die.a"], face: 1 }), /allowed range/);
+  assert.throws(() => surgeForm.preview({ pick: ["die.a"], face: 7 }), /allowed range/);
+});
+
+test("Resource actions support conditional emits that trigger dice-rolling event responses", () => {
+  const base = structuredClone(mage);
+  const yaml = `
+sourceRef: dusk.source
+activation: dusk.invoke
+namespace: dusk
+
+event CritTaken:
+  name: Critical hit taken
+
+type dusk.mage:
+  grants: [HP, Fury, TakeHit, OnCrit]
+
+resource HP:
+  name: HP
+  initial: maximum
+  maximum: 20
+
+resource Fury:
+  name: Fury
+  initial: empty
+  maximum: 3
+  dice:
+    facesRef: Faces
+  value Faces: { valueType: integer, default: 6 }
+
+feature OnCrit:
+  name: On Crit
+  on:
+    - { eventRef: CritTaken, resourceRef: Fury, amount: 1 }
+
+capability TakeHit:
+  name: Take Hit
+  resourceRef: HP
+  inputs:
+    amount: { type: integer, minimum: 1 }
+    critical: { type: boolean }
+  changes:
+    - { resourceRef: HP, operation: subtract, value: =amount }
+  emits:
+    - { eventRef: CritTaken, condition: =critical }
+`;
+  const doc = compileModule(base, yaml);
+  const roundTripped = parseRolemodel(stringifyRolemodel(doc, "yaml"), "yaml");
+  assert.deepEqual(roundTripped, doc);
+
+  const actor = resolve(doc);
+  const form = resourceForm(doc, actor, "dusk.TakeHit");
+
+  // Non-critical hit does not emit CritTaken or roll Fury.
+  const normal = form.preview({ amount: 5, critical: false });
+  assert.deepEqual(normal.proposal.events, []);
+  assert.equal(normal.after.values["dusk.HP.Current"], 15);
+  assert.deepEqual(normal.after.values["dusk.Fury.Current"], []);
+
+  // Critical hit emits CritTaken and rolls a Fury die via decide.
+  const crit = form.preview(
+    { amount: 5, critical: true },
+    {},
+    ({ count, owner }) => {
+      assert.equal(count, 1);
+      assert.equal(owner, "dusk.OnCrit");
+      return [{ id: "die.crit", result: 5 }];
+    },
+  );
+  assert.deepEqual(crit.proposal.events, ["dusk.CritTaken"]);
+  assert.equal(crit.after.values["dusk.HP.Current"], 15);
+  assert.deepEqual(crit.after.values["dusk.Fury.Current"], [
+    { id: "die.crit", kind: "rolledDie", faces: 6, result: 5 },
+  ]);
 });
