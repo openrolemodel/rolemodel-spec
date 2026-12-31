@@ -64,6 +64,27 @@ test("Track changes preserve personal gear and only auto-link simple starting ge
   assert.deepEqual(instances, { [key]: personal });
 });
 
+test("Track auto-linking skips unavailable capabilities when capacity is full", () => {
+  const { doc, defs, define } = setup();
+  define("demo.hands", "value", { valueType: "integer", default: 1 });
+  define("demo.handsUsed", "value", { valueType: "integer", default: 1 });
+  defs["demo.wieldedBy"].relationship.capacityRef = "demo.hands";
+  defs["demo.wieldedBy"].relationship.unitsRef = "demo.handsUsed";
+  defs["demo.hammer"].mechanics.push({ kind: "grant", definitionRef: "demo.handsUsed" });
+  define("demo.dual", "progression", {
+    track: { instances: ["demo.hammer", "demo.hammer"] },
+    mechanics: [{ kind: "grant", definitionRef: "demo.hands" }],
+  });
+  doc.character.build.advancement = { steps: [], selections: [], attainedLevel: 0 };
+  delete doc.character.build.instances[key];
+  const model = describe(doc);
+  chooseTrack(doc, model, "demo.dual");
+  const linked = Object.values(doc.character.build.instances).filter(
+    (item) => item.links?.["demo.wieldedBy"] === doc.document.id,
+  );
+  assert.equal(linked.length, 1);
+});
+
 test("Character and equipment IDs work when only getRandomValues is available", (t) => {
   const original = Object.getOwnPropertyDescriptor(crypto, "randomUUID");
   t.after(() => {

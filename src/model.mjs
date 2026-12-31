@@ -204,9 +204,9 @@ export function chooseTrack(doc, model, id) {
         const actor = resolve(doc).instances[instId];
         if (!actor) continue;
         const capId = Object.entries(actor.capabilities).find(([cid, cap]) => {
-          // Never bypass an action's costs, events or other required effects.
+          // Never bypass an action's availability, costs, events or other required effects.
           const op = cap.operation;
-          if (!op || defs[cid]?.presentation?.placement !== "source" ||
+          if (!cap.available || !op || defs[cid]?.presentation?.placement !== "source" ||
               op.owner || op.diceChanges || op.events?.length || Object.keys(op.changes).length) return false;
           const rc = op.relationshipChange;
           if (rc?.operation !== "link") return false;
