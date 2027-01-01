@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rolemodel Mechanic Design"
+  short_description: "Decide where a game mechanic belongs in Rolemodel"
+  default_prompt: "Use $rolemodel-mechanic-design to assess whether this mechanic can be expressed with existing ruleset primitives."
