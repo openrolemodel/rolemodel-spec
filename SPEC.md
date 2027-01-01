@@ -1208,6 +1208,78 @@ it supplies a `dice` expression, optional `modifier`, `adjustment` and
 `emits` (including from `onOutcome`) dispatch to the root (or actor when
 unowned).
 
+### Movement
+
+A character can track one initially empty numeric resource with a `movement`
+policy. The resource sets `selection`, `timing`, `combinable`, positive integer
+costs per terrain unit in `terrain`, and the completion event in `eventRef`.
+Resource resets clear the grants and distances. Reporting travel is optional.
+
+Each gain creates a grant attributed to the capability or event responder.
+A source may set `movementGrant` to override timing, combination, specific
+terrain costs, travel `type` (default `walk`), numeric `priority`, or `expiresOn`
+events. An immediate allowance expires when movement finishes or a separate
+action starts. A turn allowance lasts until expiry or reset. Only combinable
+grants may share a continuous move.
+
+A capability with `spendMovementRef` accepts a `movement` option in
+`proposeUse`. Supply up to 256 ordered segments with positive integer
+`distance`, a terrain key, and optional `type` and `grantId`. The engine
+computes the entire cost before committing any changes. In automatic mode
+a grant ID overrides the default order. Immediate grants come first, then
+lower priority numbers, grants with expiry events, lower cost and older IDs.
+Selection proceeds in segment order. Use explicit IDs to reserve a grant for
+later terrain. With `playerChoice` each segment requires an ID. With
+`explicit` the capability pins the source through `movementSourceRef`.
+
+Set `complete` to false to continue the same move in the next report. A
+completed report (the default) may use an empty segment list to stop an
+open move. An intervening action also closes the move. The completion event
+exposes `$event.distance`, `$event.cost`, `$event.turnDistance` and
+`$event.grantIds`. An event response can use `offerRef` to offer an optional
+sub-action through the normal decision flow.
+
+The resolved `movement` view exposes the remaining resource, terrain rules,
+and grants with `id`, `sourceRef`, `amount`, `spent`, `remaining` and
+`distanceTravelled`. The saved ledger lives in `character.state.movement`.
+Legacy balances become grants from the resource itself. Formulas can read
+`$movement.remaining`, `$movement.currentDistance` (open move),
+`$movement.lastDistance` (last completed move) and `$movement.turnDistance`
+(including the open move). Costs and distance are tracked independently.
+
+### Repeating a roll result
+
+An optional `beforeRoll` contribution can replace the next matching roll with
+the previous completed total and outcome. For example, in compact syntax:
+
+```yaml
+contributions:
+  - id: echo
+    protocolRef: demo.Attack
+    stage: beforeRoll
+    participation: optional
+    costs: { $owner.demo.EchoUses.Current: 1 }
+    repeatRoll:
+      outcomes: [hit, critical]
+      resetOn: [demo.TurnEnd]
+      outcomeProtocolRef: demo.AttackRoll
+```
+
+Each matching completed operation with a true contribution condition replaces
+the character's `state.storedRolls` entry keyed by `definitionId/contributionId`.
+Store only the final `total` and `outcome` ID, including applicable bonuses and
+extra dice. A result outside `outcomes`, a selected repeat, or a listed reset
+event clears the entry. Previews and discarded proposals have no effect.
+Multiple owned weapons can share the same contribution.
+
+Resolve the saved outcome against the optional outcome protocol or the
+current roll's outcomes. A conflicting forced sub-action outcome prevents
+the choice. Required checks, normal costs, gains and outcome events still
+apply. Return the saved result as a held part and skip the main draw,
+rerolls, extra dice and further bonuses. No primary die is manufactured.
+The preview's `replacement` label identifies this choice to clients.
+A repeat cannot be combined with optional roll modifiers.
+
 ### Roll operations and contributions
 
 An operation is a single invocation of a roll-bearing capability. Its

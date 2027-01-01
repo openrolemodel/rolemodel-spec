@@ -42,7 +42,9 @@ export function composeActions(doc, actor, parent, specs, decide) {
             if (spec.filter && !matches(active, spec.filter, defs, candidate)) continue;
             const item = work.character.build.instances[candidate.subject];
             const name = item ? defs[item.definitionRef].name + " · " + def.name : def.name;
-            options.push({ id, subject: candidate.subject, activation, name });
+            const damage = cap.properties?.damage?.value;
+            options.push({ id, subject: candidate.subject, activation,
+              name: typeof damage === "number" ? name + " · " + damage + " damage" : name });
           }
         }
       }

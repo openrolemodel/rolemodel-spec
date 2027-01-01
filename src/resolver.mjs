@@ -7,6 +7,7 @@ import {
 } from "./protocols.mjs";
 import { matches, queryDependencies, rankOf, rankSources, toposortQueries } from "./progressions.mjs";
 export { matches };
+import { ledgerFor, movementView } from "./movement.mjs";
 import { activationTerms, invocation } from "./activities.mjs";
 import { availability } from "./capabilities.mjs";
 import { rollable } from "./rolls.mjs";
@@ -214,7 +215,10 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
     "rolemodel.context.characterLevel": level,
     "rolemodel.context.attached": attachedTo(child, doc.document.id, defs),
   };
+  for (const key of ["currentDistance", "lastDistance", "turnDistance"])
+    variables["rolemodel.context.movement." + key] = state.movement?.[key] ?? 0;
   for (const d of Object.values(defs)) {
+    if (d.movement) variables["rolemodel.context.movement.remaining"] = state.values[d.resource.currentValueRef] ?? 0;
     if (d.relationship)
       variables["rolemodel.context.linked." + d.id] = child?.links?.[d.id] === doc.document.id;
     if (d.kind === "query") variables[d.id] = [];
@@ -643,6 +647,8 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
           }
         }
       }
+      if (d.movementSourceRef) capability.movementSourceRef = d.movementSourceRef;
+      if (d.spendMovementRef) capability.spendMovementRef = d.spendMovementRef;
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const rollProtocols = [
         ...new Set([
@@ -729,7 +735,9 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
       ...Object.keys(effects).flatMap((id) => defs[id].duration?.eventRef ?? []),
     ]),
   ].sort();
+  const movement = !child && movementView(state, resources, defs);
   return {
+    ...(movement && {movement}),
     events,
     ...(state.activities && { activities: structuredClone(state.activities) }),
     responses,
@@ -814,6 +822,11 @@ export function applyProposal(doc, result, proposal) {
       child && !child.sharedValues?.includes(key) ? (child.state ??= {}) : copy.character.state.values;
     target[key] = value;
   }
+  if (proposal.storedRolls) {
+    if (Object.keys(proposal.storedRolls).length) copy.character.state.storedRolls = structuredClone(proposal.storedRolls);
+    else delete copy.character.state.storedRolls;
+  }
+  if (proposal.movement) copy.character.state.movement = structuredClone(proposal.movement);
   if (proposal.activities) {
     if (proposal.activities.length) copy.character.state.activities = structuredClone(proposal.activities);
     else delete copy.character.state.activities;
@@ -823,7 +836,11 @@ export function applyProposal(doc, result, proposal) {
     const holder = child?.sharedValues?.includes(key) ? copy.character.state : state;
     (holder.capacities ??= {})[key] = max;
   }
-  if (proposal.correction) recordResources(copy, resolve(copy, { subject: result.subject }));
+  if (proposal.correction) {
+    const corrected = resolve(copy, { subject: result.subject });
+    if (corrected.movement) copy.character.state.movement = ledgerFor(corrected.movement);
+    recordResources(copy, corrected);
+  }
   // Linking can change the owner's resource limits through onAttach.
   if (proposal.relationshipChange) recordResources(copy, resolve(copy, { context: result.context }));
   delete copy.resolved;

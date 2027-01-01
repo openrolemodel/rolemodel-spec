@@ -13,7 +13,7 @@ const validAliases = ajv.getSchema(rules.$id + "#/$defs/aliases");
 
 const contextPrefix = "rolemodel.context.";
 const contextRefRoots = new Set(["owner", "linked", "active", "progressionLevel", "before", "after"]);
-const contextFieldRoots = new Set(["roll", "property", "use", "item", "operation", "input"]);
+const contextFieldRoots = new Set(["event", "movement", "roll", "property", "use", "item", "operation", "input"]);
 const contextScalarRoots = new Set(["characterLevel", "attached"]);
 const allContextRoots = [...contextRefRoots, ...contextFieldRoots, ...contextScalarRoots].map((r) => "$" + r);
 

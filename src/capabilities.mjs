@@ -160,7 +160,7 @@ export function availability(
       costs,
       ...(payment && { payment }),
       operation: available ? {
-        ...local, events: payment?.partial ? [] : cap.emits ?? [],
+        ...local, sourceRef: def?.id, events: payment?.partial ? [] : cap.emits ?? [],
         ...(payment && { payment }),
         ...(call && { call }),
         ...(cap.sustainRef && { sustainRef: cap.sustainRef }),

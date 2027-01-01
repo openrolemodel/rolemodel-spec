@@ -2414,3 +2414,38 @@ capability TakeHit:
     { id: "die.crit", kind: "rolledDie", faces: 6, result: 5 },
   ]);
 });
+
+test("repeatRoll carries the finished total through YAML, pays the new costs and expires on events", () => {
+  const { start, doc, owner, row, defs } = operationFixture();
+  const id = "dusk.flare";
+  delete defs[id].capability.costs["dusk.flare.uses.current"];
+  delete defs[id].capability.costs["dusk.slots"];
+  const repeat = {
+    ...row, id: "echo", name: "Echo", stage: "beforeRoll",
+    repeatRoll: { outcomes: ["bright"], resetOn: ["dusk.rest"] },
+    costs: { "dusk.slots": literal(1) },
+  };
+  owner.contributions.push(repeat);
+  const initial = start();
+  assert(!initial.choices.some((c) => c.repeatRoll));
+  const first = initial.advance({}, () => 0.99).advance().advance({ "dusk.mage/extra": true });
+  assert.equal(first.total, 8);
+  const saved = applyProposal(doc, resolve(doc), first.preview().propose());
+  const loaded = validate(parseRolemodel(stringifyRolemodel(saved, "yaml"), "yaml"));
+  const actor = resolve(loaded);
+  const next = startOperation(loaded, actor, id);
+  const selected = { "dusk.mage/echo": true };
+  assert.match(next.preview(selected).replacement, /Echo.*Bright.*8/);
+  const copy = next.advance(selected, () => assert.fail("unexpected roll"));
+  assert.equal(copy.total, 8);
+  const proposal = copy.preview().propose();
+  assert(proposal.events.includes("spell.success"));
+  const final = applyProposal(loaded, actor, proposal);
+  assert.equal(resolve(final).values["dusk.slots"], 0);
+  assert(!final.character.state.storedRolls);
+  const expired = applyProposal(loaded, actor, proposeEvent(loaded, actor, "dusk.rest"));
+  assert(!expired.character.state.storedRolls);
+  assert.throws(() => startOperation(expired, resolve(expired), id).advance(selected), /Ineligible/);
+  repeat.stage = "afterRoll";
+  assert.throws(start, /roll.repeat|beforeRoll/);
+});

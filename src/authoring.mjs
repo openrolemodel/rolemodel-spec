@@ -8,7 +8,8 @@ import { checkAliases, expandContext, expandPropertyKey, expandRules } from "./f
 import { readFormula } from "./author-expression.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { filterKeys } from "./progressions.mjs";
-import { mergeAliases, validate } from "./library.mjs";
+import { validatePresentation } from "./presentation.mjs";
+import { mergeAliases, mergePresentation, validate } from "./library.mjs";
 
 const kinds = new Set([...schema.$defs.definition.properties.kind.enum, "equipment"]);
 const resourceKeys = [
@@ -111,8 +112,21 @@ function readSource(source, options) {
       if (children !== undefined) register(children, (stub.definitions = {}), id);
     }
   }
+  // View IDs share lexical imports, but never enter the mechanical graph.
+  let presentation;
+  for (const [key, body] of Object.entries(rows)) {
+    const match = /^(view|viewExtension|extension)\s+(\S+)$/.exec(key);
+    if (!match || (match[1] === "extension" && !body?.insert)) continue;
+    delete rows[key];
+    const id = under(namespace, match[2]);
+    if (!qualified.test(id)) throw new Error("Invalid presentation ID " + id);
+    presentation ??= { version: 1, views: {}, extensions: {} };
+    const table = match[1] === "view" ? presentation.views : presentation.extensions;
+    if (Object.hasOwn(table, id)) throw new Error("Duplicate declaration " + id);
+    table[id] = { sourceRef: sourceRef ?? options.sourceRef, ...mapping(body, key) };
+  }
   register(rows, tree);
-  if (!declarations.length && !Object.keys(aliasTargets).length) throw new Error("Expected at least one declaration");
+  if (!presentation && !declarations.length && !Object.keys(aliasTargets).length) throw new Error("Expected at least one declaration");
   for (const { id, body } of [...declarations]) {
     if (
       result[id].kind !== "resource" ||
@@ -390,10 +404,29 @@ function readSource(source, options) {
     publicAliases,
   ).definitions;
   checkSelfOutputs(expanded);
+  if (presentation) {
+    const names = namespaceNames(namespace, [...declaredIds, ...Object.keys(presentation.views)]);
+    function refs(item) {
+      if (!item) return;
+      for (const key of ["sourceRef", "extendsRef", "whenActiveRef", "valueRef", "actionRef", "protocolRef", "queryRef", "resourceRef"]) {
+        if (item[key] !== undefined)
+          item[key] = canonicalId(lookup(names, item[key]) ?? globalRef(item[key]), publicAliases);
+      }
+    }
+    for (const view of Object.values(presentation.views)) {
+      refs(view);
+      for (const section of view.sections ?? []) for (const component of section.components ?? []) refs(component);
+    }
+    for (const extension of Object.values(presentation.extensions)) {
+      refs(extension);
+      refs(extension.insert?.component);
+    }
+  }
   return {
     aliases: declared,
     publicAliases,
     definitions: expanded,
+    ...(presentation && {presentation}),
   };
 }
 
@@ -599,7 +632,7 @@ function applyModule(base, source, options) {
     }
   }
   index(root, {});
-  const { definitions: compiled, aliases, publicAliases } = readSource(source, {
+  const { definitions: compiled, aliases, publicAliases, presentation } = readSource(source, {
     ...options,
     aliases: mergeAliases(base.aliases, options.aliases),
     systemAliases: definitions[base.document.systemRef]?.aliases,
@@ -623,5 +656,6 @@ function applyModule(base, source, options) {
   }
   apply(root);
   Object.assign(root, compiled);
-  return options.validate === false ? output : validate(output);
+  mergePresentation(output.rules, presentation);
+  return options.validate === false ? output : validatePresentation(validate(output));
 }

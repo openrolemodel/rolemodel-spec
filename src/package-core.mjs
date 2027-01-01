@@ -2,7 +2,8 @@ import { importsOf } from "./namespaces.mjs";
 import { parseDocument } from "yaml";
 import { compileModule } from "./authoring.mjs";
 import { withSource } from "./diagnostics.mjs";
-import { equal, mergeAliases, validate } from "./library.mjs";
+import { presentationKey, validatePresentation } from "./presentation.mjs";
+import { equal, mergeAliases, mergePresentation, validate } from "./library.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 
 export const SCHEMA_URI = "urn:rolemodel:schema:character:0.2.0";
@@ -348,6 +349,7 @@ export function mergeRulesetInto(target, supplement, importLabel) {
     );
   }
   if (supplement.aliases) target.aliases = mergeAliases(target.aliases, supplement.aliases);
+  mergePresentation(target.rules, supplement.rules.extensions?.[presentationKey]);
   target.rules.sources ??= {};
   for (const group of ["sources", "pins", "publicAliases"]) {
     const srcBucket = supplement.rules[group];
@@ -479,7 +481,7 @@ export async function compilePackageGraph(rootRef, loader, ctx, rootMeta) {
         doc = compileModule(doc, entry.text, { ...moduleOpts, file: entry.file });
       }
 
-      doc = validate(doc);
+      doc = validatePresentation(validate(doc));
       ctx.compiledCache.set(stackKey, { doc, modulePath: manifest.modulePath });
       return doc;
     } finally {

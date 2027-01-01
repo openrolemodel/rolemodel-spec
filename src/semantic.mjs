@@ -898,7 +898,11 @@ export function semanticValidate(document) {
   const diceValues = new Set(
     Object.values(definitions).flatMap((d) => (d.resource?.dice ? [d.resource.currentValueRef] : [])),
   );
+  const movementPools = Object.values(definitions).filter(d => d.movement);
+  if (movementPools.length > 1) error("movement.pool", "Only one movement resource is supported");
+  const movementEvent = movementPools[0]?.movement.eventRef;
   function checkEmission(ref, id) {
+    if (ref === movementEvent) error("event.automatic", id + " cannot emit a movement report directly");
     if (requireDefinition(ref, id, "event")?.watch)
       error("event.automatic", id + " cannot emit a watched event directly");
   }
@@ -1247,6 +1251,18 @@ export function semanticValidate(document) {
       const hasRollEffect = Boolean(
         c.adjustment || c.bonus || c.extraDice || c.check || c.dieOperations !== undefined,
       );
+      if (c.repeatRoll) {
+        if (hasRollEffect || c.value !== undefined || c.stage !== "beforeRoll" || c.participation !== "optional")
+          error("roll.repeat", id + " requires a standalone optional beforeRoll replacement");
+        for (const ref of c.repeatRoll.resetOn) requireDefinition(ref, id, "event");
+        const ref = c.repeatRoll.outcomeProtocolRef;
+        if (ref) {
+          const protocol = requireDefinition(ref, id, "protocol");
+          for (const outcome of c.repeatRoll.outcomes)
+            if (!protocol?.roll?.outcomes?.some((o) => o.id === outcome))
+              error("roll.repeat", id + " cannot repeat unknown outcome " + outcome);
+        }
+      }
       if (c.value !== undefined) {
         if (hasRollEffect)
           error("contribution.kind", id + " cannot combine value with roll contribution fields");
@@ -1474,10 +1490,27 @@ export function semanticValidate(document) {
     }
     for (const ref of d.capability?.emits ?? []) checkEmission(ref, id);
     if (d.capability?.activationRef) requireValue(d.capability.activationRef, id);
+    if (d.movement) {
+      requireDefinition(d.movement.eventRef, id, "event");
+      if (!d.resource || d.resource.initial !== "empty" || d.resource.dice ||
+          !["integer","number"].includes(definitions[d.resource.currentValueRef]?.valueType))
+        error("movement.pool", id + " needs an initially empty numeric resource");
+    }
+    if (d.spendMovementRef) {
+      const pool = requireDefinition(d.spendMovementRef, id, "resource");
+      if (!d.capability || !pool?.movement || (pool.movement.selection === "explicit" && !d.movementSourceRef))
+        error("movement.spend", id + " requires a movement resource and any explicit source");
+    }
+    if (d.movementSourceRef) {
+      requireDefinition(d.movementSourceRef, id);
+      if (!d.spendMovementRef) error("movement.source", id + " needs a movement action");
+    }
+    for (const ref of d.movementGrant?.expiresOn ?? []) requireDefinition(ref, id, "event");
     for (const response of d.on ?? []) {
       requireDefinition(response.eventRef, id, "event");
       const { resourceRef, emitRef, startRef, endRef, amount, condition } = response;
-      if ([resourceRef, emitRef, startRef, endRef].filter(Boolean).length !== 1 || (amount && !resourceRef))
+      if (response.offerRef) requireDefinition(response.offerRef, id, "capability");
+      if ([resourceRef, emitRef, startRef, endRef, response.offerRef].filter(Boolean).length !== 1 || (amount && !resourceRef))
         error("event.response", id + " needs exactly one response target and amounts require resources");
       if (resourceRef) checkResource(resourceRef);
       if (emitRef) checkEmission(emitRef, id);
@@ -1486,6 +1519,24 @@ export function semanticValidate(document) {
       check(amount);
       check(condition);
     }
+  }
+  const movement = character.state.movement;
+  if (movement) {
+    const ids = new Set();
+    for (const g of movement.grants) {
+      requireDefinition(g.sourceRef, "movement");
+      if (ids.has(g.id) || g.id >= movement.nextId || g.spent + g.remaining > g.amount)
+        error("movement.grant", "Invalid movement grant " + g.id);
+      ids.add(g.id);
+    }
+    if (movement.currentGrantIds.some((id) => !ids.has(id)) || movement.currentDistance > movement.turnDistance ||
+        movement.lastDistance > movement.turnDistance) error("movement.distance", "Invalid movement progress");
+  }
+  for (const [key, saved] of Object.entries(character.state.storedRolls ?? {})) {
+    const [source, name] = key.split("/");
+    const rule = definitions[source]?.contributions?.find((c) => c.id === name)?.repeatRoll;
+    if (key !== source + "/" + name || !rule?.outcomes.includes(saved.outcome))
+      error("roll.stored", "Invalid stored roll for " + key);
   }
   const activityKeys = new Set(), activityEffects = new Set();
   for (const activity of character.state.activities ?? []) {

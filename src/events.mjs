@@ -1,4 +1,5 @@
 import { activityTransition, interruptActivities, invocation, sameActivity } from "./activities.mjs";
+import { movementUpdate, ledgerFor, reconcile, emptyMovement } from "./movement.mjs";
 import { composeActions } from "./sub-actions.mjs";
 import { changeDice } from "./dice.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
@@ -8,8 +9,10 @@ import { activeInput, resolve, applyProposal } from "./resolver.mjs";
 export function proposeEvent(doc, result, eventRef, decide) {
   if (!result.events.includes(eventRef)) throw new Error("Inactive event " + eventRef);
   const { definitions } = flattenDefinitions(doc.rules.definitions);
-  if (definitions[eventRef].watch) throw new Error("Automatic events require a resource change");
-  return plan(doc, result, { changes: {}, events: [eventRef] }, decide);
+  if (definitions[eventRef].watch || Object.values(definitions).some(d => d.movement?.eventRef === eventRef))
+    throw new Error("Automatic events require a resource change");
+  const proposal = plan(doc, result, { changes: {}, events: [eventRef] }, decide);
+  return withOffers(doc, result, proposal, [], decide);
 }
 
 export function proposeUse(doc, result, id, decide, options) {
@@ -32,12 +35,22 @@ export function proposeUse(doc, result, id, decide, options) {
   }
   if (!base) throw new Error("Unavailable capability " + id);
   if (cap.resourceAction && !base.payment?.partial) throw new Error("Resource operation requires inputs");
+  if (cap.spendMovementRef) {
+    if (!options?.movement) throw new Error("Supply a movement report");
+    base = { ...base, movementRequest: options.movement };
+  } else if (options?.movement) throw new Error("Not a movement operation");
   return proposeOperation(doc, result, base, decide);
 }
 
 export function proposeOperation(doc, result, base, decide) {
   const proposal = planUse(doc, result, base, decide);
-  return base.subActions ? composeActions(doc, result, proposal, base.subActions, decide) : proposal;
+  return withOffers(doc, result, proposal, base.subActions ?? [], decide);
+}
+
+function withOffers(doc, result, proposal, subActions, decide) {
+  const offers = (proposal.ownerProposal ?? proposal).offers ?? [];
+  const steps = [...offers.map((actionRef) => ({actionRef, optional:true})), ...subActions];
+  return steps.length ? composeActions(doc, result, proposal, steps, decide) : proposal;
 }
 
 export function proposeAbandon(doc, result, activity) {
@@ -55,10 +68,11 @@ function planUse(doc, result, base, decide) {
   const { definitions } = flattenDefinitions(doc.rules.definitions);
   const transition = activityTransition(definitions, doc.character.state, base.payment, base.sustainRef);
   const moving = Object.keys(transition).length > 0;
-  if (result.subject === doc.document.id || (!base.owner && !moving))
+  if (result.subject === doc.document.id || (!base.owner && !moving && !doc.character.state.movement?.grants.length))
     return plan(doc, result, moving ? { ...base, transition } : base, decide);
   const root = resolve(doc, { context: result.context });
-  const ownerProposal = plan(doc, root, moving ? { changes: {}, ...base.owner, transition } : base.owner, decide);
+  const ownerProposal = plan(doc, root, { changes: {}, ...base.owner, sourceRef: base.sourceRef,
+    call: base.call, ...(moving && {transition}) }, decide);
   const work = applyProposal(doc, root, ownerProposal);
   const child = resolve(work, { subject: result.subject, context: result.context });
   return { ...plan(work, child, base, decide), ownerProposal };
@@ -106,7 +120,7 @@ function plan(doc, initial, base, decide) {
   function transition(writes, effects, path, relationshipChange, activities) {
     const previous = result;
     if (activities) activityChange = activities;
-    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange, activities });
+    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange, activities, movement });
     result = resolve(work, { subject, context });
     Object.assign(changes, writes);
     for (const [key, r] of Object.entries(result.resources)) {
@@ -134,13 +148,32 @@ function plan(doc, initial, base, decide) {
         enqueue(id, path);
     }
   }
-  for (const id of base.events ?? []) enqueue(id, []);
+  const offers = [];
   const direct = { ...base.changes };
+  const view = initial.movement;
+  const poolKey = view && defs[view.resourceRef].resource.currentValueRef;
+  let movement, moved;
+  const resetting = view?.currentDistance && initial.responses.some(r =>
+    r.resourceRef === view.resourceRef && r.amount === undefined && !r.condition && base.events?.includes(r.eventRef));
+  if (view && !base.sourceRef && direct[poolKey] !== undefined) {
+    movement = ledgerFor(view);
+    reconcile(movement, direct[poolKey], view.resourceRef);
+  }
+  if (resetting || (view && base.sourceRef && (base.movementRequest || view.grants.length || direct[poolKey] !== undefined))) {
+    const update = movementUpdate(initial, defs, base);
+    movement = update.ledger;
+    if (update.remaining !== view.remaining || direct[poolKey] !== undefined) direct[poolKey] = update.remaining;
+    if (update.event) {
+      moved = update.event;
+      enqueue(view.eventRef, []);
+    }
+  }
+  for (const id of base.events ?? []) enqueue(id, []);
   for (const [key, deltas] of Object.entries(base.diceChanges ?? {})) {
     const pool = result.resources[key];
     direct[key] = deltas.reduce((dice, delta) => changeDice(pool, dice, delta, decide), pool.dice);
   }
-  if (Object.keys(direct).length || base.relationshipChange || base.transition)
+  if (Object.keys(direct).length || base.relationshipChange || base.transition || moved)
     transition(direct, base.transition?.effects, [], base.relationshipChange, base.transition?.activities);
   while (queue.length) {
     const { ref, path } = queue.shift();
@@ -151,6 +184,8 @@ function plan(doc, initial, base, decide) {
         owner ??= resolve(work, { context });
       const activity = activeInput(id, result.active, owner?.active);
       if (activity !== undefined) return activity;
+      if (moved && ref === view.eventRef && id.startsWith("rolemodel.context.event."))
+        return moved[id.slice("rolemodel.context.event.".length)];
       if (base.inputs && Object.hasOwn(base.inputs, id)) return base.inputs[id];
       if (base.rollContext && Object.hasOwn(base.rollContext, id)) return base.rollContext[id];
       if (id.startsWith("rolemodel.context.roll.extra.")) return 0;
@@ -166,10 +201,20 @@ function plan(doc, initial, base, decide) {
       else effects[id]--;
       log.push({ eventRef: ref, owner: id, effectRef: id, remaining: effects[id] });
     }
+    if (view) {
+      const expired = (movement ?? view).grants.filter((g) =>
+        g.remaining && defs[g.sourceRef]?.movementGrant?.expiresOn?.includes(ref));
+      if (expired.length) {
+        movement ??= ledgerFor(view);
+        for (const g of movement.grants) if (expired.some((e) => e.id === g.id)) g.remaining = 0;
+        writes[poolKey] = movement.grants.reduce((n,g) => n + g.remaining, 0);
+      }
+    }
     for (const response of result.responses) {
       const { owner, eventRef, resourceRef, condition, amount, emitRef, startRef, endRef } = response;
       if (eventRef !== ref || (condition && !boolean(evaluate(condition, read)))) continue;
-      if (emitRef) enqueue(emitRef, path);
+      if (response.offerRef) offers.push(response.offerRef);
+      else if (emitRef) enqueue(emitRef, path);
       else if (resourceRef) {
         const key = defs[resourceRef].resource.currentValueRef;
         const pool = result.resources[key];
@@ -204,6 +249,11 @@ function plan(doc, initial, base, decide) {
           ? Math.min(pool.maximum ?? Infinity, Math.max(0, before + typed("number", evaluate(amount, read))))
           : (pool.maximum ?? 0);
         writes[key] = typed(defs[key].valueType, after);
+        if (key === poolKey) {
+          movement ??= ledgerFor(view);
+          if (amount === undefined) movement = emptyMovement();
+          reconcile(movement, after, owner);
+        }
         log.push({ eventRef, owner, resourceRef, before, after });
       } else {
         if (startRef) {
@@ -220,9 +270,26 @@ function plan(doc, initial, base, decide) {
       : undefined;
     transition(writes, effects, path, undefined, activities);
   }
+  // Expiry also applies to events emitted as part of the same operation.
+  let storedRolls = base.storedRolls;
+  if (subject === doc.document.id && events.length) {
+    const saved = storedRolls ?? doc.character.state.storedRolls;
+    for (const key of Object.keys(saved ?? {})) {
+      const [source, name] = key.split("/");
+      const rule = defs[source]?.contributions?.find((c) => c.id === name)?.repeatRoll;
+      if (!rule || rule.resetOn.some((ref) => events.includes(ref))) {
+        storedRolls ??= { ...saved };
+        delete storedRolls[key];
+      }
+    }
+  }
   return {
     changes,
     events,
+    ...(movement && {movement}),
+    ...(moved && {moved}),
+    ...(offers.length && {offers}),
+    ...(storedRolls && { storedRolls }),
     log,
     ...(base.roll && { roll: base.roll }),
     ...(base.relationshipChange && { relationshipChange: base.relationshipChange }),
