@@ -950,7 +950,7 @@ The optional `trigger` is descriptive text for a circumstance the player checks.
 Use `contributions` to hook into an operation and `availability` for a
 machine-checkable condition. A resolver can report
 `grantedBy` as a map from active IDs to direct granting definition IDs
-for milestone grants and `grant`. Multiple grants of the same ID still
+for milestone grants, milestone choices, `grant`, and selected choice options. Multiple grants of the same ID still
 activate one definition per subject.
 A sheet can display grants in a plan preview without applying proposals.
 
@@ -1208,44 +1208,61 @@ it supplies a `dice` expression, optional `modifier`, `adjustment` and
 `emits` (including from `onOutcome`) dispatch to the root (or actor when
 unowned).
 
-### Movement
+### Resource grants and consumption
 
-A character can track one initially empty numeric resource with a `movement`
-policy. The resource sets `selection`, `timing`, `combinable`, positive integer
-costs per terrain unit in `terrain`, and the completion event in `eventRef`.
-Resource resets clear the grants and distances. Reporting travel is optional.
+An initially empty numeric resource may declare a `grantPolicy`. Each such
+resource tracks its own balance by source, open sequence and totals. The
+ruleset supplies the meaning of a unit, the available rates and a distinct
+completion event. For example, a crafting resource could declare
+
+```yaml
+grantPolicy:
+  eventRef: forge.BatchFinished
+  selection: automatic
+  timing: retained
+  combinable: true
+  finishOnAction: false
+  rates: { Plain: 1, Decorated: 3 }
+  labels: { units: Pieces, rate: Finish, source: Materials, complete: Finish batch }
+```
 
 Each gain creates a grant attributed to the capability or event responder.
-A source may set `movementGrant` to override timing, combination, specific
-terrain costs, travel `type` (default `walk`), numeric `priority`, or `expiresOn`
-events. An immediate allowance expires when movement finishes or a separate
-action starts. A turn allowance lasts until expiry or reset. Only combinable
-grants may share a continuous move.
+An unattributed balance is attributed to the resource. A source can set
+`grantOverride` with a `resourceRef` and overrides for timing, combination,
+individual rates, grant `type` (default `default`), numeric priority or
+`expiresOn` events. Immediate grants expire on completion or the next
+separate action. Retained grants last until expiry or reset. Only combinable
+grants can share a sequence.
 
-A capability with `spendMovementRef` accepts a `movement` option in
-`proposeUse`. Supply up to 256 ordered segments with positive integer
-`distance`, a terrain key, and optional `type` and `grantId`. The engine
-computes the entire cost before committing any changes. In automatic mode
-a grant ID overrides the default order. Immediate grants come first, then
-lower priority numbers, grants with expiry events, lower cost and older IDs.
-Selection proceeds in segment order. Use explicit IDs to reserve a grant for
-later terrain. With `playerChoice` each segment requires an ID. With
-`explicit` the capability pins the source through `movementSourceRef`.
+A capability with `consumeRef` accepts a `consumption` option in `proposeUse`.
+Supply up to 256 ordered `segments` with positive integer `units`, a `rate`
+key and optional `type` and `grantId`. The engine computes costs atomically.
+In automatic mode an ID overrides the default order. Immediate grants come
+first, then lower priority numbers, grants with expiry events, lower cost
+and older IDs. With `playerChoice` every segment requires an ID. With
+`explicit` the capability pins the source through `grantSourceRef`.
 
-Set `complete` to false to continue the same move in the next report. A
-completed report (the default) may use an empty segment list to stop an
-open move. An intervening action also closes the move. The completion event
-exposes `$event.distance`, `$event.cost`, `$event.turnDistance` and
-`$event.grantIds`. An event response can use `offerRef` to offer an optional
-sub-action through the normal decision flow.
+An immediate `grantOverride` on a capability that gains the resource may
+set `consumeOnGain` to a rate key. The activation closes any open sequence
+and spends only the new grant in a separate, completed sequence. Supply one
+segment with that rate and a positive number of units up to the affordable
+maximum. Omitting the report spends the maximum. Any unused portion expires.
+The resolver emits each completion in order, with independent payloads and
+source filters. The proposal summary retains the latest completion per event.
 
-The resolved `movement` view exposes the remaining resource, terrain rules,
-and grants with `id`, `sourceRef`, `amount`, `spent`, `remaining` and
-`distanceTravelled`. The saved ledger lives in `character.state.movement`.
-Legacy balances become grants from the resource itself. Formulas can read
-`$movement.remaining`, `$movement.currentDistance` (open move),
-`$movement.lastDistance` (last completed move) and `$movement.turnDistance`
-(including the open move). Costs and distance are tracked independently.
+Set `complete` to false to continue a sequence. A completed report (the
+default) may use an empty segment list to finish an open sequence.
+`finishOnAction` closes an open sequence on another action when true.
+Completion exposes `$event.units`, `$event.cost`, `$event.totalUnits`,
+`$event.resourceRef` and `$event.grantIds`. A response with `grantSourceRef`
+matches only grants spent in that sequence. Proposals expose `completions`
+keyed by event ID.
+
+The resolved `ledgers` and saved `character.state.ledgers` are keyed by
+resource ID. Each grant records its ID, source, amount, cost spent, remaining
+balance and units. Formulas can read `$ledger.forge.Materials.currentUnits`,
+`currentCost`, `lastUnits`, `totalUnits` (including the open sequence) and
+`remaining` using the same prefix. Resource resets clear grants and counters.
 
 ### Repeating a roll result
 
@@ -1633,6 +1650,13 @@ boolean expression `condition` and exactly one response.
 | `emitRef` | Enqueue another event. |
 | `startRef` | Activate or restart an effect on this subject. |
 | `endRef` | Remove a previously started effect. |
+| `offerRef` | Offer a particular capability as an optional sub-action. |
+| `offer` | Offer a sub-action by reference or filter using the ordinary sub-action contract. |
+
+An `offer` is always optional. Its `prompt` can explain eligibility to the
+player. With `activationCost: included`, accepting waives the activation
+price while preserving other costs and attack accounting. The host can
+skip without cancelling the parent operation.
 
 A capability MAY list event IDs in `emits`. A watched event instead observes
 changes to a resource, for example

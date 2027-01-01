@@ -1,5 +1,5 @@
 import { activityTransition, interruptActivities, invocation, sameActivity } from "./activities.mjs";
-import { movementUpdate, ledgerFor, reconcile, emptyMovement } from "./movement.mjs";
+import { grantOverride, updateGrants, ledgerFor, reconcile, emptyLedger } from "./grants.mjs";
 import { composeActions } from "./sub-actions.mjs";
 import { changeDice } from "./dice.mjs";
 import { boolean, evaluate, typed } from "./expressions.mjs";
@@ -9,7 +9,7 @@ import { activeInput, resolve, applyProposal } from "./resolver.mjs";
 export function proposeEvent(doc, result, eventRef, decide) {
   if (!result.events.includes(eventRef)) throw new Error("Inactive event " + eventRef);
   const { definitions } = flattenDefinitions(doc.rules.definitions);
-  if (definitions[eventRef].watch || Object.values(definitions).some(d => d.movement?.eventRef === eventRef))
+  if (definitions[eventRef].watch || Object.values(definitions).some(d => d.grantPolicy?.eventRef === eventRef))
     throw new Error("Automatic events require a resource change");
   const proposal = plan(doc, result, { changes: {}, events: [eventRef] }, decide);
   return withOffers(doc, result, proposal, [], decide);
@@ -35,10 +35,19 @@ export function proposeUse(doc, result, id, decide, options) {
   }
   if (!base) throw new Error("Unavailable capability " + id);
   if (cap.resourceAction && !base.payment?.partial) throw new Error("Resource operation requires inputs");
-  if (cap.spendMovementRef) {
-    if (!options?.movement) throw new Error("Supply a movement report");
-    base = { ...base, movementRequest: options.movement };
-  } else if (options?.movement) throw new Error("Not a movement operation");
+  if (base.grantConsumption) {
+    const { rate, maximum } = base.grantConsumption;
+    const report = options?.consumption ?? { segments: [{ rate, units: maximum }] };
+    const segment = report.segments?.[0];
+    if (!Array.isArray(report.segments) || report.segments.length !== 1 ||
+        (report.complete ?? true) !== true || segment?.rate !== rate || segment.grantId !== undefined ||
+        segment.type !== undefined || !Number.isSafeInteger(segment.units) || segment.units < 1 || segment.units > maximum)
+      throw new Error("Invalid consumption of new grant");
+    base = { ...base, grantConsumption: { ...base.grantConsumption, units: segment.units } };
+  } else if (cap.consumeRef && !base.payment?.partial) {
+    if (!options?.consumption) throw new Error("Supply a consumption report");
+    base = { ...base, consumeRef: cap.consumeRef, consumption: options.consumption };
+  } else if (options?.consumption) throw new Error("Not a grant consumption operation");
   return proposeOperation(doc, result, base, decide);
 }
 
@@ -49,7 +58,9 @@ export function proposeOperation(doc, result, base, decide) {
 
 function withOffers(doc, result, proposal, subActions, decide) {
   const offers = (proposal.ownerProposal ?? proposal).offers ?? [];
-  const steps = [...offers.map((actionRef) => ({actionRef, optional:true})), ...subActions];
+  const steps = offers.map(offer =>
+    typeof offer === "string" ? { actionRef: offer, optional: true } : { ...offer, optional: true });
+  steps.push(...subActions);
   return steps.length ? composeActions(doc, result, proposal, steps, decide) : proposal;
 }
 
@@ -68,7 +79,7 @@ function planUse(doc, result, base, decide) {
   const { definitions } = flattenDefinitions(doc.rules.definitions);
   const transition = activityTransition(definitions, doc.character.state, base.payment, base.sustainRef);
   const moving = Object.keys(transition).length > 0;
-  if (result.subject === doc.document.id || (!base.owner && !moving && !doc.character.state.movement?.grants.length))
+  if (result.subject === doc.document.id || (!base.owner && !moving && !Object.values(doc.character.state.ledgers ?? {}).some(l => l.grants.length)))
     return plan(doc, result, moving ? { ...base, transition } : base, decide);
   const root = resolve(doc, { context: result.context });
   const ownerProposal = plan(doc, root, { changes: {}, ...base.owner, sourceRef: base.sourceRef,
@@ -112,15 +123,15 @@ function plan(doc, initial, base, decide) {
   let work = doc,
     activityChange,
     result = initial;
-  function enqueue(ref, path) {
+  function enqueue(ref, path, completion) {
     if (path.includes(ref)) throw new Error("Circular event chain: " + [...path, ref].join(" → "));
     if (events.length + queue.length >= 128) throw new Error("Event chain limit exceeded");
-    queue.push({ ref, path: [...path, ref] });
+    queue.push({ ref, completion, path: [...path, ref] });
   }
   function transition(writes, effects, path, relationshipChange, activities) {
     const previous = result;
     if (activities) activityChange = activities;
-    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange, activities, movement });
+    work = applyProposal(work, previous, { changes: writes, effects, relationshipChange, activities, ledgers: Object.keys(ledgers).length ? ledgers : undefined });
     result = resolve(work, { subject, context });
     Object.assign(changes, writes);
     for (const [key, r] of Object.entries(result.resources)) {
@@ -150,22 +161,29 @@ function plan(doc, initial, base, decide) {
   }
   const offers = [];
   const direct = { ...base.changes };
-  const view = initial.movement;
-  const poolKey = view && defs[view.resourceRef].resource.currentValueRef;
-  let movement, moved;
-  const resetting = view?.currentDistance && initial.responses.some(r =>
-    r.resourceRef === view.resourceRef && r.amount === undefined && !r.condition && base.events?.includes(r.eventRef));
-  if (view && !base.sourceRef && direct[poolKey] !== undefined) {
-    movement = ledgerFor(view);
-    reconcile(movement, direct[poolKey], view.resourceRef);
-  }
-  if (resetting || (view && base.sourceRef && (base.movementRequest || view.grants.length || direct[poolKey] !== undefined))) {
-    const update = movementUpdate(initial, defs, base);
-    movement = update.ledger;
-    if (update.remaining !== view.remaining || direct[poolKey] !== undefined) direct[poolKey] = update.remaining;
-    if (update.event) {
-      moved = update.event;
-      enqueue(view.eventRef, []);
+  const views = Object.values(initial.ledgers ?? {});
+  const ledgers = {};
+  const completions = {};
+  const consuming = base.consumeRef ?? base.grantConsumption?.resourceRef;
+  if (consuming && !initial.ledgers?.[consuming]) throw new Error("Inactive grant resource");
+  for (const view of views) {
+    const { resourceRef, eventRef } = view;
+    const key = defs[resourceRef].resource.currentValueRef;
+    const resetting = view.currentUnits && initial.responses.some(r =>
+      r.resourceRef === resourceRef && r.amount === undefined && !r.condition && base.events?.includes(r.eventRef));
+    if (!base.sourceRef && direct[key] !== undefined) {
+      ledgers[resourceRef] = ledgerFor(view);
+      reconcile(ledgers[resourceRef], direct[key], resourceRef);
+    }
+    if (!resetting && !(base.sourceRef && (consuming === resourceRef || view.grants.length || direct[key] !== undefined))) continue;
+    const update = updateGrants(view, defs, base, resetting);
+    ledgers[resourceRef] = update.ledger;
+    if (update.remaining !== view.remaining || direct[key] !== undefined) direct[key] = update.remaining;
+    for (const event of [update.previous, update.event]) {
+      if (!event) continue;
+      const sources = update.ledger.grants.filter(g => event.grantIds.includes(g.id)).map(g => g.sourceRef);
+      completions[eventRef] = { ...event, resourceRef };
+      enqueue(eventRef, [], { ...completions[eventRef], sources });
     }
   }
   for (const id of base.events ?? []) enqueue(id, []);
@@ -173,10 +191,10 @@ function plan(doc, initial, base, decide) {
     const pool = result.resources[key];
     direct[key] = deltas.reduce((dice, delta) => changeDice(pool, dice, delta, decide), pool.dice);
   }
-  if (Object.keys(direct).length || base.relationshipChange || base.transition || moved)
+  if (Object.keys(direct).length || base.relationshipChange || base.transition || Object.keys(ledgers).length)
     transition(direct, base.transition?.effects, [], base.relationshipChange, base.transition?.activities);
   while (queue.length) {
-    const { ref, path } = queue.shift();
+    const { ref, path, completion } = queue.shift();
     events.push(ref);
     let owner;
     const read = (id) => {
@@ -184,8 +202,8 @@ function plan(doc, initial, base, decide) {
         owner ??= resolve(work, { context });
       const activity = activeInput(id, result.active, owner?.active);
       if (activity !== undefined) return activity;
-      if (moved && ref === view.eventRef && id.startsWith("rolemodel.context.event."))
-        return moved[id.slice("rolemodel.context.event.".length)];
+      if (completion && id.startsWith("rolemodel.context.event."))
+        return completion[id.slice("rolemodel.context.event.".length)];
       if (base.inputs && Object.hasOwn(base.inputs, id)) return base.inputs[id];
       if (base.rollContext && Object.hasOwn(base.rollContext, id)) return base.rollContext[id];
       if (id.startsWith("rolemodel.context.roll.extra.")) return 0;
@@ -201,19 +219,23 @@ function plan(doc, initial, base, decide) {
       else effects[id]--;
       log.push({ eventRef: ref, owner: id, effectRef: id, remaining: effects[id] });
     }
-    if (view) {
-      const expired = (movement ?? view).grants.filter((g) =>
-        g.remaining && defs[g.sourceRef]?.movementGrant?.expiresOn?.includes(ref));
+    for (const view of views) {
+      const { resourceRef } = view;
+      const expired = (ledgers[resourceRef] ?? view).grants.filter(g =>
+        g.remaining && grantOverride(defs, g.sourceRef, resourceRef)?.expiresOn?.includes(ref));
       if (expired.length) {
-        movement ??= ledgerFor(view);
-        for (const g of movement.grants) if (expired.some((e) => e.id === g.id)) g.remaining = 0;
-        writes[poolKey] = movement.grants.reduce((n,g) => n + g.remaining, 0);
+        const ledger = ledgers[resourceRef] ??= ledgerFor(view);
+        for (const g of ledger.grants) if (expired.some(e => e.id === g.id)) g.remaining = 0;
+        writes[defs[resourceRef].resource.currentValueRef] = ledger.grants.reduce((n,g) => n + g.remaining, 0);
       }
     }
     for (const response of result.responses) {
       const { owner, eventRef, resourceRef, condition, amount, emitRef, startRef, endRef } = response;
       if (eventRef !== ref || (condition && !boolean(evaluate(condition, read)))) continue;
-      if (response.offerRef) offers.push(response.offerRef);
+      // Use pre-reset provenance even when the same operation clears the resource.
+      if (response.grantSourceRef && !completion?.sources.includes(response.grantSourceRef)) continue;
+      if (response.offer) offers.push(response.offer);
+      else if (response.offerRef) offers.push(response.offerRef);
       else if (emitRef) enqueue(emitRef, path);
       else if (resourceRef) {
         const key = defs[resourceRef].resource.currentValueRef;
@@ -249,10 +271,10 @@ function plan(doc, initial, base, decide) {
           ? Math.min(pool.maximum ?? Infinity, Math.max(0, before + typed("number", evaluate(amount, read))))
           : (pool.maximum ?? 0);
         writes[key] = typed(defs[key].valueType, after);
-        if (key === poolKey) {
-          movement ??= ledgerFor(view);
-          if (amount === undefined) movement = emptyMovement();
-          reconcile(movement, after, owner);
+        const view = initial.ledgers?.[resourceRef];
+        if (view) {
+          if (amount === undefined) ledgers[resourceRef] = emptyLedger();
+          reconcile(ledgers[resourceRef] ??= ledgerFor(view), after, owner);
         }
         log.push({ eventRef, owner, resourceRef, before, after });
       } else {
@@ -286,8 +308,8 @@ function plan(doc, initial, base, decide) {
   return {
     changes,
     events,
-    ...(movement && {movement}),
-    ...(moved && {moved}),
+    ...(Object.keys(ledgers).length && { ledgers }),
+    ...(Object.keys(completions).length && { completions }),
     ...(offers.length && {offers}),
     ...(storedRolls && { storedRolls }),
     log,

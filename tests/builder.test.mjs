@@ -185,6 +185,7 @@ test("Protocols define activations, sheet sections, labels, order, and instance 
   selectOptions(doc.character.build.advancement.selections, "voyage.job", ["voyage.scout"]);
   const result = resolve(initializeState(doc));
   assert.deepEqual(result.grantedBy["voyage.ping"], ["voyage.scout"]);
+  assert.deepEqual(result.grantedBy["voyage.scout"], ["voyage.job"]);
   assert(result.conformances["voyage.ping"]["voyage.signal"]);
 
   // Reordering presentation.order updates section order without changing system.

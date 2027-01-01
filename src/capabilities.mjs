@@ -152,6 +152,16 @@ export function availability(
       reasons.push(e.message);
       unknown = true;
     }
+    const grant = def?.grantOverride;
+    if (grant?.consumeOnGain && !payment?.partial && !unknown) {
+      const { resourceRef, consumeOnGain: rate } = grant;
+      const pool = defs[resourceRef];
+      const key = pool.resource.currentValueRef;
+      const price = grant.rates?.[rate] ?? pool.grantPolicy.rates[rate];
+      const maximum = Math.floor((local.changes[key] - resources[key]?.current) / price);
+      if (!Number.isSafeInteger(maximum) || maximum < 1) reasons.push("Insufficient grant for " + resourceRef);
+      else local.grantConsumption = { resourceRef, rate, maximum };
+    }
     const available = unknown ? null : !reasons.length;
     if (Object.keys(remote.changes).length || remote.diceChanges) local.owner = remote;
     return {

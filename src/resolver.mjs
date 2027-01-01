@@ -7,7 +7,7 @@ import {
 } from "./protocols.mjs";
 import { matches, queryDependencies, rankOf, rankSources, toposortQueries } from "./progressions.mjs";
 export { matches };
-import { ledgerFor, movementView } from "./movement.mjs";
+import { ledgerFor, grantViews } from "./grants.mjs";
 import { activationTerms, invocation } from "./activities.mjs";
 import { availability } from "./capabilities.mjs";
 import { rollable } from "./rolls.mjs";
@@ -215,10 +215,13 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
     "rolemodel.context.characterLevel": level,
     "rolemodel.context.attached": attachedTo(child, doc.document.id, defs),
   };
-  for (const key of ["currentDistance", "lastDistance", "turnDistance"])
-    variables["rolemodel.context.movement." + key] = state.movement?.[key] ?? 0;
   for (const d of Object.values(defs)) {
-    if (d.movement) variables["rolemodel.context.movement.remaining"] = state.values[d.resource.currentValueRef] ?? 0;
+    if (d.grantPolicy) {
+      const prefix = "rolemodel.context.ledger." + d.id + ".";
+      for (const key of ["currentUnits", "lastUnits", "totalUnits", "currentCost"])
+        variables[prefix + key] = state.ledgers?.[d.id]?.[key] ?? 0;
+      variables[prefix + "remaining"] = state.values[d.resource.currentValueRef] ?? 0;
+    }
     if (d.relationship)
       variables["rolemodel.context.linked." + d.id] = child?.links?.[d.id] === doc.document.id;
     if (d.kind === "query") variables[d.id] = [];
@@ -343,12 +346,17 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
     const requests = [...inheritedGrants],
       sources = [...seeds];
     childGrants = [];
+    const direct = new Set();
     grantedBy = {};
-    function grant(ref, owner) {
+    function recordGrant(ref, owner) {
       const id = overrides.get(ref) ?? ref;
       const owners = (grantedBy[id] ??= []);
       if (!owners.includes(owner)) owners.push(owner);
       queue.push(ref);
+      return id;
+    }
+    function grant(ref, owner) {
+      direct.add(recordGrant(ref, owner));
     }
     const meetsRequirements = (ref) =>
       (defs[ref].requiresRefs ?? []).every((req) => {
@@ -420,7 +428,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
       for (const milestone of d.milestones ?? []) {
         if (!(milestone.level <= rank)) continue;
         for (const target of milestone.grantRefs ?? []) grant(target, id);
-        queue.push(...(milestone.choiceRefs ?? []));
+        for (const choiceRef of milestone.choiceRefs ?? []) recordGrant(choiceRef, id);
         rows.push(...(milestone.mechanics ?? []));
       }
       for (const m of rows) {
@@ -475,7 +483,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
           selectionStatuses[id] = "invalid";
         } else {
           selectionStatuses[id] = "active";
-          queue.push(...options);
+          for (const opt of options) recordGrant(opt, id);
         }
       }
     }
@@ -517,7 +525,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
       progressionLevels[id] = variables["rolemodel.context.progressionLevel." + id] = rank;
     }
     prevDirect.clear();
-    for (const id of next) if (grantedBy[id]?.length) prevDirect.add(id);
+    for (const id of next) if (direct.has(id)) prevDirect.add(id);
     const nextQueries = { ...queries };
     for (const queryId of queryOrder) {
       if (!activeDepQueries.has(queryId)) continue;
@@ -647,8 +655,9 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
           }
         }
       }
-      if (d.movementSourceRef) capability.movementSourceRef = d.movementSourceRef;
-      if (d.spendMovementRef) capability.spendMovementRef = d.spendMovementRef;
+      if (d.grantSourceRef) capability.grantSourceRef = d.grantSourceRef;
+      if (d.consumeRef) capability.consumeRef = d.consumeRef;
+      if (d.grantOverride?.consumeOnGain) capability.consumeRef = d.grantOverride.resourceRef;
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const rollProtocols = [
         ...new Set([
@@ -735,9 +744,9 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [
       ...Object.keys(effects).flatMap((id) => defs[id].duration?.eventRef ?? []),
     ]),
   ].sort();
-  const movement = !child && movementView(state, resources, defs);
+  const ledgers = !child && grantViews(state, resources, defs);
   return {
-    ...(movement && {movement}),
+    ...(ledgers && Object.keys(ledgers).length && { ledgers }),
     events,
     ...(state.activities && { activities: structuredClone(state.activities) }),
     responses,
@@ -826,7 +835,7 @@ export function applyProposal(doc, result, proposal) {
     if (Object.keys(proposal.storedRolls).length) copy.character.state.storedRolls = structuredClone(proposal.storedRolls);
     else delete copy.character.state.storedRolls;
   }
-  if (proposal.movement) copy.character.state.movement = structuredClone(proposal.movement);
+  if (proposal.ledgers) Object.assign(copy.character.state.ledgers ??= {}, structuredClone(proposal.ledgers));
   if (proposal.activities) {
     if (proposal.activities.length) copy.character.state.activities = structuredClone(proposal.activities);
     else delete copy.character.state.activities;
@@ -838,7 +847,8 @@ export function applyProposal(doc, result, proposal) {
   }
   if (proposal.correction) {
     const corrected = resolve(copy, { subject: result.subject });
-    if (corrected.movement) copy.character.state.movement = ledgerFor(corrected.movement);
+    for (const [ref, view] of Object.entries(corrected.ledgers ?? {}))
+      (copy.character.state.ledgers ??= {})[ref] = ledgerFor(view);
     recordResources(copy, corrected);
   }
   // Linking can change the owner's resource limits through onAttach.

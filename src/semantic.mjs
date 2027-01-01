@@ -502,7 +502,8 @@ export function semanticValidate(document) {
     }
     checkFilter(d.choice?.optionFilter);
     checkFilter(d.query);
-    for (const sub of d.capability?.subActions ?? []) {
+    const offered = (d.on ?? []).flatMap(r => r.offer ? [r.offer] : []);
+    for (const sub of [...(d.capability?.subActions ?? []), ...offered]) {
       checkFilter(sub.filter);
       if (sub.actionRef) {
         const target = requireDefinition(sub.actionRef, id, "capability");
@@ -898,11 +899,15 @@ export function semanticValidate(document) {
   const diceValues = new Set(
     Object.values(definitions).flatMap((d) => (d.resource?.dice ? [d.resource.currentValueRef] : [])),
   );
-  const movementPools = Object.values(definitions).filter(d => d.movement);
-  if (movementPools.length > 1) error("movement.pool", "Only one movement resource is supported");
-  const movementEvent = movementPools[0]?.movement.eventRef;
+  const completionEvents = new Set();
+  for (const d of Object.values(definitions)) {
+    if (!d.grantPolicy) continue;
+    const ref = d.grantPolicy.eventRef;
+    if (completionEvents.has(ref)) error("grant.event", "Duplicate grant completion event " + ref);
+    completionEvents.add(ref);
+  }
   function checkEmission(ref, id) {
-    if (ref === movementEvent) error("event.automatic", id + " cannot emit a movement report directly");
+    if (completionEvents.has(ref)) error("event.automatic", id + " cannot emit a grant report directly");
     if (requireDefinition(ref, id, "event")?.watch)
       error("event.automatic", id + " cannot emit a watched event directly");
   }
@@ -1490,27 +1495,46 @@ export function semanticValidate(document) {
     }
     for (const ref of d.capability?.emits ?? []) checkEmission(ref, id);
     if (d.capability?.activationRef) requireValue(d.capability.activationRef, id);
-    if (d.movement) {
-      requireDefinition(d.movement.eventRef, id, "event");
+    if (d.grantPolicy) {
+      requireDefinition(d.grantPolicy.eventRef, id, "event");
       if (!d.resource || d.resource.initial !== "empty" || d.resource.dice ||
           !["integer","number"].includes(definitions[d.resource.currentValueRef]?.valueType))
-        error("movement.pool", id + " needs an initially empty numeric resource");
+        error("ledger.pool", id + " needs an initially empty numeric resource");
     }
-    if (d.spendMovementRef) {
-      const pool = requireDefinition(d.spendMovementRef, id, "resource");
-      if (!d.capability || !pool?.movement || (pool.movement.selection === "explicit" && !d.movementSourceRef))
-        error("movement.spend", id + " requires a movement resource and any explicit source");
+    if (d.consumeRef) {
+      const pool = requireDefinition(d.consumeRef, id, "resource");
+      if (!d.capability || !pool?.grantPolicy || (pool.grantPolicy.selection === "explicit" && !d.grantSourceRef))
+        error("ledger.spend", id + " requires a grant resource and any explicit source");
     }
-    if (d.movementSourceRef) {
-      requireDefinition(d.movementSourceRef, id);
-      if (!d.spendMovementRef) error("movement.source", id + " needs a movement action");
+    if (d.grantSourceRef) {
+      requireDefinition(d.grantSourceRef, id);
+      if (!d.consumeRef) error("ledger.source", id + " needs a grant action");
     }
-    for (const ref of d.movementGrant?.expiresOn ?? []) requireDefinition(ref, id, "event");
+    if (d.grantOverride) {
+      const pool = requireDefinition(d.grantOverride.resourceRef, id, "resource");
+      if (!pool?.grantPolicy || Object.keys(d.grantOverride.rates ?? {}).some(k => !Object.hasOwn(pool.grantPolicy.rates, k)))
+        error("grant.override", id + " needs a grant policy with matching rates");
+    }
+    const rate = d.grantOverride?.consumeOnGain;
+    if (rate) {
+      const pool = definitions[d.grantOverride.resourceRef];
+      if (!Object.hasOwn(pool?.grantPolicy?.rates ?? {}, rate) || d.consumeRef ||
+          !d.capability?.gains?.[pool.resource?.currentValueRef] || d.grantOverride.timing !== "immediate")
+        error("grant.consume", id + " needs an immediate capability gain and a defined rate");
+    }
+    for (const ref of d.grantOverride?.expiresOn ?? []) requireDefinition(ref, id, "event");
     for (const response of d.on ?? []) {
       requireDefinition(response.eventRef, id, "event");
       const { resourceRef, emitRef, startRef, endRef, amount, condition } = response;
       if (response.offerRef) requireDefinition(response.offerRef, id, "capability");
-      if ([resourceRef, emitRef, startRef, endRef, response.offerRef].filter(Boolean).length !== 1 || (amount && !resourceRef))
+      if (response.grantSourceRef) {
+        requireDefinition(response.grantSourceRef, id);
+        if (!completionEvents.has(response.eventRef))
+          error("ledger.event", id + " can only filter sources on grant completion");
+      }
+      if (response.offer?.optional === false)
+        error("event.offer", id + " cannot require an offered action");
+      if ([resourceRef, emitRef, startRef, endRef, response.offerRef, response.offer].filter(Boolean).length !== 1 || (amount && !resourceRef))
         error("event.response", id + " needs exactly one response target and amounts require resources");
       if (resourceRef) checkResource(resourceRef);
       if (emitRef) checkEmission(emitRef, id);
@@ -1520,17 +1544,17 @@ export function semanticValidate(document) {
       check(condition);
     }
   }
-  const movement = character.state.movement;
-  if (movement) {
+  for (const [ref, ledger] of Object.entries(character.state.ledgers ?? {})) {
+    if (!requireDefinition(ref, "ledger", "resource")?.grantPolicy) error("grant.pool", "Unknown ledger " + ref);
     const ids = new Set();
-    for (const g of movement.grants) {
-      requireDefinition(g.sourceRef, "movement");
-      if (ids.has(g.id) || g.id >= movement.nextId || g.spent + g.remaining > g.amount)
-        error("movement.grant", "Invalid movement grant " + g.id);
+    for (const g of ledger.grants) {
+      requireDefinition(g.sourceRef, "grant");
+      if (ids.has(g.id) || g.id >= ledger.nextId || g.spent + g.remaining > g.amount)
+        error("ledger.grant", "Invalid grant " + g.id);
       ids.add(g.id);
     }
-    if (movement.currentGrantIds.some((id) => !ids.has(id)) || movement.currentDistance > movement.turnDistance ||
-        movement.lastDistance > movement.turnDistance) error("movement.distance", "Invalid movement progress");
+    if (ledger.currentGrantIds.some((id) => !ids.has(id)) || ledger.currentUnits > ledger.totalUnits ||
+        ledger.lastUnits > ledger.totalUnits) error("ledger.units", "Invalid grant progress");
   }
   for (const [key, saved] of Object.entries(character.state.storedRolls ?? {})) {
     const [source, name] = key.split("/");

@@ -56,7 +56,7 @@ export function composeActions(doc, actor, parent, specs, decide) {
       const selected =
         options.length === 1 && !optional
           ? 0
-          : decide?.({ operation: "subAction", options, optional, index, count });
+          : decide?.({ operation: "subAction", options, optional, index, count, ...(spec.prompt && { prompt: spec.prompt }) });
       if (optional && selected === -1) break;
       if (!Number.isSafeInteger(selected) || !options[selected])
         throw new Error("Choose an eligible sub-action");
@@ -75,6 +75,7 @@ export function composeActions(doc, actor, parent, specs, decide) {
               project,
               id,
               activation,
+              activationCost: spec.activationCost,
               name,
               index,
               count,

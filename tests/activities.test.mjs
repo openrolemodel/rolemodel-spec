@@ -178,3 +178,18 @@ test("A conditional child skips an absent grant, never an unaffordable granted u
   assert.throws(() => use(validate(doc)), /No eligible sub-action/);
   assert.equal(left(doc), 2);
 });
+
+test("Event offers validate sources, optionality and sub-action targets", () => {
+  const doc = fixture();
+  const response = { eventRef: "dusk.rest", offer: { actionRef: cast, activationCost: "included" } };
+  defs(doc)["dusk.mage"].on = [response];
+  validate(doc);
+  response.grantSourceRef = cast;
+  assert.throws(() => validate(doc), /only filter sources on grant completion/);
+  delete response.grantSourceRef;
+  response.offer.optional = false;
+  assert.throws(() => validate(doc), /cannot require an offered action/);
+  delete response.offer.optional;
+  response.offer.actionRef = "dusk.unknown";
+  assert.throws(() => validate(doc), /dusk.unknown/);
+});

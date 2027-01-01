@@ -191,88 +191,91 @@
             "capacities": { "$ref": "#/$defs/capacities" },
             "effects": { "$ref": "#/$defs/effects" },
             "values": { "$ref": "#/$defs/valueMap" },
-            "movement": {
+            "ledgers": {
               "type": "object",
-              "properties": {
-                "nextId": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "currentDistance": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "currentCost": {
-                  "type": "number",
-                  "minimum": 0
-                },
-                "currentGrantIds": {
-                  "type": "array",
-                  "items": {
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "nextId": {
                     "type": "integer",
                     "minimum": 1
                   },
-                  "uniqueItems": true
-                },
-                "lastDistance": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "turnDistance": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "grants": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "integer",
-                        "minimum": 1
-                      },
-                      "sourceRef": {
-                        "$ref": "#/$defs/identifier"
-                      },
-                      "amount": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "remaining": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "spent": {
-                        "type": "number",
-                        "minimum": 0
-                      },
-                      "distanceTravelled": {
-                        "type": "integer",
-                        "minimum": 0
-                      }
+                  "currentUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "currentCost": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "currentGrantIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
                     },
-                    "required": [
-                      "id",
-                      "sourceRef",
-                      "amount",
-                      "remaining",
-                      "spent",
-                      "distanceTravelled"
-                    ],
-                    "additionalProperties": false
+                    "uniqueItems": true
+                  },
+                  "lastUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "totalUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sourceRef": {
+                          "$ref": "#/$defs/identifier"
+                        },
+                        "amount": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "remaining": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "spent": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "units": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sourceRef",
+                        "amount",
+                        "remaining",
+                        "spent",
+                        "units"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
-                }
-              },
-              "required": [
-                "nextId",
-                "currentDistance",
-                "currentCost",
-                "currentGrantIds",
-                "lastDistance",
-                "turnDistance",
-                "grants"
-              ],
-              "additionalProperties": false
+                },
+                "required": [
+                  "nextId",
+                  "currentUnits",
+                  "currentCost",
+                  "currentGrantIds",
+                  "lastUnits",
+                  "totalUnits",
+                  "grants"
+                ],
+                "additionalProperties": false
+              }
             },
             "storedRolls": {
               "type": "object",
