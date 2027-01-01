@@ -191,6 +191,125 @@
             "capacities": { "$ref": "#/$defs/capacities" },
             "effects": { "$ref": "#/$defs/effects" },
             "values": { "$ref": "#/$defs/valueMap" },
+            "ledgers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "nextId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "currentUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "currentCost": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "currentGrantIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "uniqueItems": true
+                  },
+                  "lastUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "totalUnits": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "sourceRef": {
+                          "$ref": "#/$defs/identifier"
+                        },
+                        "amount": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "remaining": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "spent": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "units": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "sourceRef",
+                        "amount",
+                        "remaining",
+                        "spent",
+                        "units"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "nextId",
+                  "currentUnits",
+                  "currentCost",
+                  "currentGrantIds",
+                  "lastUnits",
+                  "totalUnits",
+                  "grants"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "storedRolls": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["total", "outcome"],
+                "properties": {
+                  "total": { "type": "number" },
+                  "outcome": { "type": "string", "minLength": 1 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "activities": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["subject", "capabilityRef", "activation", "resourceRef", "required", "paid"],
+                "properties": {
+                  "subject": { "$ref": "#/$defs/identifier" },
+                  "capabilityRef": { "$ref": "#/$defs/identifier" },
+                  "activation": { "$ref": "#/$defs/identifier" },
+                  "resourceRef": { "$ref": "#/$defs/identifier" },
+                  "required": { "type": "integer", "minimum": 2 },
+                  "paid": { "type": "integer", "minimum": 1 },
+                  "paused": { "type": "boolean" },
+                  "upfront": {
+                    "type": "object", "propertyNames": { "$ref": "#/$defs/identifier" },
+                    "additionalProperties": { "type": "number", "minimum": 0 }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
             "extensions": { "$ref": "#/$defs/extensions" }
           },
           "unevaluatedProperties": false

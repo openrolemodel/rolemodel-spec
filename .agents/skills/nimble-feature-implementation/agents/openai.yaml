@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nimble Feature Implementation"
+  short_description: "Implement Nimble rules and player-facing automation"
+  default_prompt: "Use $nimble-feature-implementation to implement the agreed Nimble feature and its regression tests."

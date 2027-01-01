@@ -7,6 +7,8 @@ import {
 } from "./protocols.mjs";
 import { matches, queryDependencies, rankOf, rankSources, toposortQueries } from "./progressions.mjs";
 export { matches };
+import { ledgerFor, grantViews } from "./grants.mjs";
+import { activationTerms, invocation } from "./activities.mjs";
 import { availability } from "./capabilities.mjs";
 import { rollable } from "./rolls.mjs";
 import { attachedTo, resolveRelationships } from "./relationships.mjs";
@@ -29,6 +31,7 @@ export function instantiate(template, id) {
       return [ids.get(key), child];
     }),
   );
+  for (const activity of doc.character.state.activities ?? []) activity.subject = ids.get(activity.subject);
   doc.document = { ...doc.document, id, kind: "instance" };
   delete doc.resolved;
   return doc;
@@ -142,7 +145,7 @@ export function resolve(doc, options = {}) {
   const root = resolveSubject(doc, projection, catalog, undefined, queryPlan);
   root.instances = {};
   for (const [id, child] of Object.entries(doc.character.build.instances)) {
-    const actor = resolveSubject(doc, { subject: id, context: options.context }, catalog, root, queryPlan);
+    const actor = resolveSubject(doc, { subject: id, context: options.context, [invocation]: options[invocation] }, catalog, root, queryPlan);
     root.instances[id] = actor;
     for (const problem of actor.diagnostics)
       if (problem.code.startsWith("conformance."))
@@ -193,7 +196,7 @@ function prepareQueries(defs) {
   return { queryOrder, allDefIds, activeDepQueries, queryPools, baseQueries, staticVars };
 }
 
-function resolveSubject(doc, { level, subject = doc.document.id, context = {} }, catalog, owner, queryPlan) {
+function resolveSubject(doc, { level, subject = doc.document.id, context = {}, [invocation]: request }, catalog, owner, queryPlan) {
   const { definitions: defs, effectiveSources } = catalog;
   const { build, baseValues, state } = doc.character;
 
@@ -213,6 +216,12 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     "rolemodel.context.attached": attachedTo(child, doc.document.id, defs),
   };
   for (const d of Object.values(defs)) {
+    if (d.grantPolicy) {
+      const prefix = "rolemodel.context.ledger." + d.id + ".";
+      for (const key of ["currentUnits", "lastUnits", "totalUnits", "currentCost"])
+        variables[prefix + key] = state.ledgers?.[d.id]?.[key] ?? 0;
+      variables[prefix + "remaining"] = state.values[d.resource.currentValueRef] ?? 0;
+    }
     if (d.relationship)
       variables["rolemodel.context.linked." + d.id] = child?.links?.[d.id] === doc.document.id;
     if (d.kind === "query") variables[d.id] = [];
@@ -337,12 +346,17 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     const requests = [...inheritedGrants],
       sources = [...seeds];
     childGrants = [];
+    const direct = new Set();
     grantedBy = {};
-    function grant(ref, owner) {
+    function recordGrant(ref, owner) {
       const id = overrides.get(ref) ?? ref;
       const owners = (grantedBy[id] ??= []);
       if (!owners.includes(owner)) owners.push(owner);
       queue.push(ref);
+      return id;
+    }
+    function grant(ref, owner) {
+      direct.add(recordGrant(ref, owner));
     }
     const meetsRequirements = (ref) =>
       (defs[ref].requiresRefs ?? []).every((req) => {
@@ -414,7 +428,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       for (const milestone of d.milestones ?? []) {
         if (!(milestone.level <= rank)) continue;
         for (const target of milestone.grantRefs ?? []) grant(target, id);
-        queue.push(...(milestone.choiceRefs ?? []));
+        for (const choiceRef of milestone.choiceRefs ?? []) recordGrant(choiceRef, id);
         rows.push(...(milestone.mechanics ?? []));
       }
       for (const m of rows) {
@@ -469,7 +483,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
           selectionStatuses[id] = "invalid";
         } else {
           selectionStatuses[id] = "active";
-          queue.push(...options);
+          for (const opt of options) recordGrant(opt, id);
         }
       }
     }
@@ -511,7 +525,7 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       progressionLevels[id] = variables["rolemodel.context.progressionLevel." + id] = rank;
     }
     prevDirect.clear();
-    for (const id of next) if (grantedBy[id]?.length) prevDirect.add(id);
+    for (const id of next) if (direct.has(id)) prevDirect.add(id);
     const nextQueries = { ...queries };
     for (const queryId of queryOrder) {
       if (!activeDepQueries.has(queryId)) continue;
@@ -607,6 +621,8 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
       const system = defs[doc.document.systemRef];
       const activeProtocols = Object.keys(effective.conformances[id] ?? {});
       const propertyRefs = effective.properties[id] ?? valueBindings(d, defs);
+      const selected = request && (!request.subject || request.subject === subject) &&
+        (!request.id || request.id === id) ? request : undefined;
       const capability = (capabilities[id] = availability(
         d.capability,
         read,
@@ -619,6 +635,8 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
         d,
         activeProtocols,
         system,
+        undefined,
+        { state, subject, call: selected?.call, amount: selected?.amount },
       ));
       if (propertyRefs) {
         capability.properties = {};
@@ -637,6 +655,9 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
           }
         }
       }
+      if (d.grantSourceRef) capability.grantSourceRef = d.grantSourceRef;
+      if (d.consumeRef) capability.consumeRef = d.consumeRef;
+      if (d.grantOverride?.consumeOnGain) capability.consumeRef = d.grantOverride.resourceRef;
       if (d.capability.resourceAction) capability.resourceAction = d.capability.resourceAction;
       const rollProtocols = [
         ...new Set([
@@ -646,7 +667,8 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
             : []),
         ]),
       ];
-      if (hasRollContract(d, defs, rollProtocols) && capability.operation) {
+      const rolling = Object.values(capability.activations).filter((b) => b.operation && !b.payment?.partial);
+      if (hasRollContract(d, defs, rollProtocols) && rolling.length) {
         const rollSources = {};
         const rollConfig = resolveRollConfig(
           d.capability.roll ?? {},
@@ -676,19 +698,28 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
             )?.value
           : 0;
         if (adjustment === undefined || !rollable(value, adjustment)) {
-          capability.operation = null;
-          capability.available = null;
-          capability.availableActivations = [];
-          for (const branch of Object.values(capability.activations ?? {})) {
+          for (const branch of rolling) {
             branch.available = null;
             branch.operation = null;
+            branch.reasons.push("Unsupported roll");
           }
-          capability.reasons.push("Unsupported roll");
+          capability.availableActivations = capability.availableActivations.filter(
+            (id) => capability.activations[id].available,
+          );
+          if (!capability.availableActivations.length) {
+            capability.operation = null;
+            capability.available = null;
+            capability.reasons.push("Unsupported roll");
+          } else {
+            capability.activation = capability.availableActivations[0];
+            const branch = capability.activations[capability.activation];
+            capability.operation = branch.operation;
+            capability.payment = branch.payment;
+            capability.costs = branch.costs;
+          }
         } else {
-          capability.operation.roll = { value, adjustment };
-          for (const branch of Object.values(capability.activations ?? {})) {
-            if (branch.operation) branch.operation.roll = { value, adjustment };
-          }
+          const delta = selected?.call?.adjustment ?? 0;
+          for (const branch of rolling) branch.operation.roll = { value, adjustment: adjustment + delta };
         }
       }
     }
@@ -708,11 +739,16 @@ function resolveSubject(doc, { level, subject = doc.document.id, context = {} },
     ...new Set([
       ...ids.filter((id) => defs[id].kind === "event"),
       ...responses.map((r) => r.eventRef),
+      ...(!child ? (state.activities ?? []).flatMap((a) =>
+        a.paused ? [] : activationTerms(defs, a.activation).continuation?.interruptedBy ?? []) : []),
       ...Object.keys(effects).flatMap((id) => defs[id].duration?.eventRef ?? []),
     ]),
   ].sort();
+  const ledgers = !child && grantViews(state, resources, defs);
   return {
+    ...(ledgers && Object.keys(ledgers).length && { ledgers }),
     events,
+    ...(state.activities && { activities: structuredClone(state.activities) }),
     responses,
     effects: { ...effects },
     context: variables,
@@ -795,14 +831,31 @@ export function applyProposal(doc, result, proposal) {
       child && !child.sharedValues?.includes(key) ? (child.state ??= {}) : copy.character.state.values;
     target[key] = value;
   }
+  if (proposal.storedRolls) {
+    if (Object.keys(proposal.storedRolls).length) copy.character.state.storedRolls = structuredClone(proposal.storedRolls);
+    else delete copy.character.state.storedRolls;
+  }
+  if (proposal.ledgers) Object.assign(copy.character.state.ledgers ??= {}, structuredClone(proposal.ledgers));
+  if (proposal.activities) {
+    if (proposal.activities.length) copy.character.state.activities = structuredClone(proposal.activities);
+    else delete copy.character.state.activities;
+  }
   if (proposal.effects) state.effects = structuredClone(proposal.effects);
   for (const [key, max] of Object.entries(proposal.capacities ?? {})) {
     const holder = child?.sharedValues?.includes(key) ? copy.character.state : state;
     (holder.capacities ??= {})[key] = max;
   }
-  if (proposal.correction) recordResources(copy, resolve(copy, { subject: result.subject }));
+  if (proposal.correction) {
+    const corrected = resolve(copy, { subject: result.subject });
+    for (const [ref, view] of Object.entries(corrected.ledgers ?? {}))
+      (copy.character.state.ledgers ??= {})[ref] = ledgerFor(view);
+    recordResources(copy, corrected);
+  }
   // Linking can change the owner's resource limits through onAttach.
   if (proposal.relationshipChange) recordResources(copy, resolve(copy, { context: result.context }));
   delete copy.resolved;
-  return copy;
+  let next = copy;
+  for (const step of proposal.steps ?? [])
+    next = applyProposal(next, resolve(next, { subject: step.subject, context: result.context }), step.proposal);
+  return next;
 }

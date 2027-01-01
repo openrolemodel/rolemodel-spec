@@ -20,6 +20,7 @@ import {
   toposortQueries,
 } from "./progressions.mjs";
 import { inspectPlan, rankWarning } from "./advancement.mjs";
+import { activationTerms } from "./activities.mjs";
 import { typed } from "./expressions.mjs";
 
 function expressionReferences(expression, refs = new Set()) {
@@ -501,6 +502,23 @@ export function semanticValidate(document) {
     }
     checkFilter(d.choice?.optionFilter);
     checkFilter(d.query);
+    const offered = (d.on ?? []).flatMap(r => r.offer ? [r.offer] : []);
+    for (const sub of [...(d.capability?.subActions ?? []), ...offered]) {
+      checkFilter(sub.filter);
+      if (sub.actionRef) {
+        const target = requireDefinition(sub.actionRef, id, "capability");
+        if (target?.capability?.subActions)
+          error("capability.nesting", id + " cannot invoke a composite capability");
+      }
+      if (sub.ifGranted && !sub.actionRef)
+        error("capability.grant", id + " needs an actionRef for ifGranted");
+      if (sub.counterRef) {
+        const counter = requireDefinition(sub.counterRef, id, "resource")?.resource;
+        if (counter && definitions[counter.currentValueRef]?.valueType !== "integer")
+          error("capability.accounting", id + " needs an integer counter");
+      } else if (sub.ignorePenalty || (sub.accounting && sub.accounting !== "individual"))
+        error("capability.accounting", id + " requires a counterRef");
+    }
     const sources = rankSources(d, definitions);
     if (!sources.length) continue;
     if (kind !== "protocol" && kind !== "progression")
@@ -881,7 +899,15 @@ export function semanticValidate(document) {
   const diceValues = new Set(
     Object.values(definitions).flatMap((d) => (d.resource?.dice ? [d.resource.currentValueRef] : [])),
   );
+  const completionEvents = new Set();
+  for (const d of Object.values(definitions)) {
+    if (!d.grantPolicy) continue;
+    const ref = d.grantPolicy.eventRef;
+    if (completionEvents.has(ref)) error("grant.event", "Duplicate grant completion event " + ref);
+    completionEvents.add(ref);
+  }
   function checkEmission(ref, id) {
+    if (completionEvents.has(ref)) error("event.automatic", id + " cannot emit a grant report directly");
     if (requireDefinition(ref, id, "event")?.watch)
       error("event.automatic", id + " cannot emit a watched event directly");
   }
@@ -903,6 +929,14 @@ export function semanticValidate(document) {
         (requireDefinition(f.facesRef, id, "value")?.valueType !== "integer" || f.type !== "integer")
       )
         error("input.dice", id + " needs an integer die size");
+      if (
+        f.maximumRef &&
+        (!["integer", "number"].includes(requireDefinition(f.maximumRef, id, "value")?.valueType) ||
+          f.type !== "integer")
+      )
+        error("input.range", id + " needs a numeric maximum value");
+      if (f.countInput && !f.facesRef)
+        error("input.dice", id + " countInput requires facesRef");
       if (f.minimum > f.maximum) error("input.range", id + " has an invalid range");
       check(f.initial);
     }
@@ -918,7 +952,13 @@ export function semanticValidate(document) {
         if (["selection", "value", "total"].includes(f.id))
           error("action.reserved", id + " uses a reserved input name");
         field(f);
+        if (f.countInput) {
+          const countField = action.inputs?.find((other) => other.id === f.countInput);
+          if (!countField || countField.type !== "integer" || countField.facesRef)
+            error("input.dice", id + " countInput must reference an integer input");
+        }
       }
+      check(action.total);
       let aggregated = false;
       for (const stage of action.stages ?? []) {
         if (stage.scope === "total") aggregated = true;
@@ -926,11 +966,14 @@ export function semanticValidate(document) {
       }
       for (const row of action.changes) {
         checkResource(row.resourceRef);
-        if (row.operation === "remove") {
+        if (row.operation === "remove" || (row.operation === "set" && row.inputId)) {
           const input = action.inputs?.find((f) => f.id === row.inputId);
           if (input?.type !== "selection" || input.resourceRef !== row.resourceRef)
-            error("action.remove", id + " must remove a selection from its own pool");
-        } else if (row.inputId) error("action.input", id + " only remove accepts inputId");
+            error(
+              row.operation === "remove" ? "action.remove" : "action.input",
+              id + " must target a selection from its own pool",
+            );
+        } else if (row.inputId) error("action.input", id + " only remove or dice set accepts inputId");
         const currentType = definitions[definitions[row.resourceRef]?.resource?.currentValueRef]?.valueType;
         if (row.operation === "restore" && currentType === "set")
           error("action.amount", id + " has an invalid change amount");
@@ -940,6 +983,10 @@ export function semanticValidate(document) {
         check(row.value);
       }
       for (const expr of Object.values(action.outputs ?? {})) check(expr);
+      for (const row of action.emits ?? []) {
+        checkEmission(row.eventRef, id);
+        check(row.condition);
+      }
     }
     const rollPrefix = "rolemodel.context.roll.";
     const itemPrefix = "rolemodel.context.item.";
@@ -1223,6 +1270,18 @@ export function semanticValidate(document) {
       const hasRollEffect = Boolean(
         c.adjustment || c.bonus || c.extraDice || c.check || c.dieOperations !== undefined,
       );
+      if (c.repeatRoll) {
+        if (hasRollEffect || c.value !== undefined || c.stage !== "beforeRoll" || c.participation !== "optional")
+          error("roll.repeat", id + " requires a standalone optional beforeRoll replacement");
+        for (const ref of c.repeatRoll.resetOn) requireDefinition(ref, id, "event");
+        const ref = c.repeatRoll.outcomeProtocolRef;
+        if (ref) {
+          const protocol = requireDefinition(ref, id, "protocol");
+          for (const outcome of c.repeatRoll.outcomes)
+            if (!protocol?.roll?.outcomes?.some((o) => o.id === outcome))
+              error("roll.repeat", id + " cannot repeat unknown outcome " + outcome);
+        }
+      }
       if (c.value !== undefined) {
         if (hasRollEffect)
           error("contribution.kind", id + " cannot combine value with roll contribution fields");
@@ -1450,10 +1509,46 @@ export function semanticValidate(document) {
     }
     for (const ref of d.capability?.emits ?? []) checkEmission(ref, id);
     if (d.capability?.activationRef) requireValue(d.capability.activationRef, id);
+    if (d.grantPolicy) {
+      requireDefinition(d.grantPolicy.eventRef, id, "event");
+      if (!d.resource || d.resource.initial !== "empty" || d.resource.dice ||
+          !["integer","number"].includes(definitions[d.resource.currentValueRef]?.valueType))
+        error("ledger.pool", id + " needs an initially empty numeric resource");
+    }
+    if (d.consumeRef) {
+      const pool = requireDefinition(d.consumeRef, id, "resource");
+      if (!d.capability || !pool?.grantPolicy || (pool.grantPolicy.selection === "explicit" && !d.grantSourceRef))
+        error("ledger.spend", id + " requires a grant resource and any explicit source");
+    }
+    if (d.grantSourceRef) {
+      requireDefinition(d.grantSourceRef, id);
+      if (!d.consumeRef) error("ledger.source", id + " needs a grant action");
+    }
+    if (d.grantOverride) {
+      const pool = requireDefinition(d.grantOverride.resourceRef, id, "resource");
+      if (!pool?.grantPolicy || Object.keys(d.grantOverride.rates ?? {}).some(k => !Object.hasOwn(pool.grantPolicy.rates, k)))
+        error("grant.override", id + " needs a grant policy with matching rates");
+    }
+    const rate = d.grantOverride?.consumeOnGain;
+    if (rate) {
+      const pool = definitions[d.grantOverride.resourceRef];
+      if (!Object.hasOwn(pool?.grantPolicy?.rates ?? {}, rate) || d.consumeRef ||
+          !d.capability?.gains?.[pool.resource?.currentValueRef] || d.grantOverride.timing !== "immediate")
+        error("grant.consume", id + " needs an immediate capability gain and a defined rate");
+    }
+    for (const ref of d.grantOverride?.expiresOn ?? []) requireDefinition(ref, id, "event");
     for (const response of d.on ?? []) {
       requireDefinition(response.eventRef, id, "event");
       const { resourceRef, emitRef, startRef, endRef, amount, condition } = response;
-      if ([resourceRef, emitRef, startRef, endRef].filter(Boolean).length !== 1 || (amount && !resourceRef))
+      if (response.offerRef) requireDefinition(response.offerRef, id, "capability");
+      if (response.grantSourceRef) {
+        requireDefinition(response.grantSourceRef, id);
+        if (!completionEvents.has(response.eventRef))
+          error("ledger.event", id + " can only filter sources on grant completion");
+      }
+      if (response.offer?.optional === false)
+        error("event.offer", id + " cannot require an offered action");
+      if ([resourceRef, emitRef, startRef, endRef, response.offerRef, response.offer].filter(Boolean).length !== 1 || (amount && !resourceRef))
         error("event.response", id + " needs exactly one response target and amounts require resources");
       if (resourceRef) checkResource(resourceRef);
       if (emitRef) checkEmission(emitRef, id);
@@ -1462,6 +1557,47 @@ export function semanticValidate(document) {
       check(amount);
       check(condition);
     }
+  }
+  for (const [ref, ledger] of Object.entries(character.state.ledgers ?? {})) {
+    if (!requireDefinition(ref, "ledger", "resource")?.grantPolicy) error("grant.pool", "Unknown ledger " + ref);
+    const ids = new Set();
+    for (const g of ledger.grants) {
+      requireDefinition(g.sourceRef, "grant");
+      if (ids.has(g.id) || g.id >= ledger.nextId || g.spent + g.remaining > g.amount)
+        error("ledger.grant", "Invalid grant " + g.id);
+      ids.add(g.id);
+    }
+    if (ledger.currentGrantIds.some((id) => !ids.has(id)) || ledger.currentUnits > ledger.totalUnits ||
+        ledger.lastUnits > ledger.totalUnits) error("ledger.units", "Invalid grant progress");
+  }
+  for (const [key, saved] of Object.entries(character.state.storedRolls ?? {})) {
+    const [source, name] = key.split("/");
+    const rule = definitions[source]?.contributions?.find((c) => c.id === name)?.repeatRoll;
+    if (key !== source + "/" + name || !rule?.outcomes.includes(saved.outcome))
+      error("roll.stored", "Invalid stored roll for " + key);
+  }
+  const activityKeys = new Set(), activityEffects = new Set();
+  for (const activity of character.state.activities ?? []) {
+    const { subject, capabilityRef, activation, resourceRef, paid, required, upfront } = activity;
+    const key = JSON.stringify([subject, capabilityRef, activation]);
+    const cap = requireDefinition(capabilityRef, "activities", "capability")?.capability;
+    const terms = activationTerms(definitions, activation);
+    const policy = terms.continuation;
+    if (policy?.effectRef && !activity.paused) {
+      if (activityEffects.has(policy.effectRef) || !Object.hasOwn(character.state.effects ?? {}, policy.effectRef))
+        error("activity.effect", "Missing or shared activity effect for " + capabilityRef);
+      activityEffects.add(policy.effectRef);
+    }
+    if (activityKeys.has(key) || paid >= required || !policy ||
+        (activity.paused && policy.interruption !== "pause") ||
+        terms.activationCost?.resourceRef !== resourceRef ||
+        (!cap?.activationRef && !activationList(cap?.activation).includes(activation)) ||
+        (subject !== document.document.id && !Object.hasOwn(character.build.instances, subject)) ||
+        (Boolean(upfront) !== (cap?.costTiming === "upfront")))
+      error("activity.invalid", "Invalid progress for " + capabilityRef);
+    for (const ref of Object.keys(upfront ?? {}))
+      if (!currentValues.has(ref)) error("activity.cost", "Invalid prepaid resource " + ref);
+    activityKeys.add(key);
   }
   for (const holder of [character.state, ...Object.values(character.build.instances)]) {
     for (const [ref, n] of Object.entries(holder.effects ?? {})) {
@@ -1644,6 +1780,33 @@ export function semanticValidate(document) {
     const capScope = definition.kind === "protocol" ? id : undefined;
     for (const ref of expressionReferences(cap?.availability)) requireValue(ref, id);
     checkPropertyRefs(cap?.availability, definition, capScope, id);
+    const activation = definition.onUse?.activationCost;
+    if (definition.capability?.activationCost && !definition.capability.activationRef) {
+      for (const mode of activationList(definition.capability.activation))
+        if (!activationTerms(definitions, mode).activationCost)
+          error("activation.pool", id + " needs a priced activation");
+    }
+    if (activation) {
+      const pool = requireDefinition(activation.resourceRef, id, "resource")?.resource;
+      if (pool && definitions[pool.currentValueRef]?.valueType !== "integer")
+        error("activation.pool", id + " needs an integer activation resource");
+    }
+    const policy = definition.onUse?.continuation;
+    if (policy && !activationTerms(definitions, id).activationCost)
+      error("activation.pool", id + " needs a priced activation for continuation");
+    for (const expr of [activation?.amount, definition.capability?.activationCost, policy?.condition]) {
+      if (!expr) continue;
+      for (const ref of expressionReferences(expr)) requireValue(ref, id);
+      checkPropertyRefs(expr, definition, capScope, id);
+      if (expr !== policy?.condition && expr.kind === "literal" &&
+          (!Number.isSafeInteger(expr.value) || expr.value < 0))
+        error("activation.amount", id + " requires a nonnegative integer activation cost");
+    }
+    for (const ref of policy?.interruptedBy ?? []) requireDefinition(ref, id, "event");
+    for (const ref of [policy?.effectRef, cap?.sustainRef]) {
+      if (ref && requireDefinition(ref, id, "effect")?.duration)
+        error("activation.duration", ref + " must be an indefinite effect");
+    }
     for (const map of [cap?.gains, cap?.costs, ...(definition.contributions ?? []).map((c) => c.costs)]) {
       for (const [ref, expr] of Object.entries(map ?? {})) {
         if (!currentValues.has(ref.replace(/^rolemodel\.context\.owner\./, "")))

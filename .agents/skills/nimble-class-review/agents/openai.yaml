@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nimble Class Review"
+  short_description: "Audit class features and identify automation gaps"
+  default_prompt: "Use $nimble-class-review to audit Commander and walk me through the outstanding decisions one at a time."

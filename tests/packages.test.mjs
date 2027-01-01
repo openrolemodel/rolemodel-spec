@@ -716,3 +716,35 @@ value test.stat.str: { name: Strength, valueType: integer, default: 10 }
     assert.ok(parseRolemodel(compatOut, "json").rules.definitions);
   });
 });
+
+test("A presentation-only homebrew package can extend an imported sheet without editing its rules", async () => {
+  await withTemp(async temp => {
+    const core = join(temp,"core");
+    writeFile(core, "rolemodel.yaml", baseManifest("files: [core.yaml]"));
+    writeFile(core,"core.yaml",`system test.system:
+  name: Test
+view test.Sheet:
+  name: Sheet
+  sections:
+    - { id: status, name: Status, components: [] }
+`);
+    const pack = join(temp,"brew");
+    writeFile(pack,"rolemodel.yaml",`module: github.com/test/brew
+rolemodelVersion: "0.2.0"
+imports: [../core]
+files: [view.yaml]
+`);
+    writeFile(pack,"view.yaml",`sourceRef: test.source.core
+extension brew.Status:
+  extendsRef: test.Sheet
+  insert:
+    section: status
+    component: { id: conditions, type: effects }
+`);
+    const result = await compilePackage(pack);
+    assert.deepEqual(result.rules.definitions,(await compilePackage(core)).rules.definitions);
+    const profile = result.rules.extensions["org.openrolemodel.presentation"];
+    assert.equal(profile.extensions["brew.Status"].extendsRef,"test.Sheet");
+    assert.ok(profile.views["test.Sheet"]);
+  });
+});

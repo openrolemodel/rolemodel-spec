@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rolemodel:schema:presentation:1",
+  "title": "Rolemodel Presentation 1",
+  "type": "object",
+  "required": ["version", "views", "extensions"],
+  "properties": {
+    "version": { "const": 1 },
+    "views": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/ref" },
+      "additionalProperties": { "$ref": "#/$defs/view" }
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/ref" },
+      "additionalProperties": { "$ref": "#/$defs/extension" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ref": { "$ref": "urn:rolemodel:schema:expression:0.2.0#/$defs/identifier" },
+    "key": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9._-]*$" },
+    "text": { "type": "string", "minLength": 1 },
+    "view": {
+      "type": "object",
+      "required": ["sourceRef", "name", "sections"],
+      "properties": {
+        "sourceRef": { "$ref": "#/$defs/ref" },
+        "name": { "$ref": "#/$defs/text" },
+        "default": { "type": "boolean" },
+        "includeGenerated": { "type": "boolean" },
+        "sections": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "components"],
+            "properties": {
+              "id": { "$ref": "#/$defs/key" },
+              "name": { "$ref": "#/$defs/text" },
+              "components": { "type": "array", "items": { "$ref": "#/$defs/component" } }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "extension": {
+      "type": "object",
+      "required": ["sourceRef", "extendsRef", "insert"],
+      "properties": {
+        "sourceRef": { "$ref": "#/$defs/ref" },
+        "extendsRef": { "$ref": "#/$defs/ref" },
+        "whenActiveRef": { "$ref": "#/$defs/ref" },
+        "order": { "type": "integer" },
+        "insert": {
+          "type": "object",
+          "required": ["section", "component"],
+          "properties": {
+            "section": { "$ref": "#/$defs/key" },
+            "before": { "$ref": "#/$defs/key" },
+            "after": { "$ref": "#/$defs/key" },
+            "component": { "$ref": "#/$defs/component" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "path": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/key" } },
+    "fields": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["label", "path"],
+        "properties": { "label": { "$ref": "#/$defs/text" }, "path": { "$ref": "#/$defs/path" } },
+        "additionalProperties": false
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "$ref": "#/$defs/key" },
+        "type": { "type": "string" },
+        "label": { "$ref": "#/$defs/text" },
+        "whenActiveRef": { "$ref": "#/$defs/ref" },
+        "whenNonempty": { "$ref": "#/$defs/path" }
+      },
+      "oneOf": [
+        { "properties": { "type": { "const": "value" }, "valueRef": { "$ref": "#/$defs/ref" } }, "required": ["valueRef"] },
+        { "properties": { "type": { "const": "resource" }, "resourceRef": { "$ref": "#/$defs/ref" } }, "required": ["resourceRef"] },
+        { "properties": { "type": { "const": "action" }, "actionRef": { "$ref": "#/$defs/ref" } }, "required": ["actionRef"] },
+        { "properties": { "type": { "const": "actions" }, "protocolRef": { "$ref": "#/$defs/ref" } }, "required": ["protocolRef"] },
+        { "properties": { "type": { "const": "property" }, "actionRef": { "$ref": "#/$defs/ref" }, "property": { "$ref": "#/$defs/key" } }, "required": ["actionRef", "property"] },
+        { "properties": { "type": { "const": "query" }, "queryRef": { "$ref": "#/$defs/ref" } }, "required": ["queryRef"] },
+        { "properties": { "type": { "const": "effects" } } },
+        {
+          "properties": {
+            "type": { "const": "resourceBreakdown" },
+            "resourceRef": { "$ref": "#/$defs/ref" },
+            "fields": { "$ref": "#/$defs/fields" },
+            "entries": {
+              "type": "object", "required": ["path", "labelRef", "fields"],
+              "properties": {
+                "path": { "$ref": "#/$defs/path" },
+                "labelRef": { "$ref": "#/$defs/key" },
+                "fields": { "$ref": "#/$defs/fields" }
+              }, "additionalProperties": false
+            }
+          }, "required": ["resourceRef"]
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

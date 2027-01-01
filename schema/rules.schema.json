@@ -53,7 +53,7 @@
       "type": "object",
       "required": ["coverage"],
       "properties": {
-        "coverage": { "enum": ["none", "partial", "complete"] },
+        "coverage": { "enum": ["none", "partial", "manual", "complete"] },
         "unsupported": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -91,6 +91,9 @@
         "resourceRef": { "$ref": "#/$defs/identifier" },
         "amount": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "emitRef": { "$ref": "#/$defs/identifier" },
+        "grantSourceRef": { "$ref": "#/$defs/identifier" },
+        "offer": { "$ref": "#/$defs/subAction" },
+        "offerRef": { "$ref": "#/$defs/identifier" },
         "startRef": { "$ref": "#/$defs/identifier" },
         "endRef": { "$ref": "#/$defs/identifier" }
       },
@@ -349,6 +352,8 @@
         },
         "resourceRef": { "$ref": "#/$defs/identifier" },
         "facesRef": { "$ref":"#/$defs/identifier" },
+        "maximumRef": { "$ref": "#/$defs/identifier" },
+        "countInput": { "type": "string", "minLength": 1 },
         "initial": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
       },
       "additionalProperties": false
@@ -379,6 +384,7 @@
             "additionalProperties": false
           }
         },
+        "total": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "changes": {
           "type": "array",
           "items": {
@@ -403,6 +409,18 @@
             "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$"
           },
           "additionalProperties": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["eventRef"],
+            "properties": {
+              "eventRef": { "$ref": "#/$defs/identifier" },
+              "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false
@@ -556,6 +574,16 @@
           "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
           "when": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
           "costs": { "$ref": "#/$defs/capability/properties/costs" },
+          "repeatRoll": {
+            "type": "object",
+            "required": ["outcomes", "resetOn"],
+            "properties": {
+              "outcomes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+              "resetOn": { "$ref": "#/$defs/refs" },
+              "outcomeProtocolRef": { "$ref": "#/$defs/identifier" }
+            },
+            "additionalProperties": false
+          },
           "useRef": { "$ref": "#/$defs/identifier" },
           "input": { "$ref": "#/$defs/actionField" },
           "value": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
@@ -642,6 +670,40 @@
         "additionalProperties": false
       }
     },
+    "continuation": {
+      "type": "object",
+      "properties": {
+        "minimumCost": { "type": "integer", "minimum": 2 },
+        "payment": { "enum": ["maximum", "playerChoice"] },
+        "sequential": { "type": "boolean" },
+        "allowFreeActivations": { "type": "boolean" },
+        "pricing": { "enum": ["fixed", "dynamic"] },
+        "interruption": { "enum": ["cancel", "pause", "refund"] },
+        "interruptedBy": { "$ref": "#/$defs/refs" },
+        "effectRef": { "$ref": "#/$defs/identifier" },
+        "condition": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+      },
+      "additionalProperties": false
+    },
+    "subAction": {
+      "type": "object",
+      "oneOf": [{ "properties": { "actionRef": true }, "required": ["actionRef"] }, { "properties": { "filter": true }, "required": ["filter"] }],
+      "properties": {
+        "actionRef": { "$ref": "#/$defs/identifier" },
+        "filter": { "$ref": "#/$defs/filter" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "chooseCount": { "type": "boolean" },
+        "prompt": { "type": "string", "minLength": 1 },
+        "optional": { "type": "boolean" },
+        "ifGranted": { "type": "boolean" },
+        "activationCost": { "enum": ["included", "normal"] },
+        "counterRef": { "$ref": "#/$defs/identifier" },
+        "accounting": { "enum": ["individual", "collective", "exempt"] },
+        "ignorePenalty": { "type": "boolean" },
+        "outcome": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
     "capability": {
       "type": "object",
       "required": ["activation"],
@@ -685,6 +747,10 @@
         },
         "resourceAction": { "$ref": "#/$defs/resourceAction" },
         "activationRef": { "$ref": "#/$defs/identifier" },
+        "activationCost": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
+        "costTiming": { "enum": ["upfront", "completion"] },
+        "sustainRef": { "$ref": "#/$defs/identifier" },
+        "subActions": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/subAction" } },
         "trigger": { "type": "string", "minLength": 1 },
         "costs": {
           "type": "object",
@@ -817,6 +883,99 @@
         "creation": { "$ref": "#/$defs/creation" },
         "activationProtocolRef": { "$ref": "#/$defs/identifier" },
         "roll": { "$ref": "#/$defs/rollConfig" },
+        "grantPolicy": {
+          "type": "object",
+          "properties": {
+            "finishOnAction": { "type": "boolean" },
+            "labels": {
+              "type": "object",
+              "properties": {
+                "units": { "type": "string" },
+                "rate": { "type": "string" },
+                "source": { "type": "string" },
+                "complete": { "type": "string" }
+              },
+              "additionalProperties": false
+            },
+            "timing": {
+              "enum": [
+                "immediate",
+                "retained"
+              ]
+            },
+            "combinable": {
+              "type": "boolean"
+            },
+            "rates": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "selection": {
+              "enum": [
+                "automatic",
+                "playerChoice",
+                "explicit"
+              ]
+            },
+            "eventRef": {
+              "$ref": "#/$defs/identifier"
+            }
+          },
+          "required": [
+            "timing",
+            "combinable",
+            "rates",
+            "selection",
+            "eventRef"
+          ],
+          "additionalProperties": false
+        },
+        "grantOverride": {
+          "type": "object",
+          "properties": {
+            "consumeOnGain": { "type": "string", "minLength": 1 },
+            "resourceRef": { "$ref": "#/$defs/identifier" },
+            "timing": {
+              "enum": [
+                "immediate",
+                "retained"
+              ]
+            },
+            "combinable": {
+              "type": "boolean"
+            },
+            "rates": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "priority": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expiresOn": {
+              "$ref": "#/$defs/refs"
+            }
+          },
+          "required": ["resourceRef"],
+          "additionalProperties": false
+        },
+        "consumeRef": {
+          "$ref": "#/$defs/identifier"
+        },
+        "grantSourceRef": {
+          "$ref": "#/$defs/identifier"
+        },
         "resource": { "$ref": "#/$defs/resource" },
         "relationship": {
           "type": "object",
@@ -906,6 +1065,15 @@
         "onUse": {
           "type": "object",
           "properties": {
+            "activationCost": {
+              "type": "object", "required": ["resourceRef", "amount"],
+              "properties": {
+                "resourceRef": { "$ref": "#/$defs/identifier" },
+                "amount": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
+              },
+              "additionalProperties": false
+            },
+            "continuation": { "$ref": "#/$defs/continuation" },
             "costs": { "$ref": "#/$defs/capability/properties/costs" },
             "gains": { "$ref": "#/$defs/capability/properties/gains" },
             "availability": { "$ref": "#/$defs/capability/properties/availability" },

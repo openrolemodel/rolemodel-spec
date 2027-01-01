@@ -1,5 +1,5 @@
 // Only the host supplies randomness and decisions. The resolver checks the answers.
-export function changeDice(pool, current, delta, decide) {
+export function changeDice(pool, current, delta, decide, owner) {
   const { ref, faces, minimum, maximum } = pool;
   const count = Math.abs(delta);
   if (
@@ -15,7 +15,7 @@ export function changeDice(pool, current, delta, decide) {
   if (!decide) throw new Error("Dice input required for " + ref);
   function choose(operation, dice, n) {
     if (n === 0) return [];
-    const ids = decide({ ref, operation, dice: structuredClone(dice), count: n });
+    const ids = decide({ ref, operation, dice: structuredClone(dice), count: n, ...(owner ? { owner } : {}) });
     if (!Array.isArray(ids) || ids.length !== n || new Set(ids).size !== n)
       throw new Error("Select " + n + " dice");
     const chosen = new Set(ids);
@@ -28,7 +28,7 @@ export function changeDice(pool, current, delta, decide) {
     const spent = choose("spend", current, count);
     return current.filter((d) => !spent.includes(d));
   }
-  const rolled = decide({ ref, operation: "roll", count, faces, minimum });
+  const rolled = decide({ ref, operation: "roll", count, faces, minimum, ...(owner ? { owner } : {}) });
   if (!Array.isArray(rolled) || rolled.length !== count) throw new Error("Wrong number of dice");
   const ids = new Set(current.map((d) => d.id));
   const dice = [

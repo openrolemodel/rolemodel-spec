@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nimble Feature Testing"
+  short_description: "Test Nimble features from advancement through play"
+  default_prompt: "Use $nimble-feature-testing to verify a Nimble class feature and give me a reproducible Guidepost test."

@@ -99,8 +99,11 @@ export function prepareFields(inputs, actor, defs, owner) {
     if (f.facesRef) {
       const faces = amount(read(f.facesRef));
       if (faces < 2 || faces > 1000000) throw new Error("Invalid die size");
-      return { ...f, faces, minimum: 1, maximum: faces, initial: "" };
+      return f.countInput
+        ? { ...f, faces, minimum: 1, initial: "" }
+        : { ...f, faces, minimum: 1, maximum: faces, initial: "" };
     }
+    const maximum = f.maximumRef ? amount(read(f.maximumRef)) : f.maximum;
     const dice =
       f.type === "selection"
         ? actor.resources[defs[f.resourceRef].resource.currentValueRef]?.dice
@@ -116,15 +119,36 @@ export function prepareFields(inputs, actor, defs, owner) {
             : f.type === "selection"
               ? []
               : (f.minimum ?? 1);
-    return { ...f, initial, dice };
+    return { ...f, ...(maximum !== undefined && { maximum }), initial, dice };
   });
 }
 
 export function bindInputs(fields, values, actor, defs) {
   const result = {};
   for (const f of fields) {
+    if (f.facesRef && f.countInput) {
+      const count = result[operation + f.countInput] ?? values?.[f.countInput] ?? 1;
+      const raw = values?.[f.id];
+      if (Array.isArray(raw)) {
+        if (raw.length !== count || raw.some((v) => amount(v) < 1 || v > f.faces))
+          throw new Error("Invalid " + f.name);
+        result[operation + f.id] = raw.reduce((s, n) => s + n, 0);
+        result[operation + f.id + ".results"] = raw;
+        result[operation + f.id + ".max"] = Math.max(...raw);
+      } else {
+        const val = inputValue({ ...f, maximum: count * f.faces }, raw, actor, defs);
+        result[operation + f.id] = val;
+        result[operation + f.id + ".results"] = [val];
+        result[operation + f.id + ".max"] = val;
+      }
+      continue;
+    }
     const value = inputValue(f, values?.[f.id], actor, defs);
     result[operation + f.id] = value;
+    if (f.facesRef) {
+      result[operation + f.id + ".results"] = [value];
+      result[operation + f.id + ".max"] = value;
+    }
     if (f.type === "selection") {
       const dice = actor.resources[defs[f.resourceRef].resource.currentValueRef].dice;
       result[operation + f.id + ".results"] = value.map((id) => dice.find((d) => d.id === id).result);
@@ -146,7 +170,7 @@ function makeScopedRead(scope, changes, read) {
 }
 
 // Both entry points stage writes in one transaction. Inputs remain local.
-export function settleAction(action, scope, actor, defs, changes, read = makeReader(actor)) {
+export function settleAction(action, scope, actor, defs, changes, read = makeReader(actor), emitted) {
   const lookup = makeScopedRead(scope, changes, read);
   for (const change of action.changes) {
     if (change.condition && !boolean(evaluate(change.condition, lookup))) continue;
@@ -160,6 +184,22 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
       const kept = dice.filter((d) => !ids.includes(d.id));
       if (kept.length + ids.length !== dice.length) throw new Error("Selection already spent");
       changes[key] = kept;
+      continue;
+    }
+    if (change.operation === "set" && change.inputId) {
+      const ids = scope[operation + change.inputId];
+      const dice = changes[key] ?? pool.dice;
+      const target = amount(evaluate(change.value, lookup));
+      if (target < pool.minimum || target > pool.faces)
+        throw new Error("Die value outside the allowed range");
+      const idSet = new Set(ids);
+      let matched = 0;
+      changes[key] = dice.map((d) => {
+        if (!idSet.has(d.id)) return d;
+        matched++;
+        return { ...d, result: target };
+      });
+      if (matched !== ids.length) throw new Error("Selection already spent");
       continue;
     }
     if (change.operation === "clear") {
@@ -199,16 +239,26 @@ export function settleAction(action, scope, actor, defs, changes, read = makeRea
       change.operation === "add" ? before + n : change.operation === "subtract" ? before - n : n;
     changes[key] = clamp(typed(defs[key].valueType, next), pool);
   }
+  if (emitted) {
+    for (const row of action.emits ?? []) {
+      if (!row.condition || boolean(evaluate(row.condition, lookup))) {
+        emitted.push(row.eventRef);
+      }
+    }
+  }
   return Object.fromEntries(
     Object.entries(action.outputs ?? {}).map(([k, expr]) => [k, evaluate(expr, lookup)]),
   );
 }
 
-export function resourceForm(doc, actor, id) {
+export function resourceForm(doc, actor, id, { activation } = {}) {
   const { definitions: defs } = flattenDefinitions(doc.rules.definitions);
   const cap = actor.capabilities[id],
     spec = cap?.resourceAction;
-  if (actor.projected || !spec || !cap.available) throw new Error("Unavailable resource operation");
+  const selected = activation === undefined ? cap : cap?.activations[activation];
+  if (actor.projected || !spec || !selected?.available || selected.payment?.partial)
+    throw new Error("Unavailable resource operation");
+  const base = selected.operation;
   const owner = actor.subject === doc.document.id ? undefined : resolve(doc, { context: actor.context });
   const root = owner ?? actor;
   const ownerPrefix = ctx + "owner.";
@@ -282,19 +332,19 @@ export function resourceForm(doc, actor, id) {
         prices,
         available:
           affordable &&
-          (!c.useRef || !!use?.available) &&
+          (!c.useRef || (use?.available && !use.payment?.partial && !use.operation?.subActions)) &&
           (input?.type !== "selection" || input.dice?.length >= (input.minimum ?? 1)),
       };
     });
-  function preview(values = {}, selected = {}) {
-    const changes = { ...cap.operation.changes },
-      ownerChanges = {},
-      events = [...cap.operation.events],
+  function preview(values = {}, selected = {}, decide) {
+    const changes = { ...base.changes },
+      ownerChanges = { ...base.owner?.changes },
+      events = [...base.events],
       bindings = bindInputs(inputs, values, actor, defs),
       trace = [],
       spent = new Set();
-    if (cap.operation.owner || cap.operation.diceChanges)
-      throw new Error("Use local resources and explicit dice selections");
+    if (base.diceChanges || base.owner?.diceChanges)
+      throw new Error("Use explicit dice selections");
     for (const key of Object.keys(selected))
       if (!contributions.some((c) => c.key === key && c.participation !== "automatic"))
         throw new Error("Unknown contribution");
@@ -302,8 +352,8 @@ export function resourceForm(doc, actor, id) {
       .filter((f) => f.type === "components")
       .flatMap((f) => bindings[operation + f.id].map((row) => ({ ...row, original: row.amount })));
     const total = () => rows.reduce((n, row) => amount(n + row.amount), 0);
-    bindings[operation + "total"] = total();
     const lookup = makeScopedRead(bindings, changes, read);
+    bindings[operation + "total"] = spec.total ? amount(evaluate(spec.total, lookup)) : total();
     const chosen = contributions.filter(
       (c) => c.participation === "automatic" || Object.hasOwn(selected, c.key),
     );
@@ -379,6 +429,7 @@ export function resourceForm(doc, actor, id) {
               defs,
               changes,
               read,
+              events,
             );
           }
         }
@@ -402,13 +453,19 @@ export function resourceForm(doc, actor, id) {
         delete bindings[operation + "selection"];
       }
     }
-    const outputs = settleAction(spec, bindings, actor, defs, changes, read);
-    const proposal = proposeOperation(doc, actor, {
-      changes,
-      events,
-      inputs: bindings,
-      ...(Object.keys(ownerChanges).length && { owner: { changes: ownerChanges } }),
-    });
+    const outputs = settleAction(spec, bindings, actor, defs, changes, read, events);
+    const proposal = proposeOperation(
+      doc,
+      actor,
+      {
+        ...base,
+        changes,
+        events,
+        inputs: bindings,
+        ...(Object.keys(ownerChanges).length && { owner: { changes: ownerChanges } }),
+      },
+      decide,
+    );
     const after = resolve(applyProposal(doc, actor, proposal), { subject: actor.subject });
     return { rows, trace, outputs, total: bindings[operation + "total"], proposal, after };
   }

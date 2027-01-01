@@ -75,13 +75,22 @@ export function resolveRelationships(doc, root, defs) {
         cap.reasons.push(reason);
         cap.available = false;
         cap.operation = null;
-      } else
-        cap.operation.relationshipChange = {
+        cap.availableActivations = [];
+        for (const branch of Object.values(cap.activations)) {
+          branch.available = false;
+          branch.operation = null;
+        }
+        continue;
+      }
+      for (const branch of Object.values(cap.activations)) {
+        if (!branch.operation || branch.payment?.partial) continue;
+        branch.operation.relationshipChange = {
           ...change,
           subject: actor.subject,
           target: root.subject,
           capabilityRef: id,
         };
+      }
     }
   }
 }

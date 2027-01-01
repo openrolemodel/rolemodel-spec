@@ -1,5 +1,6 @@
 import { CompilationError, schemaIssues, suggestion } from "./diagnostics.mjs";
 import { flattenDefinitions, semanticValidate } from "./semantic.mjs";
+import { presentationKey, validatePresentation } from "./presentation.mjs";
 import { validateSchema } from "./schema.mjs";
 
 export function validate(doc) {
@@ -45,6 +46,21 @@ export function mergeAliases(base = {}, additions = {}) {
   return { ...base, ...additions };
 }
 
+// Only this optional profile has defined merge semantics. Leave unrelated
+// namespaced extension data alone.
+export function mergePresentation(rules, profile) {
+  if (profile === undefined) return;
+  const target = ((rules.extensions ??= {})[presentationKey] ??= {version:1, views:{}, extensions:{}});
+  if (target.version !== 1 || profile.version !== 1) throw new Error("Unsupported presentation version");
+  for (const group of ["views", "extensions"]) {
+    for (const [id, item] of Object.entries(profile[group])) {
+      if (Object.hasOwn(target[group],id) && !equal(target[group][id],item))
+        throw new Error("Conflicting revisions of " + id);
+      target[group][id] = structuredClone(item);
+    }
+  }
+}
+
 export function compose(doc, supplement, enable = []) {
   validate(supplement);
   if (supplement.document.kind !== "ruleset" || supplement.document.systemRef !== doc.document.systemRef) {
@@ -64,6 +80,7 @@ export function compose(doc, supplement, enable = []) {
     if (!next.character?.build) throw new Error("Cannot enable types on a ruleset document");
     next.character.build.typeRefs = [...new Set([...(next.character.build.typeRefs ?? []), ...enable])];
   }
+  mergePresentation(next.rules, supplement.rules.extensions?.[presentationKey]);
   delete next.resolved;
-  return validate(next);
+  return validatePresentation(validate(next));
 }

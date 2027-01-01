@@ -8,7 +8,8 @@ import { checkAliases, expandContext, expandPropertyKey, expandRules } from "./f
 import { readFormula } from "./author-expression.mjs";
 import { flattenDefinitions } from "./semantic.mjs";
 import { filterKeys } from "./progressions.mjs";
-import { mergeAliases, validate } from "./library.mjs";
+import { validatePresentation } from "./presentation.mjs";
+import { mergeAliases, mergePresentation, validate } from "./library.mjs";
 
 const kinds = new Set([...schema.$defs.definition.properties.kind.enum, "equipment"]);
 const resourceKeys = [
@@ -111,8 +112,21 @@ function readSource(source, options) {
       if (children !== undefined) register(children, (stub.definitions = {}), id);
     }
   }
+  // View IDs share lexical imports, but never enter the mechanical graph.
+  let presentation;
+  for (const [key, body] of Object.entries(rows)) {
+    const match = /^(view|viewExtension|extension)\s+(\S+)$/.exec(key);
+    if (!match || (match[1] === "extension" && !body?.insert)) continue;
+    delete rows[key];
+    const id = under(namespace, match[2]);
+    if (!qualified.test(id)) throw new Error("Invalid presentation ID " + id);
+    presentation ??= { version: 1, views: {}, extensions: {} };
+    const table = match[1] === "view" ? presentation.views : presentation.extensions;
+    if (Object.hasOwn(table, id)) throw new Error("Duplicate declaration " + id);
+    table[id] = { sourceRef: sourceRef ?? options.sourceRef, ...mapping(body, key) };
+  }
   register(rows, tree);
-  if (!declarations.length && !Object.keys(aliasTargets).length) throw new Error("Expected at least one declaration");
+  if (!presentation && !declarations.length && !Object.keys(aliasTargets).length) throw new Error("Expected at least one declaration");
   for (const { id, body } of [...declarations]) {
     if (
       result[id].kind !== "resource" ||
@@ -390,10 +404,29 @@ function readSource(source, options) {
     publicAliases,
   ).definitions;
   checkSelfOutputs(expanded);
+  if (presentation) {
+    const names = namespaceNames(namespace, [...declaredIds, ...Object.keys(presentation.views)]);
+    function refs(item) {
+      if (!item) return;
+      for (const key of ["sourceRef", "extendsRef", "whenActiveRef", "valueRef", "actionRef", "protocolRef", "queryRef", "resourceRef"]) {
+        if (item[key] !== undefined)
+          item[key] = canonicalId(lookup(names, item[key]) ?? globalRef(item[key]), publicAliases);
+      }
+    }
+    for (const view of Object.values(presentation.views)) {
+      refs(view);
+      for (const section of view.sections ?? []) for (const component of section.components ?? []) refs(component);
+    }
+    for (const extension of Object.values(presentation.extensions)) {
+      refs(extension);
+      refs(extension.insert?.component);
+    }
+  }
   return {
     aliases: declared,
     publicAliases,
     definitions: expanded,
+    ...(presentation && {presentation}),
   };
 }
 
@@ -474,11 +507,13 @@ function compileCapability(fields, ref, scope, defaultMode) {
   const formula = (value) => readFormula(value, ref);
   const {
     activation: mode = defaultMode,
+    activationCost, costTiming, sustainRef, subActions,
     trigger,
     inputs,
     changes,
     outputs,
     stages,
+    total,
     resourceRef,
     costs,
     gains,
@@ -490,6 +525,10 @@ function compileCapability(fields, ref, scope, defaultMode) {
   } = fields;
   if (!mode || (Array.isArray(mode) && !mode.length)) throw new Error("Specify activation");
   const cap = { activation: Array.isArray(mode) ? mode.map(ref) : ref(mode) };
+  if (activationCost !== undefined) cap.activationCost = formula(activationCost);
+  if (costTiming !== undefined) cap.costTiming = costTiming;
+  if (sustainRef !== undefined) cap.sustainRef = ref(sustainRef);
+  if (subActions !== undefined) cap.subActions = subActions;
   if (availability !== undefined) cap.availability = formula(availability);
   for (const [field, map] of Object.entries({ costs, gains })) {
     if (map === undefined) continue;
@@ -500,7 +539,15 @@ function compileCapability(fields, ref, scope, defaultMode) {
       cap[field][target] = formula(value);
     }
   }
-  if (emits) cap.emits = emits.map(ref);
+  const conditionalEmits = [];
+  if (emits) {
+    const plainEmits = [];
+    for (const item of emits) {
+      if (typeof item === "string") plainEmits.push(ref(item));
+      else conditionalEmits.push(mapping(item, "emit"));
+    }
+    if (plainEmits.length) cap.emits = plainEmits;
+  }
   if (roll !== undefined) cap.roll = mapping(roll, "roll");
   if (relationshipChange)
     cap.relationshipChange = {
@@ -510,13 +557,19 @@ function compileCapability(fields, ref, scope, defaultMode) {
   if (typeof trigger === "string") cap.trigger = trigger;
   else if (trigger !== undefined)
     throw new Error("Trigger must be descriptive text. Use contributions to hook into an operation.");
-  if ([inputs, changes, outputs, stages, resourceRef].some((x) => x !== undefined)) {
-    cap.resourceAction = resourceAction({ inputs, changes, outputs, stages, resourceRef }, ref, scope);
+  if ([inputs, changes, outputs, stages, total, resourceRef].some((x) => x !== undefined)) {
+    cap.resourceAction = resourceAction(
+      { inputs, changes, outputs, stages, total, resourceRef, emits: conditionalEmits },
+      ref,
+      scope,
+    );
+  } else if (conditionalEmits.length) {
+    throw new Error("Conditional emits require a resource action");
   }
   return { cap, metadata };
 }
 
-function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRef }, ref, defs) {
+function resourceAction({ inputs = {}, changes = [], outputs, stages, total, resourceRef, emits = [] }, ref, defs) {
   const fields = Object.entries(mapping(inputs, "inputs")).map(([id, field]) => {
     mapping(field, id);
     if (!local.test(id)) throw new Error("Invalid input ID " + id);
@@ -525,14 +578,21 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     const input = { id, type: field.type, name: field.name ?? defs[pool]?.name ?? label(id), ...field };
     if (pool) input.resourceRef = pool;
     if (field.facesRef) input.facesRef = ref(field.facesRef);
+    if (field.maximumRef) input.maximumRef = ref(field.maximumRef);
     if (field.initial !== undefined) input.initial = readFormula(field.initial, ref);
     return input;
   });
   const formula = (value) =>
     readFormula(value, (name) => {
       if (Object.hasOwn(inputs, name)) return operation + name;
-      if (name === "$total" && fields.some((f) => f.type === "components")) return operation + "total";
-      if (name.endsWith(".results") && inputs[name.slice(0, -8)]?.type === "selection")
+      if (name === "$total" && (total !== undefined || fields.some((f) => f.type === "components")))
+        return operation + "total";
+      if (
+        name.endsWith(".results") &&
+        (inputs[name.slice(0, -8)]?.type === "selection" || inputs[name.slice(0, -8)]?.facesRef)
+      )
+        return operation + name;
+      if (name.endsWith(".max") && inputs[name.slice(0, -4)]?.facesRef)
         return operation + name;
       return ref(name);
     });
@@ -541,14 +601,21 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     for (const key of ["value", "condition"]) if (row[key] !== undefined) change[key] = formula(row[key]);
     return change;
   });
+  const emitRows = emits.map((row) => {
+    const entry = { eventRef: ref(row.eventRef) };
+    if (row.condition !== undefined) entry.condition = formula(row.condition);
+    return entry;
+  });
   const pools = new Set([...fields, ...rows].map((r) => r.resourceRef).filter(Boolean));
   if (!resourceRef && pools.size !== 1) throw new Error("Specify resourceRef when the resource is ambiguous");
   return {
     resourceRef: resourceRef ? ref(resourceRef) : [...pools][0],
     ...(fields.length && { inputs: fields }),
     ...(stages && { stages }),
+    ...(total !== undefined && { total: formula(total) }),
     changes: rows,
     ...(outputs && { outputs: mapValues(outputs, formula) }),
+    ...(emitRows.length && { emits: emitRows }),
   };
 }
 
@@ -574,7 +641,7 @@ function applyModule(base, source, options) {
     }
   }
   index(root, {});
-  const { definitions: compiled, aliases, publicAliases } = readSource(source, {
+  const { definitions: compiled, aliases, publicAliases, presentation } = readSource(source, {
     ...options,
     aliases: mergeAliases(base.aliases, options.aliases),
     systemAliases: definitions[base.document.systemRef]?.aliases,
@@ -598,5 +665,6 @@ function applyModule(base, source, options) {
   }
   apply(root);
   Object.assign(root, compiled);
-  return options.validate === false ? output : validate(output);
+  mergePresentation(output.rules, presentation);
+  return options.validate === false ? output : validatePresentation(validate(output));
 }

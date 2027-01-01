@@ -74,6 +74,27 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
   const contribScope = (c) => c.protocolRef ?? (defs[c.source]?.kind === "protocol" ? c.source : undefined);
   if (!Number.isSafeInteger(situational) || (situational && !rule?.adjustmentInput))
     throw new Error("Invalid situational adjustment");
+  if (baseOp.call?.outcome) {
+    const outcome = rule.outcomes?.find((o) => o.id === baseOp.call.outcome);
+    if (!outcome) throw new Error("Unknown included outcome");
+    rule.outcomes = [{ ...outcome, when: undefined }];
+  }
+  // An attack may use a different weapon than the one that supplied the total.
+  // Keep only the outcome ID in character state and resolve its events from rules.
+  const stored = doc.character.state.storedRolls ?? {};
+  const repeaters = candidates.filter((c) => {
+    if (!c.repeatRoll) return false;
+    const read = reader(undefined, undefined, [], undefined, contribScope(c));
+    return !c.condition || boolean(evaluate(c.condition, read));
+  });
+  function replacement(c) {
+    const saved = stored[c.key];
+    if (!saved || !c.repeatRoll.outcomes.includes(saved.outcome)) return;
+    if (baseOp.call?.outcome && baseOp.call.outcome !== saved.outcome) return;
+    const outcomes = defs[c.repeatRoll.outcomeProtocolRef]?.roll?.outcomes ?? rule?.outcomes;
+    const outcome = outcomes?.find((o) => o.id === saved.outcome);
+    if (outcome) return { outcome, total: saved.total };
+  }
   const original = baseOp.roll;
   const dice = [original.value].flat();
   const stepReader = (adj, extraProps, baseRead) => (key) => {
@@ -218,6 +239,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       protocols,
       system,
       selectedActivation,
+      { replay: true, payment: branch.payment, call: baseOp.call },
     );
     if (!payment.available) throw new Error(payment.reasons.join(" · "));
     const merged = { ...baseOp, ...payment.operation };
@@ -236,7 +258,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     const useSubject = actor.capabilities[e.useRef] ? actor : root;
     const useCap = useSubject.capabilities[e.useRef];
     const useOp = useCap?.operation;
-    if (!useCap?.available || !useOp) throw new Error(e.name + " unavailable");
+    if (!useCap?.available || !useOp || useOp.payment?.partial || useOp.subActions) throw new Error(e.name + " unavailable");
     if (useOp.owner || useOp.diceChanges || useOp.relationshipChange || useOp.roll)
       throw new Error("Expected a local numeric cost");
     const isOwner = Boolean(owner && useSubject === root);
@@ -279,7 +301,17 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     }
     const bound = bindInputs(e.useInputs, e.useValues, useSubject, defs);
     const useChanges = { ...target.changes };
-    const useOutputs = settleAction(action, bound, useSubject, defs, useChanges, makeReader(useSubject, useSubject === actor ? owner : undefined));
+    const useEvents = [];
+    const useOutputs = settleAction(
+      action,
+      bound,
+      useSubject,
+      defs,
+      useChanges,
+      makeReader(useSubject, useSubject === actor ? owner : undefined),
+      useEvents,
+    );
+    if (useEvents.length) target.events = [...(target.events ?? []), ...useEvents];
     for (const [k, val] of Object.entries(useChanges)) {
       if (Array.isArray(val) && target.diceChanges?.[k])
         throw new Error(
@@ -294,6 +326,7 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
     const choices = candidates
       .filter((c) => {
         if (c.stage !== stageName) return false;
+        if (c.repeatRoll) return repeaters.includes(c) && Boolean(replacement(c));
         if (c.useRef === c.source) {
           const useSubject = actor.capabilities[c.useRef] ? actor : root;
           if (!useSubject.capabilities[c.useRef]?.available) return false;
@@ -301,6 +334,11 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
         return !c.condition || boolean(evaluate(c.condition, reader(parts, outcome, prior, undefined, contribScope(c))));
       })
       .map((c) => {
+        if (c.repeatRoll) {
+          const saved = replacement(c);
+          const label = c.name + " · " + saved.outcome.name;
+          c = { ...c, repeatLabel: label, name: label + " · " + saved.total };
+        }
         const cRead = reader(parts, outcome, prior, undefined, contribScope(c));
         const useSubject = c.useRef ? (actor.capabilities[c.useRef] ? actor : root) : undefined;
         const useCap = c.useRef ? useSubject.capabilities[c.useRef] : undefined;
@@ -402,6 +440,9 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
             throw new Error("Invalid selection");
           return c;
         });
+      const repeat = added.find((c) => c.repeatRoll);
+      if (repeat && added.some((c) => c !== repeat && !c.check && c.participation !== "automatic"))
+        throw new Error("Choose a stored result or roll modifiers separately");
       const groups = added.map((c) => c.group).filter(Boolean);
 
       if (new Set(groups).size !== groups.length) throw new Error("Choose only one option per group");
@@ -431,12 +472,13 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       });
       const calculated = entries.reduce((a, c) => a + c.adjustment, original.adjustment);
       const adjustment = calculated + situational;
-      const bonus = entries.reduce((a, c) => a + c.bonus, 0);
+      const replacing = entries.find((c) => c.repeatRoll);
+      const bonus = replacing ? 0 : entries.reduce((a, c) => a + c.bonus, 0);
       const value = [...dice, ...entries.flatMap((c) => c.extra)];
-      if (!rollable(value, adjustment)) throw new Error("Roll limit exceeded");
+      if (!replacing && !rollable(value, adjustment)) throw new Error("Roll limit exceeded");
       let firstGroup, mainGroup;
       if (stageName === "beforeRoll") {
-        mainGroup = planDice(
+        if (!replacing) mainGroup = planDice(
           value,
           adjustment,
           config(rule, {
@@ -474,10 +516,21 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
         : [];
       if (owner && (outcomeEmits.length || checkEmits.length)) base.owner ??= { changes: {} };
       if (base.owner) base.owner.rollContext = rollContext;
+      if (stageName === "complete" && repeaters.length) {
+        const saved = { ...stored };
+        for (const c of repeaters) {
+          if (!replacing && c.repeatRoll.outcomes.includes(outcome?.id))
+            saved[c.key] = { total: rollContext[prefix + "total"], outcome: outcome.id };
+          else delete saved[c.key];
+        }
+        if (owner) base.owner ??= { changes: {}, rollContext };
+        (base.owner ?? base).storedRolls = saved;
+      }
       const recipient = base.owner ?? base;
       recipient.events = [...(recipient.events ?? []), ...checkEmits, ...outcomeEmits];
       return {
         entries,
+        ...(replacing && { replacement: replacing.name }),
         firstGroup,
         mainGroup,
         adjustmentInput: rule?.adjustmentInput,
@@ -552,6 +605,14 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
             },
           };
         });
+        const repeat = tested.find((c) => c.repeatRoll);
+        if (repeat) {
+          const saved = replacement(repeat);
+          const held = { held: true, label: repeat.repeatLabel, total: saved.total, dice: [], rolls: [] };
+          // Checks still run. The saved result already includes every roll bonus
+          // and extra die, so skip the draw and both modification stages.
+          return stage("complete", tested, [held], saved.outcome);
+        }
         return stage(
           "afterRoll",
           tested,
@@ -639,7 +700,8 @@ export function startOperation(doc, actor, id, { situational = 0, activation } =
       if (stageName !== "afterOutcome") throw new Error("Already resolved");
       return stage("complete", entries, next, outcome, changes);
     }
-    const total = parts && (outcome?.zero ? 0 : sum(parts) + prior.reduce((n, c) => n + c.bonus, 0));
+    const bonus = prior.some((c) => c.repeatRoll) ? 0 : prior.reduce((n, c) => n + c.bonus, 0);
+    const total = parts && (outcome?.zero ? 0 : sum(parts) + bonus);
     return { stage: stageName, choices, parts, outcome, history, total, preview, advance };
   }
   return stage("beforeRoll");

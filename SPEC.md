@@ -950,17 +950,132 @@ The optional `trigger` is descriptive text for a circumstance the player checks.
 Use `contributions` to hook into an operation and `availability` for a
 machine-checkable condition. A resolver can report
 `grantedBy` as a map from active IDs to direct granting definition IDs
-for milestone grants and `grant`. Multiple grants of the same ID still
+for milestone grants, milestone choices, `grant`, and selected choice options. Multiple grants of the same ID still
 activate one definition per subject.
 A sheet can display grants in a plan preview without applying proposals.
 
+### Activation costs and activities
+
+An activation protocol can set a default price and a policy for paying it over
+several uses. The following example uses compact authoring syntax.
+
+```yaml
+protocol demo.Action:
+  name: Action
+  appliesTo: capability
+  onUse:
+    activationCost: { resourceRef: demo.Actions, amount: 1 }
+    continuation:
+      minimumCost: 2
+      payment: maximum
+      sequential: true
+      allowFreeActivations: true
+      pricing: fixed
+      interruption: cancel
+      effectRef: demo.Concentration
+      interruptedBy: [demo.Incapacitated]
+
+capability demo.Channel:
+  name: Channel
+  activation: demo.Action
+  activationCost: 5
+  costs: { demo.Mana.Current: 2 }
+```
+
+Look up each of `activationCost` and `continuation` independently on the
+selected activation, then its ancestors in breadth-first declaration order.
+Use the first declaration of each. A capability's `activationCost` expression
+overrides the amount on that branch. The price is a nonnegative integer paid
+from the character's numeric resource, including for actions on owned items.
+Ordinary `costs` remain additive. An activation without a price keeps its
+existing behaviour. Without a continuation policy the full price is due at once.
+
+With three actions left, Channel spends three, records 3 of 5 and starts
+Concentration. The next use spends the remaining two actions and two mana,
+resolves the capability and clears progress. Resource resets alone never
+advance an activity. Each use rechecks the selected branch, requirements and
+available resources.
+
+- `minimumCost` defaults to 2. An optional boolean `condition` gates splitting
+  a payment. `payment` defaults to `maximum`, which spends as much as possible
+  up to the outstanding balance. With `playerChoice`, callers may pass
+  `amount` to `proposeUse` from 1 through the quoted `payment.maximum`.
+- `sequential` defaults to false. When true, an active installment blocks other
+  priced activations, including reactions. Set `allowFreeActivations` to false
+  to block free activations too. Events and explicit abandonment remain available.
+- `pricing` defaults to `fixed`, preserving the initial total. `dynamic`
+  recalculates the total each use and credits all payments. If the new price
+  is already covered, the next use completes with zero further activation cost.
+- Ordinary costs must be affordable when starting. `costTiming` defaults to
+  `completion`. With `upfront`, pay the capability and protocol costs once
+  on the first installment. Prepayment supports numeric character pools.
+  Gains, rolls, input-dependent operations, emitted events, relationship
+  changes and sub-actions resolve only on completion.
+- `effectRef` holds one indefinite effect during progress. Losing that effect
+  or receiving an event in `interruptedBy` interrupts the activity.
+  `interruption` defaults to `cancel`, discarding progress and retaining
+  expenditure. `pause` releases the lock and preserves credit. `refund` ends
+  the activity and restores payments up to each pool's maximum. Explicit
+  `proposeAbandon(doc, root, activity)` ends even a paused activity and only
+  returns payments under `refund`.
+- A capability's `sustainRef` starts an indefinite effect upon completion.
+  It can retain the same effect as `effectRef` without retaining the activity
+  or its sequential lock. An occupied effect must be released before reuse.
+
+Store unfinished work in `character.state.activities`, keyed by `subject`,
+`capabilityRef` and `activation`. Each entry records `resourceRef`, `required`,
+`paid`, optional `paused` and any `upfront` payments by current value ID.
+A branch's resolved `payment.partial` indicates that the next use only
+advances progress. Use `proposeUse` for that step, even for a spell whose
+final step requires a roll or resource form.
+
+### Sub-actions
+
+A capability can declare an ordered `subActions` list. For example, this
+parent includes two separate attacks in its own activation price.
+
+```yaml
+subActions:
+  - actionRef: demo.Attack
+    count: 2
+    activationCost: included
+    counterRef: demo.Attacks
+    accounting: individual
+```
+
+Specify exactly one of `actionRef` or `filter`. Recompute eligible subject,
+capability and activation combinations after each step. The parent and its
+children form a single proposal. Missing required choices or unaffordable
+expenses prevent the whole proposal. Children cannot themselves have
+sub-actions or start an installment. Limit the proposal to 100 children.
+
+- `count` defaults to one. With `chooseCount` it instead sets the upper bound
+  for a player choice from one through that bound (default 100). `optional`
+  allows skipping the group before its first use. `ifGranted` skips a named
+  action only if no subject has the grant.
+- `activationCost` defaults to `normal`. `included` waives only the activation
+  price of the child. Equipment, ammunition, charges, ordinary costs and
+  availability conditions still apply. `outcome` can select a declared roll
+  outcome while retaining the roll, for example a guaranteed hit.
+- `accounting` defaults to `individual`. For a resource identified by
+  `counterRef`, `collective` applies its gain on the last use only and
+  `exempt` suppresses the gain on every use. `ignorePenalty` defaults to
+  true for `exempt` and false otherwise. It offsets a one-for-one negative
+  roll adjustment by the current counter. Set it explicitly to control
+  counting and the penalty independently.
+
+The decision callback receives `count`, `subAction` (choose an option index,
+or −1 to skip an optional group) and `invoke` for a roll or resource operation.
+Use the supplied working document, actor, ID and activation for that operation.
+Return its completed proposal. Plain child uses are handled by the engine.
+Apply the parent proposal once with `applyProposal`, including its `steps`.
 
 ### Capabilities
 
 A capability has an `activation` protocol reference and optional boolean
 `availability` expression. `costs` and `gains` map active resource current value IDs to
-nonnegative numeric expressions. An action with insufficient funds cannot
-be proposed. Resolve costs before gains and cap gains at any declared resource
+nonnegative numeric expressions. A use requires sufficient funds for its
+current payment and any applicable ordinary costs. Resolve costs before gains and cap gains at any declared resource
 maximum. A value used for a cost, limit or maximum can itself depend on a
 modified calculation. Consumers MUST NOT execute arbitrary author code.
 
@@ -1092,6 +1207,95 @@ it supplies a `dice` expression, optional `modifier`, `adjustment` and
 `groups`, `steps`, `bindings`, `outcomes` and `onOutcome`. Any outcome
 `emits` (including from `onOutcome`) dispatch to the root (or actor when
 unowned).
+
+### Resource grants and consumption
+
+An initially empty numeric resource may declare a `grantPolicy`. Each such
+resource tracks its own balance by source, open sequence and totals. The
+ruleset supplies the meaning of a unit, the available rates and a distinct
+completion event. For example, a crafting resource could declare
+
+```yaml
+grantPolicy:
+  eventRef: forge.BatchFinished
+  selection: automatic
+  timing: retained
+  combinable: true
+  finishOnAction: false
+  rates: { Plain: 1, Decorated: 3 }
+  labels: { units: Pieces, rate: Finish, source: Materials, complete: Finish batch }
+```
+
+Each gain creates a grant attributed to the capability or event responder.
+An unattributed balance is attributed to the resource. A source can set
+`grantOverride` with a `resourceRef` and overrides for timing, combination,
+individual rates, grant `type` (default `default`), numeric priority or
+`expiresOn` events. Immediate grants expire on completion or the next
+separate action. Retained grants last until expiry or reset. Only combinable
+grants can share a sequence.
+
+A capability with `consumeRef` accepts a `consumption` option in `proposeUse`.
+Supply up to 256 ordered `segments` with positive integer `units`, a `rate`
+key and optional `type` and `grantId`. The engine computes costs atomically.
+In automatic mode an ID overrides the default order. Immediate grants come
+first, then lower priority numbers, grants with expiry events, lower cost
+and older IDs. With `playerChoice` every segment requires an ID. With
+`explicit` the capability pins the source through `grantSourceRef`.
+
+An immediate `grantOverride` on a capability that gains the resource may
+set `consumeOnGain` to a rate key. The activation closes any open sequence
+and spends only the new grant in a separate, completed sequence. Supply one
+segment with that rate and a positive number of units up to the affordable
+maximum. Omitting the report spends the maximum. Any unused portion expires.
+The resolver emits each completion in order, with independent payloads and
+source filters. The proposal summary retains the latest completion per event.
+
+Set `complete` to false to continue a sequence. A completed report (the
+default) may use an empty segment list to finish an open sequence.
+`finishOnAction` closes an open sequence on another action when true.
+Completion exposes `$event.units`, `$event.cost`, `$event.totalUnits`,
+`$event.resourceRef` and `$event.grantIds`. A response with `grantSourceRef`
+matches only grants spent in that sequence. Proposals expose `completions`
+keyed by event ID.
+
+The resolved `ledgers` and saved `character.state.ledgers` are keyed by
+resource ID. Each grant records its ID, source, amount, cost spent, remaining
+balance and units. Formulas can read `$ledger.forge.Materials.currentUnits`,
+`currentCost`, `lastUnits`, `totalUnits` (including the open sequence) and
+`remaining` using the same prefix. Resource resets clear grants and counters.
+
+### Repeating a roll result
+
+An optional `beforeRoll` contribution can replace the next matching roll with
+the previous completed total and outcome. For example, in compact syntax:
+
+```yaml
+contributions:
+  - id: echo
+    protocolRef: demo.Attack
+    stage: beforeRoll
+    participation: optional
+    costs: { $owner.demo.EchoUses.Current: 1 }
+    repeatRoll:
+      outcomes: [hit, critical]
+      resetOn: [demo.TurnEnd]
+      outcomeProtocolRef: demo.AttackRoll
+```
+
+Each matching completed operation with a true contribution condition replaces
+the character's `state.storedRolls` entry keyed by `definitionId/contributionId`.
+Store only the final `total` and `outcome` ID, including applicable bonuses and
+extra dice. A result outside `outcomes`, a selected repeat, or a listed reset
+event clears the entry. Previews and discarded proposals have no effect.
+Multiple owned weapons can share the same contribution.
+
+Resolve the saved outcome against the optional outcome protocol or the
+current roll's outcomes. A conflicting forced sub-action outcome prevents
+the choice. Required checks, normal costs, gains and outcome events still
+apply. Return the saved result as a held part and skip the main draw,
+rerolls, extra dice and further bonuses. No primary die is manufactured.
+The preview's `replacement` label identifies this choice to clients.
+A repeat cannot be combined with optional roll modifiers.
 
 ### Roll operations and contributions
 
@@ -1446,6 +1650,13 @@ boolean expression `condition` and exactly one response.
 | `emitRef` | Enqueue another event. |
 | `startRef` | Activate or restart an effect on this subject. |
 | `endRef` | Remove a previously started effect. |
+| `offerRef` | Offer a particular capability as an optional sub-action. |
+| `offer` | Offer a sub-action by reference or filter using the ordinary sub-action contract. |
+
+An `offer` is always optional. Its `prompt` can explain eligibility to the
+player. With `activationCost: included`, accepting waives the activation
+price while preserving other costs and attack accounting. The host can
+skip without cancelling the parent operation.
 
 A capability MAY list event IDs in `emits`. A watched event instead observes
 changes to a resource, for example
