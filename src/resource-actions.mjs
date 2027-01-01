@@ -99,8 +99,11 @@ export function prepareFields(inputs, actor, defs, owner) {
     if (f.facesRef) {
       const faces = amount(read(f.facesRef));
       if (faces < 2 || faces > 1000000) throw new Error("Invalid die size");
-      return { ...f, faces, minimum: 1, maximum: faces, initial: "" };
+      return f.countInput
+        ? { ...f, faces, minimum: 1, initial: "" }
+        : { ...f, faces, minimum: 1, maximum: faces, initial: "" };
     }
+    const maximum = f.maximumRef ? amount(read(f.maximumRef)) : f.maximum;
     const dice =
       f.type === "selection"
         ? actor.resources[defs[f.resourceRef].resource.currentValueRef]?.dice
@@ -116,15 +119,36 @@ export function prepareFields(inputs, actor, defs, owner) {
             : f.type === "selection"
               ? []
               : (f.minimum ?? 1);
-    return { ...f, initial, dice };
+    return { ...f, ...(maximum !== undefined && { maximum }), initial, dice };
   });
 }
 
 export function bindInputs(fields, values, actor, defs) {
   const result = {};
   for (const f of fields) {
+    if (f.facesRef && f.countInput) {
+      const count = result[operation + f.countInput] ?? values?.[f.countInput] ?? 1;
+      const raw = values?.[f.id];
+      if (Array.isArray(raw)) {
+        if (raw.length !== count || raw.some((v) => amount(v) < 1 || v > f.faces))
+          throw new Error("Invalid " + f.name);
+        result[operation + f.id] = raw.reduce((s, n) => s + n, 0);
+        result[operation + f.id + ".results"] = raw;
+        result[operation + f.id + ".max"] = Math.max(...raw);
+      } else {
+        const val = inputValue({ ...f, maximum: count * f.faces }, raw, actor, defs);
+        result[operation + f.id] = val;
+        result[operation + f.id + ".results"] = [val];
+        result[operation + f.id + ".max"] = val;
+      }
+      continue;
+    }
     const value = inputValue(f, values?.[f.id], actor, defs);
     result[operation + f.id] = value;
+    if (f.facesRef) {
+      result[operation + f.id + ".results"] = [value];
+      result[operation + f.id + ".max"] = value;
+    }
     if (f.type === "selection") {
       const dice = actor.resources[defs[f.resourceRef].resource.currentValueRef].dice;
       result[operation + f.id + ".results"] = value.map((id) => dice.find((d) => d.id === id).result);
@@ -328,8 +352,8 @@ export function resourceForm(doc, actor, id, { activation } = {}) {
       .filter((f) => f.type === "components")
       .flatMap((f) => bindings[operation + f.id].map((row) => ({ ...row, original: row.amount })));
     const total = () => rows.reduce((n, row) => amount(n + row.amount), 0);
-    bindings[operation + "total"] = total();
     const lookup = makeScopedRead(bindings, changes, read);
+    bindings[operation + "total"] = spec.total ? amount(evaluate(spec.total, lookup)) : total();
     const chosen = contributions.filter(
       (c) => c.participation === "automatic" || Object.hasOwn(selected, c.key),
     );

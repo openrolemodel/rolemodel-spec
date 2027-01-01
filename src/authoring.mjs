@@ -513,6 +513,7 @@ function compileCapability(fields, ref, scope, defaultMode) {
     changes,
     outputs,
     stages,
+    total,
     resourceRef,
     costs,
     gains,
@@ -556,9 +557,9 @@ function compileCapability(fields, ref, scope, defaultMode) {
   if (typeof trigger === "string") cap.trigger = trigger;
   else if (trigger !== undefined)
     throw new Error("Trigger must be descriptive text. Use contributions to hook into an operation.");
-  if ([inputs, changes, outputs, stages, resourceRef].some((x) => x !== undefined)) {
+  if ([inputs, changes, outputs, stages, total, resourceRef].some((x) => x !== undefined)) {
     cap.resourceAction = resourceAction(
-      { inputs, changes, outputs, stages, resourceRef, emits: conditionalEmits },
+      { inputs, changes, outputs, stages, total, resourceRef, emits: conditionalEmits },
       ref,
       scope,
     );
@@ -568,7 +569,7 @@ function compileCapability(fields, ref, scope, defaultMode) {
   return { cap, metadata };
 }
 
-function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRef, emits = [] }, ref, defs) {
+function resourceAction({ inputs = {}, changes = [], outputs, stages, total, resourceRef, emits = [] }, ref, defs) {
   const fields = Object.entries(mapping(inputs, "inputs")).map(([id, field]) => {
     mapping(field, id);
     if (!local.test(id)) throw new Error("Invalid input ID " + id);
@@ -577,14 +578,21 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     const input = { id, type: field.type, name: field.name ?? defs[pool]?.name ?? label(id), ...field };
     if (pool) input.resourceRef = pool;
     if (field.facesRef) input.facesRef = ref(field.facesRef);
+    if (field.maximumRef) input.maximumRef = ref(field.maximumRef);
     if (field.initial !== undefined) input.initial = readFormula(field.initial, ref);
     return input;
   });
   const formula = (value) =>
     readFormula(value, (name) => {
       if (Object.hasOwn(inputs, name)) return operation + name;
-      if (name === "$total" && fields.some((f) => f.type === "components")) return operation + "total";
-      if (name.endsWith(".results") && inputs[name.slice(0, -8)]?.type === "selection")
+      if (name === "$total" && (total !== undefined || fields.some((f) => f.type === "components")))
+        return operation + "total";
+      if (
+        name.endsWith(".results") &&
+        (inputs[name.slice(0, -8)]?.type === "selection" || inputs[name.slice(0, -8)]?.facesRef)
+      )
+        return operation + name;
+      if (name.endsWith(".max") && inputs[name.slice(0, -4)]?.facesRef)
         return operation + name;
       return ref(name);
     });
@@ -604,6 +612,7 @@ function resourceAction({ inputs = {}, changes = [], outputs, stages, resourceRe
     resourceRef: resourceRef ? ref(resourceRef) : [...pools][0],
     ...(fields.length && { inputs: fields }),
     ...(stages && { stages }),
+    ...(total !== undefined && { total: formula(total) }),
     changes: rows,
     ...(outputs && { outputs: mapValues(outputs, formula) }),
     ...(emitRows.length && { emits: emitRows }),

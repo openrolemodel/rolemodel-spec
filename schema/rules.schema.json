@@ -352,6 +352,8 @@
         },
         "resourceRef": { "$ref": "#/$defs/identifier" },
         "facesRef": { "$ref":"#/$defs/identifier" },
+        "maximumRef": { "$ref": "#/$defs/identifier" },
+        "countInput": { "type": "string", "minLength": 1 },
         "initial": { "$ref": "urn:rolemodel:schema:expression:0.2.0" }
       },
       "additionalProperties": false
@@ -382,6 +384,7 @@
             "additionalProperties": false
           }
         },
+        "total": { "$ref": "urn:rolemodel:schema:expression:0.2.0" },
         "changes": {
           "type": "array",
           "items": {

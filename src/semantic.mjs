@@ -929,6 +929,14 @@ export function semanticValidate(document) {
         (requireDefinition(f.facesRef, id, "value")?.valueType !== "integer" || f.type !== "integer")
       )
         error("input.dice", id + " needs an integer die size");
+      if (
+        f.maximumRef &&
+        (!["integer", "number"].includes(requireDefinition(f.maximumRef, id, "value")?.valueType) ||
+          f.type !== "integer")
+      )
+        error("input.range", id + " needs a numeric maximum value");
+      if (f.countInput && !f.facesRef)
+        error("input.dice", id + " countInput requires facesRef");
       if (f.minimum > f.maximum) error("input.range", id + " has an invalid range");
       check(f.initial);
     }
@@ -944,7 +952,13 @@ export function semanticValidate(document) {
         if (["selection", "value", "total"].includes(f.id))
           error("action.reserved", id + " uses a reserved input name");
         field(f);
+        if (f.countInput) {
+          const countField = action.inputs?.find((other) => other.id === f.countInput);
+          if (!countField || countField.type !== "integer" || countField.facesRef)
+            error("input.dice", id + " countInput must reference an integer input");
+        }
       }
+      check(action.total);
       let aggregated = false;
       for (const stage of action.stages ?? []) {
         if (stage.scope === "total") aggregated = true;
